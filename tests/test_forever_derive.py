@@ -206,14 +206,14 @@ class TestEndToEnd(DeriveFixture):
 
 
 class TestWorkflow(unittest.TestCase):
-    def test_both_copies_match_and_the_schedule_is_gated(self):
+    def test_both_copies_match_and_there_is_no_github_schedule(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(root, "tools", "forever_derive.yml"), encoding="utf-8") as f:
             a = f.read()
         with open(os.path.join(root, ".github", "workflows", "forever_derive.yml"), encoding="utf-8") as f:
             b = f.read()
         self.assertEqual(a, b)
-        self.assertIn("vars.FOREVER_DERIVE_BUILD == 'yes'", a)
+        self.assertNotIn("schedule:", a.split("jobs:")[0])        # v0.7.57: started by the Cloudflare Worker only
         self.assertIn("pyarrow", a)
 
 

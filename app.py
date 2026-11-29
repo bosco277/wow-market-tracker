@@ -114,13 +114,13 @@ if hist.empty:
     hist = cal
 
 st.title("WoW Market Desk · WoW Forever")
-hrs, state = lib.freshness(cal)
+hrs, state = lib.freshness(cal, fresh_hours=26.0, stale_hours=36.0)   # the daily build runs once a day (Cloudflare, 12:40 UTC): up to 26 h is normal
 if items.empty:
     st.error(f"No tables for house {HOUSE} yet. Run the 'Forever derive' workflow with save = yes (GitHub > Actions). If it has run, the app's HF_TOKEN secret "
              "may not be able to read the Forever dataset (Streamlit: Manage app > Settings > Secrets).")
     st.stop()
 ver = items["engine_version"].iloc[0] if "engine_version" in items else "?"
-st.caption(f"House {F.picker_label(HOUSE, HMAP)} ({F.RULESET_NAME.get(RULESET, RULESET)}). Data {state}: built from snapshots up to {pd.Timestamp(cal['data_last_ts'].max()):%a %b %d %H:%M} UTC "
+st.caption(f"House {F.picker_label(HOUSE, HMAP)} ({F.RULESET_NAME.get(RULESET, RULESET)}). Daily build {state}: built from snapshots up to {pd.Timestamp(cal['data_last_ts'].max()):%a %b %d %H:%M} UTC "
            f"({hrs:.1f} h ago) | engine {ver} | ranges are low - best - high; labels say how much to trust them")
 if NOW_TS is not None:
     st.caption(f"Lowest prices, units listed and the House flips order book are from the hourly refresh, as of {pd.Timestamp(NOW_TS):%a %b %d %H:%M} UTC. "

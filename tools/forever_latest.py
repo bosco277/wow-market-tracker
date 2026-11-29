@@ -72,7 +72,8 @@ def now_table(snap, hourly: pd.DataFrame) -> pd.DataFrame:
         now = g.set_index("item_id")["floor_gold"]
         for i in now.index.intersection(base.index):
             b = base[i]
-            pct[i] = float(np.searchsorted(b, now[i], side="right")) / len(b) if len(b) else np.nan
+            # ties count half (v0.7.57, same rule as engine.market.price_bands): a price that has not moved in 72 hours is mid-range, not the top
+            pct[i] = (float(np.searchsorted(b, now[i], side="left")) + float(np.searchsorted(b, now[i], side="right"))) / 2.0 / len(b) if len(b) else np.nan
     g["now_percentile"] = pct.reindex(g["item_id"]).to_numpy()
     g["units_listed"] = g["units_listed"].astype(int)
     g["n_listings"] = g["n_listings"].astype(int)
@@ -93,7 +94,7 @@ def run(args, store, now=None, reader=read_raw, commit=FT.hf_commit):
     if not houses:
         out("Nothing to do: no house to read.")
         return dict(text="\n".join(lines), code=1, files={})
-    out(f"  {'house':>5}  {'snapshot (ET)':<13} {'items listed':>12} {'book rows':>9} {'cheap now':>9} {'dear now':>8}")
+    out(f"  {'house':>5}  {'snapshot (ET)':<13} {'items listed':>12} {'book rows':>9} {'cheap now':>9} {'expensive now':>13}")
     files = {}
     for h in houses:
         src = FV.source_name(h, True)
@@ -114,11 +115,12 @@ def run(args, store, now=None, reader=read_raw, commit=FT.hf_commit):
             files[FDV.key_for(h, "book_now")] = FDV.to_bytes(bk)
             cheap = int((nt["now_percentile"] <= 0.15).sum())
             dear = int((nt["now_percentile"] >= 0.85).sum())
-            out(f"  {h:>5}  {FDV.et(snap.ts):<13} {len(nt):>12,} {len(bk):>9,} {cheap:>9,} {dear:>8,}")
+            out(f"  {h:>5}  {FDV.et(snap.ts):<13} {len(nt):>12,} {len(bk):>9,} {cheap:>9,} {dear:>13,}")
         except Exception as e:
             code = 1
             out(f"  {h:>5}  FAILED: {FDV.cause(e)}")
-    out("  cheap now / dear now: items whose lowest price is in the bottom / top 15% of their last 72 hours (the app's 'cheap / expensive for this item').")
+    out("  cheap now / expensive now: items whose lowest price is in the bottom / top 15% of their last 72 hours (the app's 'cheap / expensive for this item');")
+    out("  a price equal to past prices counts half, so an item whose price has not moved is in the middle, not the top.")
     total = sum(len(v) for v in files.values())
     out(f"{len(files)} file(s), {FT.kb(total)}; {time.time() - t0:.0f} s.")
     if save and files:

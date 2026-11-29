@@ -8,15 +8,13 @@ name: Forever derive
 # hours: how many hours of snapshots per house (default 96; sales rates use the last 72).
 # houses: all (every house the fetcher stores, empty houses left out) or house numbers separated by commas, for example 110,113,116.
 #
-# SCHEDULE: every 6 hours at minute 40 (after the hourly fetch at about :32), OFF until you set the repository variable FOREVER_DERIVE_BUILD to yes
-# (Settings > Secrets and variables > Actions > Variables). A scheduled run saves. Each run uses Actions minutes (see the run time of your first run);
-# to run it more often, change the cron line below, for example "40 */2 * * *" for every 2 hours.
+# SCHEDULE: started once a day by the Cloudflare Worker "forever-derive" (cron 40 12 * * *, inputs save = yes). No GitHub schedule (v0.7.57): the old
+# every-6-hours schedule only produced skipped runs, because the repository variable FOREVER_DERIVE_BUILD was deliberately left unset.
+# The repository is public, so Actions minutes are free.
 # Nothing in the report names an account or a character (the dataset's name is blanked out).
 # Secrets used: HF_TOKEN (needs write access to the Forever dataset when save = yes; the same token the Forever fetcher uses).
 
 on:
-  schedule:
-    - cron: "40 */6 * * *"
   workflow_dispatch:
     inputs:
       hours:

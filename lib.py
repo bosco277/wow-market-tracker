@@ -118,14 +118,14 @@ def experiment_scorecard(cal: pd.DataFrame) -> dict:
                 stayed=g("exp_unsold_front_stayed"), unsold_n=g("exp_unsold_front_n"))
 
 
-def freshness(cal: pd.DataFrame, now=None) -> tuple:
-    """(hours since the last snapshot the tables were built from, label). Stale data is shown, never hidden."""
+def freshness(cal: pd.DataFrame, now=None, fresh_hours: float = 3.0, stale_hours: float = 12.0) -> tuple:
+    """(hours since the last snapshot the tables were built from, label). Stale data is shown, never hidden. The app passes limits that suit a once-a-day build."""
     if cal is None or cal.empty:
         return None, "no data"
     last = pd.Timestamp(cal["data_last_ts"].max())
     now = pd.Timestamp(now) if now is not None else pd.Timestamp.now("UTC").tz_localize(None)
     h = (now - last).total_seconds() / 3600.0
-    return h, ("fresh" if h <= 3 else "stale" if h <= 12 else "very stale")
+    return h, ("fresh" if h <= fresh_hours else "stale" if h <= stale_hours else "very stale")
 
 
 MARK = {"pass": "pass", "warn": "WARN", "fail": "FAIL", "n/a": "n/a"}

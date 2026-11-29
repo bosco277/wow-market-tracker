@@ -1056,6 +1056,24 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   hour; worse, had the first hour lacked 'bid', later hours' bids would have been dropped, and only the strict check would have stopped it. Fix: the ledger holds every column of every hour
   (order of first appearance) and meta keeps EACH HOUR'S OWN column list (PACK_VERSION 3); a column an hour did not have is not added back. Packs stored by versions 1 and 2 still unpack
   (tested). Refused source-days are not marked packed, so the next run packs them again with the fix.
+* Nov 28: backlog packed (Nov 13-27, 12 houses, both kinds: "Days waiting to be packed: 0"); latest listings first run (12 houses, 11 s of work, ~1 MB a run); the derive
+  Worker's first scheduled call was refused (Cloudflare log: "Failed to trigger forever_derive.yml: 401 Unauthorized", the Worker had no GITHUB_PAT secret; the old Worker code logs
+  a refusal without raising, so the overview showed 0 errors); fixed by the player. The repository is PUBLIC (Actions minutes are free).
+* v0.7.57 (Nov 28, "start the next build"): Forever jobs READ PACKED DAYS, plus small fixes.
+  - Profiling (pretend market scaled to a real house): derive time is spread out. Estimate for house 110 (~1,350 items): classifier ~35-40 s, hour-of-day profiles ~17 s (top 400
+    items), price walls / shelves / ranges / spike flags ~30 s, rest ~5 s; the real run measured 91 s. The classifier grows with the number of items far more than with listings
+    (3.6x the listings: 3.9 s -> 5.3 s). So making derive fast needs more than packed files: v0.7.58 keeps classifier results between runs and refreshes profiles and flips once a day.
+  - Packed days (engine/forever.py): load_source(use_packs=True, the default) reads each day of the window that has packed/<source>/.../ledger.parquet: one download, every hour
+    rebuilt (foreverpack.unpack) and handed to the loader as that hourly file, with exactly the columns the hourly reader reads (NEEDED_COLUMNS), so duplicate handling, snapshot
+    building and checks are unchanged. An hour not in its day's pack (a late file) is read from its hourly file; a pack that cannot be read is skipped and that day read from
+    hourly files (listed in SourceLoad.packs.unreadable). Used by Forever derive and the Forever daily tables (both through load_house); the compaction job itself reads only hourly
+    files; latest listings reads only the newest hourly file. Reports: derive column "from packs" ("72 of 95"), daily tables a line per house.
+  - Checked: snapshots from packs identical to snapshots from hourly files (both houses, both kinds, every book row); derive tables identical either way; a late hour comes from its
+    hourly file; an unreadable pack falls back; use_packs=False reads only hourly files.
+  - now_percentile: ties count half ((share below + share at or below) / 2) in engine.market.price_bands and tools/forever_latest.py. A price that has not moved scored 1.0 and showed
+    as "expensive for this item" (27% of items in the first latest-listings report); it now scores about 0.5, "normal". The latest report says "expensive now" (was "dear now").
+  - Banner: "Daily build fresh / stale / very stale" with limits 26 h / 36 h (lib.freshness takes the limits; its defaults, 3 h / 12 h, are unchanged).
+  - Forever derive workflow: no GitHub schedule (it only made skipped runs); the Cloudflare Worker starts it.
 
 ### Planned, saved for later (NOT started): cross-market sniper (asked for by the user, Nov 25)
 * What: a front-end tab for Forever that finds listings on one auction house that could be bought and resold for more on another. A toggle picks the faction, "Alliance" or "Horde" (the user plays Alliance on the PvP ruleset; a Horde character on another ruleset is possible later), and the tab covers

@@ -39,7 +39,16 @@ class TestSpikes(unittest.TestCase):
         self.assertAlmostEqual(b["p50"], 100.0)
         self.assertAlmostEqual(b["p90"], 100.0)           # the spike does not drag the upper band
         self.assertEqual(b["n_spike_hours"], 5)
-        self.assertAlmostEqual(b["now_percentile"], 1.0)
+        self.assertAlmostEqual(b["now_percentile"], 0.5)        # v0.7.57: a price that has not moved is mid-range (was 1.0, read as "expensive")
+
+    def test_now_percentile_cheap_expensive_and_flat(self):
+        base = [100.0] * 30 + [110.0] * 30
+        for last, label in ((90.0, "cheap"), (120.0, "expensive"), (100.0, "normal"), (110.0, "normal")):
+            f = pd.Series(base + [last])
+            p = price_bands(pd.DataFrame({"floor_gold": f}), pd.Series([0] * len(f)))["now_percentile"]
+            self.assertAlmostEqual(p, (int((f < last).sum()) + int((f <= last).sum())) / 2 / len(f), msg=str(last))   # ties count half
+            got = "cheap" if p <= 0.15 else "expensive" if p >= 0.85 else "normal"
+            self.assertEqual(got, label, msg=f"{last}: {p:.3f}")
 
 
 class TestTsmStyleValue(unittest.TestCase):

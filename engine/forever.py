@@ -23,7 +23,7 @@ import os
 import re
 import time
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -31,7 +31,7 @@ import pandas as pd
 
 from . import daily as D
 from .classifier import classify_series
-from .loader import LoadPlan, LoadResult, LoaderError, ObjectInfo, Store, load_snapshots, plan_load, read_parquet_file
+from .loader import NEEDED_COLUMNS, LoadPlan, LoadResult, LoaderError, ObjectInfo, Store, load_snapshots, plan_load, read_parquet_file
 from .schema import Snapshot
 
 REGION = "us"
@@ -185,6 +185,7 @@ class SourceLoad:
     source: str
     result: LoadResult
     dups: DupStats
+    packs: "PackUse" = None
 
     @property
     def kind(self) -> str:
@@ -223,15 +224,69 @@ class HouseData:
         return list(sl.snapshots) if sl is not None else []
 
 
+@dataclass
+class PackUse:
+    """Which hours of a load came from packed day files (tools/forever_compact.py) instead of hourly files."""
+    days: List[date] = field(default_factory=list)          # days whose pack was read
+    hours_from_packs: int = 0
+    hours_from_files: int = 0
+    unreadable: List[Tuple[str, str]] = field(default_factory=list)   # (pack key, why): those days fall back to their hourly files
+
+
+def packed_frames(store: Store, source: str, start: date, end: date, pack_reader: Optional[Callable] = None) -> Tuple[Dict[str, pd.DataFrame], PackUse]:
+    """{hourly file key: that hour's file rebuilt from its day's pack} for every day in [start, end] that has a pack. A pack that cannot be read or unpacked
+    is skipped (its day is read from the hourly files as before) and listed in PackUse.unreadable."""
+    from . import foreverpack as P
+    pack_reader = pack_reader or P.parquet_reader
+    out: Dict[str, pd.DataFrame] = {}
+    use = PackUse()
+    d = start
+    while d <= end:
+        key = P.pack_key(source, d)
+        try:
+            objs = [o for o in store.list(key.rsplit("/", 1)[0] + "/") if o.key == key]
+            if objs:
+                runs, meta = pack_reader(store.read_range(key, 0, objs[0].size))
+                frames = P.unpack(runs, meta)
+                if len(frames) != len(meta["keys"]):
+                    raise ValueError(f"{len(frames)} hours rebuilt, {len(meta['keys'])} listed")
+                out.update(dict(zip(meta["keys"], frames)))
+                use.days.append(d)
+        except Exception as e:                # a bad pack never stops a load: that day's hourly files are read instead
+            use.unreadable.append((key, scrub(e)[:200]))
+        d += timedelta(days=1)
+    return out, use
+
+
+def pack_aware_reader(packed: Dict[str, pd.DataFrame], use: PackUse, base: Optional[Callable] = None) -> Callable:
+    """A base reader for make_reader: an hour that is in `packed` is served from its pack (only the columns the hourly reader would read, so everything after
+    is the same); any other hour is read from its hourly file."""
+    base = base or read_parquet_file
+
+    def reader(fileobj, item_ids):
+        key = getattr(fileobj, "key", None)
+        if key in packed:
+            use.hours_from_packs += 1
+            raw = packed[key]
+            return raw[[c for c in NEEDED_COLUMNS if c in raw.columns]].copy()
+        use.hours_from_files += 1
+        return base(fileobj, item_ids)
+
+    return reader
+
+
 def load_source(store: Store, house: int, commodity: bool, start: date, end: date, item_ids: Optional[Iterable[int]] = None, cache_dir: Optional[str] = None,
                 on_error: str = "raise", progress: Optional[Callable[[str], None]] = None, base_reader: Optional[Callable] = None,
-                min_listing_fraction: float = 0.5, region: str = REGION, ruleset: int = RULESET) -> SourceLoad:
+                min_listing_fraction: float = 0.5, region: str = REGION, ruleset: int = RULESET, use_packs: bool = True,
+                pack_reader: Optional[Callable] = None) -> SourceLoad:
     """Snapshots of ONE house's commodities or regular auctions between two UTC dates (inclusive), through the retail loader. The kind is set from the source name; every snapshot is tagged
     meta['house'] and meta['market'] ('h110'); repeated auction ids are dropped and counted."""
     source = source_name(house, commodity, region, ruleset)
     dups = DupStats()
-    res = load_snapshots(store, source, start, end, item_ids=item_ids, cache_dir=cache_dir, on_error=on_error, reader=make_reader(dups, base_reader),
-                         progress=progress, min_listing_fraction=min_listing_fraction)
+    # v0.7.57: a day that has a packed file (tools/forever_compact.py) is read from it: one download instead of 24, every hour rebuilt exactly
+    packed, use = packed_frames(store, source, start, end, pack_reader) if use_packs else ({}, PackUse())
+    res = load_snapshots(store, source, start, end, item_ids=item_ids, cache_dir=cache_dir, on_error=on_error,
+                         reader=make_reader(dups, pack_aware_reader(packed, use, base_reader)), progress=progress, min_listing_fraction=min_listing_fraction)
     for s in res.snapshots:
         p = parse_source(s.source)
         if p is None or p["house"] != int(house) or p["commodity"] != bool(commodity):
@@ -239,7 +294,7 @@ def load_source(store: Store, house: int, commodity: bool, start: date, end: dat
         s.kind = "commodity" if p["commodity"] else "auction"
         s.meta["house"] = int(house)
         s.meta["market"] = f"h{int(house)}"
-    return SourceLoad(int(house), bool(commodity), source, res, dups)
+    return SourceLoad(int(house), bool(commodity), source, res, dups, use)
 
 
 def load_house(store: Store, house: int, start: date, end: date, kinds: Sequence[str] = KINDS, **kw) -> HouseData:

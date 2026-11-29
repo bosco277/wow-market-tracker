@@ -119,6 +119,10 @@ def run(args, store, now=None, base_reader=None, commit=FT.hf_commit):
             last = et(snaps[-1].ts) if snaps else "-"
             longest = f"{max(g[2] for g in gaps):.1f} h" if gaps else "-"
             out(f"  {h:>5} {sl.files:>6} {len(snaps):>9}  {first:<12} {last:<12} {len(gaps):>8} {longest:>11} {sl.dups.duplicate_rows:>7} {len(sl.result.skipped):>7} {len(rows):>10,}")
+            if sl.packs is not None and sl.packs.hours_from_packs:
+                out(f"        {sl.packs.hours_from_packs} of {sl.packs.hours_from_packs + sl.packs.hours_from_files} hours read from packed day files")
+            for key, why in (sl.packs.unreadable if sl.packs is not None else []):
+                out(f"        packed day not readable, read from its hourly files instead: {FV.scrub(key)} ({why})")
             for key, msg in sl.result.skipped[:3]:
                 out(f"        skipped file {FV.scrub(key)}: {FV.scrub(msg)}")
             if sl.result.skipped:

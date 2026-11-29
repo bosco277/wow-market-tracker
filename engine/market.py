@@ -110,7 +110,7 @@ def price_bands(series: pd.DataFrame, spikes: Optional[pd.Series] = None, quanti
     now = float(f.dropna().iloc[-1]) if f.notna().any() else float("nan")
     out = {f"p{int(q * 100)}": float(base.quantile(q)) for q in quantiles}
     out.update(n=int(len(base)), n_spike_hours=int((sp == 1).sum()), n_dip_hours=int((sp == -1).sum()), now=now,
-               now_percentile=float((base <= now).mean()))
+               now_percentile=float(((base < now).mean() + (base <= now).mean()) / 2.0))     # ties count half (v0.7.57): a price that has not moved is mid-range, not the top
     return out
 
 

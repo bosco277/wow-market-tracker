@@ -102,6 +102,14 @@ def item_names(store) -> dict:
         return {}
 
 
+def packed_share(sl) -> str:
+    """'72 of 95': hours read from packed day files (the rest from hourly files)."""
+    p = getattr(sl, "packs", None)
+    if p is None:
+        return "-"
+    return f"{p.hours_from_packs} of {p.hours_from_packs + p.hours_from_files}"
+
+
 def cause(e) -> str:
     """The error and what caused it (the Hub's own message is often only 'Error while uploading ...'), with the dataset's name blanked out."""
     parts, seen = [], set()
@@ -146,7 +154,7 @@ def run(args, store, now=None, base_reader=None, commit=FT.hf_commit):
     out(f"Item names: {len(names):,} known" + ("" if names else " (run the Forever tables workflow to store them)") + ".")
     out("")
     out("### 1 houses")
-    out(f"  {'house':>5} {'snapshots':>9}  {'first (ET)':<11} {'last (ET)':<11} {'items':>6} {'High':>5} {'Med':>5} {'Low':>5} {'flips':>6} {'shelves':>7} {'book items':>10} {'load s':>6} {'calc s':>6}")
+    out(f"  {'house':>5} {'snapshots':>9}  {'first (ET)':<11} {'last (ET)':<11} {'items':>6} {'High':>5} {'Med':>5} {'Low':>5} {'flips':>6} {'shelves':>7} {'book items':>10} {'from packs':>10} {'load s':>6} {'calc s':>6}")
     files, built, failed, saved, upload_failed = {}, {}, [], {}, []
     for h in houses:
         t0 = time.time()
@@ -168,7 +176,7 @@ def run(args, store, now=None, base_reader=None, commit=FT.hf_commit):
             res["calibration_history"] = append_history(from_bytes(FT.read_key(store, key_for(h, "calibration_history"))), res["calibration"])
             it, cal = res["items"], res["calibration"].iloc[0]
             out(f"  {h:>5} {len(snaps):>9}  {et(snaps[0].ts):<11} {et(snaps[-1].ts):<11} {len(it):>6} {int(cal.get('n_high', 0)):>5} {int(cal.get('n_medium', 0)):>5} "
-                f"{int(cal.get('n_low', 0)):>5} {len(res['flips']):>6} {len(res['shelves']):>7} {res['book_now']['item_id'].nunique():>10} {t_load:>6.0f} {time.time() - t1:>6.0f}")
+                f"{int(cal.get('n_low', 0)):>5} {len(res['flips']):>6} {len(res['shelves']):>7} {res['book_now']['item_id'].nunique():>10} {packed_share(hd.commodity):>10} {t_load:>6.0f} {time.time() - t1:>6.0f}")
             mine = {}
             for k in TABLES:
                 df = res.get(k)
@@ -186,6 +194,8 @@ def run(args, store, now=None, base_reader=None, commit=FT.hf_commit):
                     out(f"        house {h}: UPLOAD FAILED (the other houses are not affected): {cause(e)}")
             if hd.commodity.result.skipped:
                 out(f"        {len(hd.commodity.result.skipped)} file(s) skipped (unreadable)")
+            for key, why in (hd.commodity.packs.unreadable if hd.commodity.packs else []):
+                out(f"        packed day not readable, read from its hourly files instead: {FV.scrub(key)} ({why})")
             del snaps, hd, res
         except Exception as e:                       # one house failing must not stop the others
             failed.append(h)
@@ -205,7 +215,7 @@ def run(args, store, now=None, base_reader=None, commit=FT.hf_commit):
         houses_file = json.dumps(dict(engine_version=ENGINE_VERSION, built={str(k): v for k, v in sorted(listed.items())}, labels=house_labels(sorted(listed)),
                                       as_of=now.strftime("%Y-%m-%d %H:%M UTC")), indent=1, sort_keys=True).encode("utf-8")
         files[HOUSES_KEY] = houses_file
-    out("load s = downloading and reading the hourly files; calc s = the derive itself (what packing the files into day files can and cannot speed up).")
+    out("from packs = hours read from packed day files (one download per day) instead of hourly files; load s = downloading and reading; calc s = the derive itself.")
     out("")
     out("### 2 storing")
     total = sum(len(v) for v in files.values())
