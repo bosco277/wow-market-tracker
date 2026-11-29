@@ -93,6 +93,23 @@ class TestPackedLoad(CompactFixture):
         self.assertEqual(len(b.packs.unreadable), 1)
         self.assertIn("day=01", b.packs.unreadable[0][0])
 
+    def test_rows_grouped_by_item_give_the_same_snapshots(self):
+        a = self.load(110, "commodity", False)
+        b = FV.load_source(self.store, 110, True, date(2026, 10, 1), date(2026, 10, 3), base_reader=base_reader, pack_reader=preader, pack_sort_by_item=True)
+        self.assertTrue(same_snapshots(a.snapshots, b.snapshots)[0])
+        ids = b.snapshots[5].book["item_id"].tolist()
+        self.assertEqual(ids, sorted(ids))
+
+    def test_the_derive_compare_check_times_three_loads_and_finds_the_tables_identical(self):
+        import forever_derive as FDV
+        r = FDV.run(SimpleNamespace(hours=48.0, houses="110", save=False, compare_packs=True), self.store, now=NOW, base_reader=base_reader, pack_reader=preader)
+        lines = [l for l in r["text"].splitlines() if l.strip().startswith(("hourly files", "packed days"))]
+        self.assertEqual(len(lines), 3, r["text"])
+        self.assertIn("reference", lines[0])
+        self.assertTrue(lines[1].rstrip().endswith("identical") and lines[2].rstrip().endswith("identical"), r["text"])
+        self.assertIn(" of ", lines[1])
+        self.assertEqual(r["files"], {})                                              # report only
+
     def test_use_packs_false_reads_only_hourly_files(self):
         b = self.load(110, "auction", False)
         self.assertEqual((b.packs.hours_from_packs, b.packs.days), (0, []))

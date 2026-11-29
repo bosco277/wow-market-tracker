@@ -125,7 +125,45 @@ def et(ts) -> str:
         pd.Timestamp(ts).tz_convert("America/New_York").strftime("%m-%d %H:%M")
 
 
-def run(args, store, now=None, base_reader=None, commit=FT.hf_commit):
+def compare_packs(args, store, houses, cfg, names, start, end, hours, base_reader=None, pack_reader=None):
+    """REPORT ONLY: one house loaded three ways in the same run (hourly files; packed days; packed days with rows grouped by item like Blizzard's files), with the
+    load and derive times of each and whether the tables are identical. Written for v0.7.58 after the first run with packs took 196 s of calc for house 110
+    (91 s two days before from hourly files)."""
+    lines = ["", "### compare: hourly files vs packed days (report only, nothing stored)"]
+    for h in houses:
+        lines.append(f"  house {h}:")
+        lines.append(f"    {'loaded from':<34} {'snapshots':>9} {'from packs':>10} {'load s':>6} {'calc s':>6}  {'book row order (first item ids of an hour)':<44} tables")
+        ref = None
+        for label, use, by_item in (("hourly files", False, False), ("packed days", True, False), ("packed days, rows grouped by item", True, True)):
+            t0 = time.time()
+            hd = FV.load_house(store, h, start, end, kinds=("commodity",), on_error="skip", base_reader=base_reader, use_packs=use,
+                               pack_reader=pack_reader, pack_sort_by_item=by_item)
+            snaps = list(hd.commodity.snapshots)
+            if snaps:
+                snaps = [s for s in snaps if s.ts > snaps[-1].ts - pd.Timedelta(hours=hours)]
+            t_load = time.time() - t0
+            t1 = time.time()
+            res = derive(snaps, cfg, names=names) if len(snaps) >= 3 else None
+            t_calc = time.time() - t1
+            order = list(snaps[len(snaps) // 2].book["item_id"].head(6)) if snaps else []
+            same = "-"
+            if res is not None:
+                tables = {t: res[t].drop(columns=[c for c in ("run_ts",) if c in res[t].columns]).reset_index(drop=True) for t in ("items", "item_hourly", "shelves")}
+                if ref is None:
+                    ref, same = tables, "reference"
+                else:
+                    try:
+                        for t in tables:
+                            pd.testing.assert_frame_equal(ref[t], tables[t], obj=t)
+                        same = "identical"
+                    except AssertionError as e:
+                        same = "DIFFERENT: " + str(e).splitlines()[0][:80]
+            lines.append(f"    {label:<34} {len(snaps):>9} {packed_share(hd.commodity):>10} {t_load:>6.0f} {t_calc:>6.0f}  {str(order):<44} {same}")
+            del hd, snaps, res
+    return lines
+
+
+def run(args, store, now=None, base_reader=None, commit=FT.hf_commit, pack_reader=None):
     now = now or datetime.now(timezone.utc)
     lines = []
     out = lines.append
@@ -152,6 +190,9 @@ def run(args, store, now=None, base_reader=None, commit=FT.hf_commit):
         return dict(text="\n".join(lines), code=1, files={}, houses=[])
     names = item_names(store)
     out(f"Item names: {len(names):,} known" + ("" if names else " (run the Forever tables workflow to store them)") + ".")
+    if getattr(args, "compare_packs", False):
+        lines.extend(compare_packs(args, store, houses, cfg, names, start, end, hours, base_reader, pack_reader))
+        return dict(text="\n".join(lines), code=0, files={}, houses=[], saved=[])
     out("")
     out("### 1 houses")
     out(f"  {'house':>5} {'snapshots':>9}  {'first (ET)':<11} {'last (ET)':<11} {'items':>6} {'High':>5} {'Med':>5} {'Low':>5} {'flips':>6} {'shelves':>7} {'book items':>10} {'from packs':>10} {'load s':>6} {'calc s':>6}")
@@ -159,7 +200,7 @@ def run(args, store, now=None, base_reader=None, commit=FT.hf_commit):
     for h in houses:
         t0 = time.time()
         try:
-            hd = FV.load_house(store, h, start, end, kinds=("commodity",), on_error="skip", base_reader=base_reader)
+            hd = FV.load_house(store, h, start, end, kinds=("commodity",), on_error="skip", base_reader=base_reader, pack_reader=pack_reader)
             t_load = time.time() - t0
             snaps = [s for s in hd.commodity.snapshots]
             if snaps:
@@ -238,6 +279,8 @@ def main(argv=None):
     ap.add_argument("--hours", type=float, default=96.0, help="hours of snapshots per house (default 96: rates use the last 72, charts show all of it)")
     ap.add_argument("--houses", default="all", help="all (default), or house numbers separated by commas")
     ap.add_argument("--save", action="store_true", help="store the tables (default: report only)")
+    ap.add_argument("--compare-packs", action="store_true", dest="compare_packs",
+                    help="report only: load the chosen houses from hourly files and from packed days, time both, check the tables match (use --houses 110)")
     ap.add_argument("--out", default="out")
     args = ap.parse_args(argv)
     tok = os.environ.get("HF_TOKEN")

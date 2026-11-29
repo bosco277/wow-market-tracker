@@ -1074,6 +1074,14 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
     as "expensive for this item" (27% of items in the first latest-listings report); it now scores about 0.5, "normal". The latest report says "expensive now" (was "dear now").
   - Banner: "Daily build fresh / stale / very stale" with limits 26 h / 36 h (lib.freshness takes the limits; its defaults, 3 h / 12 h, are unchanged).
   - Forever derive workflow: no GitHub schedule (it only made skipped runs); the Cloudflare Worker starts it.
+* First derive with packs (Nov 29 02:08 UTC, 34 min, saved): "from packs" 72 of 98 hours for every house (Nov 25-27 packed; Nov 28-29 hourly), as designed. But load s barely
+  changed (house 110: 37 s, was 34) and calc s about DOUBLED on every house (110: 196 s, was 91 on Nov 27). Tables are proven identical either way, so results are right; the cost is time.
+  Local test (pretend house, 200 items, ~25k listings an hour): column types identical; rows of a rebuilt hour come back in auction id order instead of grouped by item; derive took
+  7.0 s from packs vs 7.3 s from hourly files (no slowdown); rebuilding a day takes ~0.5 s, so loading is dominated by turning files into snapshots, not by downloads (packs save
+  storage and file count, not load time). A vectorised rebuild was tried and was no faster (0.45 vs 0.46 s); reverted. Cause of the real slowdown NOT known.
+* v0.7.58: diagnosis tool. `forever_derive.py --compare-packs` (workflow input compare_packs = yes, report only, never saves): loads the chosen house(s) three ways in ONE run
+  (hourly files; packed days; packed days with rows grouped by item like Blizzard's files, load_source(pack_sort_by_item=True)), times load and derive for each, shows each load's
+  row order, and checks items / item_hourly / shelves are identical. Same machine, same data: tells apart row order, packs themselves, and runner speed.
 
 ### Planned, saved for later (NOT started): cross-market sniper (asked for by the user, Nov 25)
 * What: a front-end tab for Forever that finds listings on one auction house that could be bought and resold for more on another. A toggle picks the faction, "Alliance" or "Horde" (the user plays Alliance on the PvP ruleset; a Horde character on another ruleset is possible later), and the tab covers

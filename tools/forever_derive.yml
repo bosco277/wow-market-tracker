@@ -26,6 +26,9 @@ on:
       save:
         description: "yes = store the tables; no = report only"
         default: "no"
+      compare_packs:
+        description: "yes = REPORT ONLY check: load the houses from hourly files and from packed days, time both (use houses = 110)"
+        default: "no"
 
 concurrency:
   group: forever-derive
@@ -52,11 +55,13 @@ jobs:
           HOURS: ${{ inputs.hours || '96' }}
           HOUSES: ${{ inputs.houses || 'all' }}
           SAVE: ${{ inputs.save || (github.event_name == 'schedule' && 'yes') || 'no' }}
+          COMPARE: ${{ inputs.compare_packs || 'no' }}
         run: |
           set -o pipefail
           mkdir -p out
           EXTRA=""
           if [ "$SAVE" = "yes" ]; then EXTRA="--save"; fi
+          if [ "$COMPARE" = "yes" ]; then EXTRA="--compare-packs"; fi
           python tools/forever_derive.py --hours "$HOURS" --houses "$HOUSES" $EXTRA --out out | tee out_derive.txt
           { echo '### forever derive'; echo '```'; head -c 900000 out_derive.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 

@@ -258,7 +258,7 @@ def packed_frames(store: Store, source: str, start: date, end: date, pack_reader
     return out, use
 
 
-def pack_aware_reader(packed: Dict[str, pd.DataFrame], use: PackUse, base: Optional[Callable] = None) -> Callable:
+def pack_aware_reader(packed: Dict[str, pd.DataFrame], use: PackUse, base: Optional[Callable] = None, sort_by_item: bool = False) -> Callable:
     """A base reader for make_reader: an hour that is in `packed` is served from its pack (only the columns the hourly reader would read, so everything after
     is the same); any other hour is read from its hourly file."""
     base = base or read_parquet_file
@@ -268,7 +268,9 @@ def pack_aware_reader(packed: Dict[str, pd.DataFrame], use: PackUse, base: Optio
         if key in packed:
             use.hours_from_packs += 1
             raw = packed[key]
-            return raw[[c for c in NEEDED_COLUMNS if c in raw.columns]].copy()
+            if sort_by_item and "item_id" in raw.columns:              # rows grouped by item, like Blizzard's own files (a rebuilt hour is in auction id order)
+                raw = raw.sort_values(["item_id", "id"], kind="mergesort")
+            return raw[[c for c in NEEDED_COLUMNS if c in raw.columns]].reset_index(drop=True).copy()
         use.hours_from_files += 1
         return base(fileobj, item_ids)
 
@@ -278,7 +280,7 @@ def pack_aware_reader(packed: Dict[str, pd.DataFrame], use: PackUse, base: Optio
 def load_source(store: Store, house: int, commodity: bool, start: date, end: date, item_ids: Optional[Iterable[int]] = None, cache_dir: Optional[str] = None,
                 on_error: str = "raise", progress: Optional[Callable[[str], None]] = None, base_reader: Optional[Callable] = None,
                 min_listing_fraction: float = 0.5, region: str = REGION, ruleset: int = RULESET, use_packs: bool = True,
-                pack_reader: Optional[Callable] = None) -> SourceLoad:
+                pack_reader: Optional[Callable] = None, pack_sort_by_item: bool = False) -> SourceLoad:
     """Snapshots of ONE house's commodities or regular auctions between two UTC dates (inclusive), through the retail loader. The kind is set from the source name; every snapshot is tagged
     meta['house'] and meta['market'] ('h110'); repeated auction ids are dropped and counted."""
     source = source_name(house, commodity, region, ruleset)
@@ -286,7 +288,8 @@ def load_source(store: Store, house: int, commodity: bool, start: date, end: dat
     # v0.7.57: a day that has a packed file (tools/forever_compact.py) is read from it: one download instead of 24, every hour rebuilt exactly
     packed, use = packed_frames(store, source, start, end, pack_reader) if use_packs else ({}, PackUse())
     res = load_snapshots(store, source, start, end, item_ids=item_ids, cache_dir=cache_dir, on_error=on_error,
-                         reader=make_reader(dups, pack_aware_reader(packed, use, base_reader)), progress=progress, min_listing_fraction=min_listing_fraction)
+                         reader=make_reader(dups, pack_aware_reader(packed, use, base_reader, pack_sort_by_item)), progress=progress,
+                         min_listing_fraction=min_listing_fraction)
     for s in res.snapshots:
         p = parse_source(s.source)
         if p is None or p["house"] != int(house) or p["commodity"] != bool(commodity):

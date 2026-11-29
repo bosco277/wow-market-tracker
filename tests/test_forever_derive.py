@@ -214,6 +214,8 @@ class TestWorkflow(unittest.TestCase):
             b = f.read()
         self.assertEqual(a, b)
         self.assertNotIn("schedule:", a.split("jobs:")[0])        # v0.7.57: started by the Cloudflare Worker only
+        self.assertIn("compare_packs:", a)
+        self.assertIn('if [ "$COMPARE" = "yes" ]; then EXTRA="--compare-packs"; fi', a)   # the check never saves
         self.assertIn("pyarrow", a)
 
 
