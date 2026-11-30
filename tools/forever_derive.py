@@ -31,7 +31,7 @@ import pandas as pd  # noqa: E402
 from engine import __version__ as ENGINE_VERSION  # noqa: E402
 from engine import forever as FV  # noqa: E402
 from engine import forevertables as T  # noqa: E402
-from engine.derive import DeriveConfig, derive  # noqa: E402
+from engine.derive import DeriveConfig, DeriveInputs, derive, derive_inputs, extend_inputs  # noqa: E402
 from engine.loader import HFStore  # noqa: E402
 from engine.schema import COPPER_PER_GOLD  # noqa: E402
 import forever_tables as FT  # noqa: E402
@@ -163,6 +163,49 @@ def compare_packs(args, store, houses, cfg, names, start, end, hours, base_reade
     return lines
 
 
+# ------------------------------------------------------------------------------------------------ quick runs (v0.7.60)
+# A full run keeps, per house, what derive worked out from the snapshots (the hour-by-hour sales comparisons, lowest price and units per hour) and the
+# hour-of-day profiles and past-buyouts list, in a cache folder (GitHub's job cache in the workflow, not the dataset). A quick run loads only the snapshots
+# since then, compares just the new hours, and redoes the per-item work on the newest book; a test shows its tables equal a full run's at the same hour.
+QUICK_MAX_AGE_HOURS = 30.0        # a cache older than this is not extended (a full run rebuilds it)
+HOURLY_STORE_EVERY_HOURS = 6.0    # a quick run stores item_hourly (the charts, the biggest table) at most this often; items, shelves, book_now and calibration every run
+QUICK_TABLES = ("items", "shelves", "calibration", "calibration_history", "book_now")
+
+
+def cfg_signature(cfg: DeriveConfig) -> str:
+    return json.dumps({k: v for k, v in sorted(vars(cfg).items()) if k != "shelf"}, default=str, sort_keys=True) + "|" + json.dumps(vars(cfg.shelf), default=str, sort_keys=True)
+
+
+def write_cache(cache_dir, house, inputs: DeriveInputs, profile_t, flips_t, meta: dict):
+    d = os.path.join(cache_dir, f"h{int(house)}")
+    os.makedirs(d, exist_ok=True)
+    for name, df in (("intervals", inputs.intervals), ("fu", inputs.fu), ("profile", profile_t), ("flips", flips_t)):
+        with open(os.path.join(d, f"{name}.parquet"), "wb") as fh:
+            fh.write(to_bytes(df if df is not None else pd.DataFrame()))
+    m = dict(meta, last_ts=str(pd.Timestamp(inputs.now)), snap_ts=[str(pd.Timestamp(t)) for t in inputs.snap_ts])
+    with open(os.path.join(d, "meta.json"), "w", encoding="utf-8") as fh:
+        json.dump(m, fh, indent=1)
+
+
+def read_cache(cache_dir, house):
+    """(inputs, profile, flips, meta) or (None, None, None, why)."""
+    d = os.path.join(cache_dir or "", f"h{int(house)}")
+    if not cache_dir or not os.path.exists(os.path.join(d, "meta.json")):
+        return None, None, None, "no cache from an earlier run"
+    try:
+        with open(os.path.join(d, "meta.json"), encoding="utf-8") as fh:
+            meta = json.load(fh)
+        t = {}
+        for name in ("intervals", "fu", "profile", "flips"):
+            with open(os.path.join(d, f"{name}.parquet"), "rb") as fh:
+                t[name] = from_bytes(fh.read())
+        inputs = DeriveInputs(intervals=t["intervals"], fu=t["fu"], last_book=pd.DataFrame(), now=pd.Timestamp(meta["last_ts"]),
+                              snap_ts=[pd.Timestamp(x) for x in meta["snap_ts"]])
+        return inputs, t["profile"], t["flips"], meta
+    except Exception as e:
+        return None, None, None, f"cache unreadable ({type(e).__name__})"
+
+
 # the parts of derive the profile reports on by name (engine functions); the three planned speed-ups map onto them
 PROFILE_PARTS = [
     ("classify_series", "sales comparisons, hour by hour (speed-up 1: keep them between runs)"),
@@ -242,7 +285,7 @@ def run(args, store, now=None, base_reader=None, commit=FT.hf_commit, pack_reade
     start = end - timedelta(days=int(math.ceil(hours / 24.0)))
     out("### forever derive")
     out(f"run at {now.strftime('%Y-%m-%d %H:%M')} UTC; engine {ENGINE_VERSION}; last {hours:.0f} hours of each house; houses: {', '.join(map(str, houses)) or 'none'}; "
-        + ("SAVE" if save else "REPORT ONLY (save = no)"))
+        + ("SAVE" if save else "REPORT ONLY (save = no)") + f"; mode {getattr(args, 'mode', 'full') or 'full'}")
     out(f"Forever settings (not calibrated): tracked if it could have sold {cfg.min_daily_high:g}+ a day; 'slow' under {cfg.slow_daily_est:g} a day; rates over the last {cfg.window_hours:g} h.")
     out("Sales are LOWER BOUNDS: a listing posted and sold inside one hour is in no snapshot.")
     out(f"Assumed auction house cut (not checked on Forever), used for each house's flip shelves: Alliance and Horde {AH_CUTS['alliance']:.0%}, neutral {AH_CUTS['neutral']:.0%}.")
@@ -259,49 +302,100 @@ def run(args, store, now=None, base_reader=None, commit=FT.hf_commit, pack_reade
         return dict(text="\n".join(lines), code=0, files={}, houses=[], saved=[])
     out("")
     out("### 1 houses")
-    out(f"  {'house':>5} {'snapshots':>9}  {'first (ET)':<11} {'last (ET)':<11} {'items':>6} {'High':>5} {'Med':>5} {'Low':>5} {'flips':>6} {'shelves':>7} {'book items':>10} {'from packs':>10} {'load s':>6} {'calc s':>6}")
+    out(f"  {'house':>5} {'snapshots':>9}  {'first (ET)':<11} {'last (ET)':<11} {'items':>6} {'High':>5} {'Med':>5} {'Low':>5} {'flips':>6} {'shelves':>7} {'book items':>10} {'from packs':>10} {'run':>9} {'load s':>6} {'calc s':>6}")
+    mode = getattr(args, "mode", "full") or "full"
+    now_naive = pd.Timestamp(now).tz_convert(None) if pd.Timestamp(now).tzinfo is not None else pd.Timestamp(now)
+    cache_dir = getattr(args, "cache_dir", None)
     files, built, failed, saved, upload_failed = {}, {}, [], {}, []
     for h in houses:
         t0 = time.time()
         try:
-            hd = FV.load_house(store, h, start, end, kinds=("commodity",), on_error="skip", base_reader=base_reader, pack_reader=pack_reader)
-            t_load = time.time() - t0
-            snaps = [s for s in hd.commodity.snapshots]
-            if snaps:
-                last_ts = snaps[-1].ts
-                snaps = [s for s in snaps if s.ts > last_ts - pd.Timedelta(hours=hours)]
-            if len(snaps) < 3:
-                out(f"  {h:>5} {len(snaps):>9}  too few snapshots in the last {hours:.0f} hours; skipped")
-                code = 1
-                continue
             cut = AH_CUTS.get((labels.get(str(h)) or {}).get("faction"), AH_CUTS["alliance"])
-            t1 = time.time()
-            res = derive(snaps, replace(cfg, shelf=replace(cfg.shelf, ah_cut=cut)), names=names)
-            res["book_now"] = book_now(snaps[-1])
+            hcfg = replace(cfg, shelf=replace(cfg.shelf, ah_cut=cut))
+            sig = cfg_signature(hcfg)
+            how, why_full, new_hours, store_hourly = "full", "", 0, True
+            res = None
+            if mode == "quick":
+                kept, kprof, kflips, meta = read_cache(cache_dir, h)
+                if kept is None:
+                    why_full = meta
+                elif meta.get("engine_version") != ENGINE_VERSION or meta.get("cfg") != sig:
+                    why_full = "the cache was made by another engine version or other settings"
+                elif now_naive - kept.now > pd.Timedelta(hours=QUICK_MAX_AGE_HOURS):
+                    why_full = f"the cache is more than {QUICK_MAX_AGE_HOURS:.0f} hours old"
+                else:
+                    hd = FV.load_house(store, h, kept.now.date(), end, kinds=("commodity",), on_error="skip", base_reader=base_reader, pack_reader=pack_reader)
+                    t_load = time.time() - t0
+                    new = [s for s in hd.commodity.snapshots if s.ts >= kept.now]
+                    if not new or pd.Timestamp(new[0].ts) != kept.now:
+                        why_full = "the hour the cache ends on was not found in the files"
+                    elif len(new) == 1:
+                        out(f"  {h:>5} quick: no new hour since the last run ({et(kept.now)} ET); nothing to do")
+                        continue
+                    else:
+                        t1 = time.time()
+                        inputs = extend_inputs(kept, new, hcfg, keep_hours=hours)
+                        res = derive(inputs=inputs, cfg=hcfg, names=names, reuse_profile=kprof, reuse_flips=kflips)
+                        res["book_now"] = book_now(new[-1])
+                        how, new_hours, snaps_n, first_ts, last_ts = "quick", len(new) - 1, len(inputs.snap_ts), inputs.snap_ts[0], new[-1].ts
+                        stored = pd.Timestamp(meta.get("hourly_stored_ts") or "1970-01-01")
+                        store_hourly = last_ts - stored >= pd.Timedelta(hours=HOURLY_STORE_EVERY_HOURS)
+                        cache_meta = dict(engine_version=ENGINE_VERSION, cfg=sig, hourly_stored_ts=str(last_ts if store_hourly else stored))
+                        cache_args = (inputs, kprof, kflips)
+                        sl = hd.commodity
+            if res is None:                          # full run (the default, or a quick run that could not use its cache)
+                t0 = time.time()
+                hd = FV.load_house(store, h, start, end, kinds=("commodity",), on_error="skip", base_reader=base_reader, pack_reader=pack_reader)
+                t_load = time.time() - t0
+                snaps = [s for s in hd.commodity.snapshots]
+                if snaps:
+                    last_ts = snaps[-1].ts
+                    snaps = [s for s in snaps if s.ts > last_ts - pd.Timedelta(hours=hours)]
+                if len(snaps) < 3:
+                    out(f"  {h:>5} {len(snaps):>9}  too few snapshots in the last {hours:.0f} hours; skipped")
+                    code = 1
+                    continue
+                t1 = time.time()
+                inputs = derive_inputs(snaps, hcfg)
+                res = derive(snaps, hcfg, names=names, inputs=inputs)
+                res["book_now"] = book_now(snaps[-1])
+                snaps_n, first_ts, last_ts = len(snaps), snaps[0].ts, snaps[-1].ts
+                cache_meta = dict(engine_version=ENGINE_VERSION, cfg=sig, hourly_stored_ts=str(last_ts))
+                cache_args = (inputs, res["profile"], res["flips"])
+                sl = hd.commodity
+                del snaps
             res["calibration_history"] = append_history(from_bytes(FT.read_key(store, key_for(h, "calibration_history"))), res["calibration"])
             it, cal = res["items"], res["calibration"].iloc[0]
-            out(f"  {h:>5} {len(snaps):>9}  {et(snaps[0].ts):<11} {et(snaps[-1].ts):<11} {len(it):>6} {int(cal.get('n_high', 0)):>5} {int(cal.get('n_medium', 0)):>5} "
-                f"{int(cal.get('n_low', 0)):>5} {len(res['flips']):>6} {len(res['shelves']):>7} {res['book_now']['item_id'].nunique():>10} {packed_share(hd.commodity):>10} {t_load:>6.0f} {time.time() - t1:>6.0f}")
+            label = how if how == "full" and mode == "full" else (f"quick +{new_hours}" if how == "quick" else "full*")
+            out(f"  {h:>5} {snaps_n:>9}  {et(first_ts):<11} {et(last_ts):<11} {len(it):>6} {int(cal.get('n_high', 0)):>5} {int(cal.get('n_medium', 0)):>5} "
+                f"{int(cal.get('n_low', 0)):>5} {len(res['flips']):>6} {len(res['shelves']):>7} {res['book_now']['item_id'].nunique():>10} {packed_share(sl):>10} "
+                f"{label:>9} {t_load:>6.0f} {time.time() - t1:>6.0f}")
+            if why_full:
+                out(f"        full run instead of quick: {why_full}")
+            if cache_dir:
+                write_cache(cache_dir, h, *cache_args, cache_meta)
+            names_to_store = TABLES if how == "full" else QUICK_TABLES + (("item_hourly",) if store_hourly else ())
             mine = {}
-            for k in TABLES:
+            for k in names_to_store:
                 df = res.get(k)
-                if df is not None and len(df):
+                # shelves and flips are stored even when empty (v0.7.60), so an old file cannot keep showing shelves that are gone
+                if df is not None and (len(df) or k in ("shelves", "flips")):
                     mine[key_for(h, k)] = to_bytes(df)
             files.update(mine)
-            built[h] = str(pd.Timestamp(snaps[-1].ts))
+            built[h] = str(pd.Timestamp(last_ts))
             if save:                                 # each house is stored as soon as it is built: an upload failure loses that house only
                 try:
-                    commit(mine, f"forever derive: house {h}")
+                    commit(mine, f"forever derive: house {h} ({how})")
                     saved[h] = built[h]
                 except Exception as e:
                     upload_failed.append(h)
                     code = 1
                     out(f"        house {h}: UPLOAD FAILED (the other houses are not affected): {cause(e)}")
-            if hd.commodity.result.skipped:
-                out(f"        {len(hd.commodity.result.skipped)} file(s) skipped (unreadable)")
-            for key, why in (hd.commodity.packs.unreadable if hd.commodity.packs else []):
+            if sl.result.skipped:
+                out(f"        {len(sl.result.skipped)} file(s) skipped (unreadable)")
+            for key, why in (sl.packs.unreadable if sl.packs else []):
                 out(f"        packed day not readable, read from its hourly files instead: {FV.scrub(key)} ({why})")
-            del snaps, hd, res
+            del hd, res
         except Exception as e:                       # one house failing must not stop the others
             failed.append(h)
             code = 1
@@ -320,7 +414,8 @@ def run(args, store, now=None, base_reader=None, commit=FT.hf_commit, pack_reade
         houses_file = json.dumps(dict(engine_version=ENGINE_VERSION, built={str(k): v for k, v in sorted(listed.items())}, labels=house_labels(sorted(listed)),
                                       as_of=now.strftime("%Y-%m-%d %H:%M UTC")), indent=1, sort_keys=True).encode("utf-8")
         files[HOUSES_KEY] = houses_file
-    out("from packs = hours read from packed day files (one download per day) instead of hourly files; load s = downloading and reading; calc s = the derive itself.")
+    out("from packs = hours read from packed day files (one download per day) instead of hourly files; run = full, or quick +N (N new hours added to the kept work),")
+    out("or full* (a quick run that had to rebuild, reason underneath); load s = downloading and reading; calc s = the derive itself.")
     out("")
     out("### 2 storing")
     total = sum(len(v) for v in files.values())
@@ -343,6 +438,9 @@ def main(argv=None):
     ap.add_argument("--hours", type=float, default=96.0, help="hours of snapshots per house (default 96: rates use the last 72, charts show all of it)")
     ap.add_argument("--houses", default="all", help="all (default), or house numbers separated by commas")
     ap.add_argument("--save", action="store_true", help="store the tables (default: report only)")
+    ap.add_argument("--mode", default="full", choices=["full", "quick"],
+                    help="full (default): rebuild everything from the last --hours of snapshots; quick: extend the cache with the hours since the last run (falls back to full)")
+    ap.add_argument("--cache-dir", default=None, dest="cache_dir", help="folder kept between runs (GitHub's job cache in the workflow) for quick runs")
     ap.add_argument("--profile", action="store_true", help="report only: show where derive's calculation time goes for the chosen houses (use --houses 110)")
     ap.add_argument("--compare-packs", action="store_true", dest="compare_packs",
                     help="report only: load the chosen houses from hourly files and from packed days, time both, check the tables match (use --houses 110)")

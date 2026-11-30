@@ -88,7 +88,7 @@ class TestForeverDerive(DeriveFixture):
 
     def test_save_stores_each_house_in_its_own_commit_then_the_houses_list(self):
         r = self.go(save=True)
-        self.assertEqual(self.commits, ["forever derive: house 110", "forever derive: house 113", "forever derive: house 116", "forever derive: houses list"])
+        self.assertEqual(self.commits, ["forever derive: house 110 (full)", "forever derive: house 113 (full)", "forever derive: house 116 (full)", "forever derive: houses list"])
         self.assertEqual(r["saved"], [110, 113, 116])
 
     def test_an_upload_failure_loses_that_house_only_and_the_list_keeps_what_is_stored(self):
@@ -97,7 +97,7 @@ class TestForeverDerive(DeriveFixture):
         orig = self.commit
 
         def flaky(files, message):
-            if message.endswith("house 113"):
+            if message.startswith("forever derive: house 113"):
                 raise RuntimeError("Error while uploading 'engine/h113/items.parquet' to the Hub.") from ConnectionError("connection reset by peer")
             orig(files, message)
         with mock.patch.object(self, "commit", flaky):
@@ -217,14 +217,19 @@ class TestEndToEnd(DeriveFixture):
 
 
 class TestWorkflow(unittest.TestCase):
-    def test_both_copies_match_and_there_is_no_github_schedule(self):
+    def test_both_copies_match_and_the_hourly_quick_run_is_gated(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(root, "tools", "forever_derive.yml"), encoding="utf-8") as f:
             a = f.read()
         with open(os.path.join(root, ".github", "workflows", "forever_derive.yml"), encoding="utf-8") as f:
             b = f.read()
         self.assertEqual(a, b)
-        self.assertNotIn("schedule:", a.split("jobs:")[0])        # v0.7.57: started by the Cloudflare Worker only
+        head = a.split("jobs:")[0]
+        self.assertIn('cron: "50 * * * *"', head)                  # v0.7.60: the hourly QUICK run (full runs: the Cloudflare Worker)
+        self.assertIn("vars.FOREVER_DERIVE_HOURLY == 'yes'", a)
+        self.assertIn("MODE: ${{ inputs.mode || (github.event_name == 'schedule' && 'quick') || 'full' }}", a)
+        self.assertIn("actions/cache/restore@v4", a)
+        self.assertIn("actions/cache/save@v4", a)
         self.assertIn("compare_packs:", a)
         self.assertIn('if [ "$COMPARE" = "yes" ]; then EXTRA="--compare-packs"; fi', a)   # the check never saves
         self.assertIn('if [ "$PROFILE" = "yes" ]; then EXTRA="--profile"; fi', a)          # the profile never saves

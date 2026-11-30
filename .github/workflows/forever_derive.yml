@@ -8,13 +8,23 @@ name: Forever derive
 # hours: how many hours of snapshots per house (default 96; sales rates use the last 72).
 # houses: all (every house the fetcher stores, empty houses left out) or house numbers separated by commas, for example 110,113,116.
 #
-# SCHEDULE: started once a day by the Cloudflare Worker "forever-derive" (cron 40 12 * * *, inputs save = yes). No GitHub schedule (v0.7.57): the old
-# every-6-hours schedule only produced skipped runs, because the repository variable FOREVER_DERIVE_BUILD was deliberately left unset.
+# MODES (v0.7.60):
+#   full  (default) rebuilds everything from the last `hours` of snapshots, refreshes the hour-of-day profiles and the past-buyouts list, and keeps its work
+#         in GitHub's job cache (not the dataset) for the quick runs.
+#   quick loads only the snapshots since the last run, compares just the new hours, reuses the kept work, profiles and buyouts, and redoes the per-item work
+#         on the newest book. Same tables as a full run at that hour (tested). Stores items, shelves, book_now and calibration every run, the hourly charts
+#         every 6 hours. If there is no usable cache (first run, engine changed, cache over 30 hours old) it does a full run instead and says why.
+#
+# SCHEDULE:
+#   full: once a day, started by the Cloudflare Worker "forever-derive" (cron 40 12 * * *, inputs save = yes; mode is not sent, so it is full).
+#   quick: every hour at minute 50 (after the hourly fetch at about :32), OFF until the repository variable FOREVER_DERIVE_HOURLY is yes (a scheduled run saves).
 # The repository is public, so Actions minutes are free.
 # Nothing in the report names an account or a character (the dataset's name is blanked out).
 # Secrets used: HF_TOKEN (needs write access to the Forever dataset when save = yes; the same token the Forever fetcher uses).
 
 on:
+  schedule:
+    - cron: "50 * * * *"
   workflow_dispatch:
     inputs:
       hours:
@@ -26,6 +36,9 @@ on:
       save:
         description: "yes = store the tables; no = report only"
         default: "no"
+      mode:
+        description: "full = rebuild everything; quick = add only the hours since the last run (falls back to full)"
+        default: "full"
       compare_packs:
         description: "yes = REPORT ONLY check: load the houses from hourly files and from packed days, time both (use houses = 110)"
         default: "no"
@@ -39,7 +52,7 @@ concurrency:
 
 jobs:
   derive:
-    if: ${{ github.event_name != 'schedule' || vars.FOREVER_DERIVE_BUILD == 'yes' }}
+    if: ${{ github.event_name != 'schedule' || vars.FOREVER_DERIVE_HOURLY == 'yes' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -52,23 +65,38 @@ jobs:
       - name: Install
         run: pip install pandas numpy pyarrow requests huggingface_hub
 
+      - name: Restore the kept work (GitHub job cache)
+        uses: actions/cache/restore@v4
+        with:
+          path: derive_cache
+          key: forever-derive-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: forever-derive-cache-
+
       - name: Forever derive
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HOURS: ${{ inputs.hours || '96' }}
           HOUSES: ${{ inputs.houses || 'all' }}
           SAVE: ${{ inputs.save || (github.event_name == 'schedule' && 'yes') || 'no' }}
+          MODE: ${{ inputs.mode || (github.event_name == 'schedule' && 'quick') || 'full' }}
           COMPARE: ${{ inputs.compare_packs || 'no' }}
           PROFILE: ${{ inputs.profile || 'no' }}
         run: |
           set -o pipefail
-          mkdir -p out
+          mkdir -p out derive_cache
           EXTRA=""
           if [ "$SAVE" = "yes" ]; then EXTRA="--save"; fi
           if [ "$COMPARE" = "yes" ]; then EXTRA="--compare-packs"; fi
           if [ "$PROFILE" = "yes" ]; then EXTRA="--profile"; fi
-          python tools/forever_derive.py --hours "$HOURS" --houses "$HOUSES" $EXTRA --out out | tee out_derive.txt
+          python tools/forever_derive.py --hours "$HOURS" --houses "$HOUSES" --mode "$MODE" --cache-dir derive_cache $EXTRA --out out | tee out_derive.txt
           { echo '### forever derive'; echo '```'; head -c 900000 out_derive.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the work for the next quick run (GitHub job cache)
+        if: ${{ always() && hashFiles('derive_cache/**/meta.json') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: derive_cache
+          key: forever-derive-cache-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Save the report
         if: ${{ always() }}

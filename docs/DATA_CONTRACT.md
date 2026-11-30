@@ -1082,6 +1082,27 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
 * v0.7.58: diagnosis tool. `forever_derive.py --compare-packs` (workflow input compare_packs = yes, report only, never saves): loads the chosen house(s) three ways in ONE run
   (hourly files; packed days; packed days with rows grouped by item like Blizzard's files, load_source(pack_sort_by_item=True)), times load and derive for each, shows each load's
   row order, and checks items / item_hourly / shelves are identical. Same machine, same data: tells apart row order, packs themselves, and runner speed.
+* Compare run on real data (Nov 29 03:01 UTC, house 110): hourly files load 26 s calc 203 s; packed days 23 s / 202 s; packed days grouped by item 26 s / 201 s; all tables
+  identical. So packs and row order are NOT the cause: the calculation itself takes ~200 s now (91 s on Nov 27 was the odd one: same code apart from a one-line tie rule; a faster
+  runner or easier data). Packs are kept (same load time, 3.5x smaller, solve the file count).
+* v0.7.59: `forever_derive.py --profile` (workflow input profile = yes, report only): derive for the chosen house under cProfile; prints seconds and share for the named parts
+  (classify_series, _floors_and_units, profile, detect_flips, flag_spikes, flag_blips, price_bands, wall_report, shelves_for_item, aggregate_rates, tsm_style_market_value) and the
+  15 functions with the most own time. Result awaited when v0.7.60 was built.
+* v0.7.60: QUICK DERIVE (Nov 29; player: "I would optimally like to see derive data updated more than once per day"; "It doesn't feel like something has to be lost").
+  - engine/derive.py split into derive_inputs(snapshots) -> DeriveInputs(intervals, fu, last_book, now, snap_ts) and derive(inputs=..., reuse_profile=..., reuse_flips=...);
+    derive(snapshots) unchanged. extend_inputs(kept, new_snapshots, keep_hours): classifies only the pairs that involve a new snapshot (each pair depends only on its own two
+    snapshots, so kept pairs are exactly what a rerun would give), adds the new hours' lowest price / units, trims to the window (pairs with t0, hours with ts, newer than now - hours).
+    Tested: a quick derive equals a full derive at the same hour (items, item_hourly, shelves, calibration counts) for 1 new hour, 12 hours one at a time, and 12 at once.
+  - tools/forever_derive.py --mode full|quick, --cache-dir. Full (default; the Cloudflare Worker's morning run): as before, and keeps per house in the cache folder: intervals, fu,
+    snapshot times, profile, flips, engine version and a settings signature. Quick: loads only the days from the kept last hour to today, takes the snapshots from that hour on
+    (the first must BE that hour), extends, derives with the kept profile and flips, stores items, shelves, book_now, calibration, calibration_history every run and item_hourly at
+    most every 6 hours (meta hourly_stored_ts); "no new hour" stores nothing. Falls back to a full run (report: "full*" and the reason) when there is no cache, it is unreadable,
+    it was made by another engine version or settings, it is over 30 hours old, or its last hour is not in the files. Shelves and flips are now stored even when empty (an old file
+    could otherwise keep showing shelves that are gone). Report column "run": full / quick +N / full*.
+  - Cache: GitHub Actions cache (actions/cache restore with prefix forever-derive-cache-, save under a key per run), NOT the dataset (the kept work is 3-5 MB per house; hourly in
+    the dataset would add over 1 GB a day of file history). A missing cache only costs a full run.
+  - Schedule: hourly quick at :50, OFF until FOREVER_DERIVE_HOURLY = yes; full once a day from the Cloudflare Worker (mode not sent = full). Banner: "Tables fresh / stale / very stale".
+  - Speed-up 3 (doing the per-item work for all items at once) is not in this build: it waits for the real profile.
 
 ### Planned, saved for later (NOT started): cross-market sniper (asked for by the user, Nov 25)
 * What: a front-end tab for Forever that finds listings on one auction house that could be bought and resold for more on another. A toggle picks the faction, "Alliance" or "Horde" (the user plays Alliance on the PvP ruleset; a Horde character on another ruleset is possible later), and the tab covers
