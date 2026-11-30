@@ -1,0 +1,173 @@
+"""Forever buy targets: the app's Buy targets tab for each WoW Forever auction house (the same engine/targets.py the retail tab was built on).
+
+    python tools/forever_buy.py                    # report only: every house with hourly history, the last 60 stored days
+    python tools/forever_buy.py --save             # store the tables
+    python tools/forever_buy.py --houses 110,116 --days 30
+
+For each house it reads that house's hourly history (hourly/h<house>/h_YYYY-MM-DD.parquet, written by the "Forever daily tables" job; never pooled with another
+house), and works out, per item, three buy-below prices against the item's own last 7 days, how often each was reached on later days (calibrated on history the
+tool had not seen), and which hours of the day are cheapest. Item groups are the items' subclasses (Cloth, Herb, Metal & Stone ...) from the stored item table.
+The resale check uses the house's ASSUMED auction house cut (Alliance / Horde 5%, neutral 15%; not checked on Forever).
+Stored in the Forever dataset: engine/h<house>/buy_targets.parquet, buy_calibration.parquet, buy_when.parquet, buy_meta.parquet, in one commit.
+A house with too little history keeps whatever was stored before. Nothing is deleted. Needs HF_TOKEN.
+"""
+import argparse
+import io
+import os
+import re
+import sys
+import time
+from datetime import datetime, timezone
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import pandas as pd  # noqa: E402
+
+from engine import forever as FV  # noqa: E402
+from engine import foreverdaily as FD  # noqa: E402
+from engine import forevertables as T  # noqa: E402
+from engine import targets as Tg  # noqa: E402
+from engine import windows as W  # noqa: E402
+from engine.loader import HFStore  # noqa: E402
+import forever_derive as FDV  # noqa: E402
+import forever_tables as FT  # noqa: E402
+
+NEEDED = ["item_id", "ts", "floor_gold", "p15", "u5", "blip", "flag_wipe", "flag_long_gap"]
+DAY_RE = re.compile(r"^hourly/h(\d+)/h_(\d{4}-\d{2}-\d{2})\.parquet$")
+
+
+def history_keys(store, house):
+    """[(day, key, size)] of the house's stored hourly days, oldest first."""
+    out = []
+    for o in store.list(f"{FD.HOURLY_DIR}/h{int(house)}/"):
+        m = DAY_RE.match(o.key)
+        if m and int(m.group(1)) == int(house):
+            out.append((m.group(2), o.key, o.size))
+    return sorted(out)
+
+
+def read_history(store, house, days):
+    keys = history_keys(store, house)
+    if days and len(keys) > days:
+        keys = keys[-days:]
+    parts = []
+    for _, k, size in keys:
+        df = FD.hourly_from_bytes(store.read_range(k, 0, size))
+        parts.append(df[[c for c in NEEDED if c in df.columns]])
+    return (pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=NEEDED)), [d for d, _, _ in keys]
+
+
+def item_groups(store):
+    """item_id, group (subclass, else class), name from the stored item table; empty if it is not there."""
+    data = FT.read_key(store, T.KEYS["items"])
+    if not data:
+        return pd.DataFrame(columns=["item_id", "group", "name"])
+    try:
+        t = pd.read_csv(io.BytesIO(data), compression="gzip", keep_default_na=False, na_values=[""])
+        sub = t.get("item_subclass", pd.Series("", index=t.index)).fillna("").astype(str)
+        cls = t.get("item_class", pd.Series("", index=t.index)).fillna("").astype(str)
+        g = pd.DataFrame({"item_id": pd.to_numeric(t["item_id"], errors="coerce"), "group": sub.where(sub.str.len() > 0, cls),
+                          "name": t.get("name", pd.Series("", index=t.index)).fillna("").astype(str)}).dropna(subset=["item_id"])
+        g["item_id"] = g["item_id"].astype(int)
+        return g[g["group"].str.len() > 0].drop_duplicates("item_id").reset_index(drop=True)
+    except Exception:
+        return pd.DataFrame(columns=["item_id", "group", "name"])
+
+
+def run(args, store, now=None, commit=FT.hf_commit):
+    now = now or datetime.now(timezone.utc)
+    t0 = time.time()
+    save = bool(getattr(args, "save", False))
+    days = int(getattr(args, "days", 60))
+    lines = []
+    out = lines.append
+    code = 0
+    avail = [h for h in FV.houses_in_store(store) if h not in T.EMPTY_HOUSES]
+    houses = [h for h in FV.parse_houses(getattr(args, "houses", "all"), avail) if h in avail]
+    labels = FDV.house_labels(houses)
+    out("### forever buy targets")
+    out(f"run at {now.strftime('%Y-%m-%d %H:%M')} UTC; houses {', '.join(map(str, houses)) or 'none'}; up to the last {days} stored days of hourly history; "
+        + ("SAVE" if save else "REPORT ONLY (save = no)"))
+    out(f"Assumed auction house cut for the resale check (not checked on Forever): Alliance and Horde {FDV.AH_CUTS['alliance']:.0%}, neutral {FDV.AH_CUTS['neutral']:.0%}.")
+    if not houses:
+        out("Nothing to do: no house to read.")
+        return dict(text="\n".join(lines), code=1, files={})
+    groups = item_groups(store)
+    names = dict(zip(groups["item_id"], groups["name"])) if len(groups) else {}
+    out(f"Item groups: {groups['group'].nunique() if len(groups) else 0} (item subclasses) for {len(groups):,} items.")
+    out("")
+    out(f"  {'house':>5} {'days':>4}  {'first':<10} {'last':<10} {'items':>6} {'on list':>7} {'graded rows':>11} {'secs':>5}")
+    files, tops = {}, {}
+    for h in houses:
+        t1 = time.time()
+        try:
+            hl, got = read_history(store, h, days)
+            if hl.empty:
+                out(f"  {h:>5} no hourly history stored yet (the Forever daily tables job writes it); nothing changed")
+                continue
+            cut = FDV.AH_CUTS.get((labels.get(str(h)) or {}).get("faction"), FDV.AH_CUTS["alliance"])
+            wcfg = W.WindowConfig(cut=cut)
+            tg = Tg.analyze_targets(hl, groups if len(groups) else None, wcfg,
+                                    Tg.TargetConfig(lookback_days=7, tier_edges=wcfg.tiers, min_items=wcfg.min_items))
+            tables = Tg.export_tables(tg, built_at=pd.Timestamp(now).tz_convert(None) if pd.Timestamp(now).tzinfo else pd.Timestamp(now))
+            out(f"  {h:>5} {len(got):>4}  {got[0]:<10} {got[-1]:<10} {tg['items']:>6,} {len(tg['list']):>7,} {len(tg['calibration']):>11,} {time.time() - t1:>5.0f}")
+            if not len(tg["list"]):
+                out(f"        not enough history for targets yet (an item needs about {int(0.75 * 7)} of its last 7 days); the stored tables are left as they are")
+                continue
+            for name, df in tables.items():
+                files[FDV.key_for(h, name)] = FDV.to_bytes(df)
+            tops[h] = tg["list"]
+        except Exception as e:
+            code = 1
+            out(f"  {h:>5} FAILED: {FDV.cause(e)}")
+    look = next((h for h in (110, 113, 116) if h in tops), next(iter(tops), None))
+    if look is not None:
+        lst = tops[look]                                       # already sorted by score_g: units usually near the floor x how far the great target is under the median
+        tiers = [c[:-2] for c in lst.columns if c.endswith("_g") and c not in ("med7_g", "last_g", "score_g")]
+        out("")
+        out(f"### a look: house {look}, top 8 of the list (prices in gold; p3d = chance the price is reached within 3 days, from replayed history)")
+        for r in lst.head(8).to_dict("records"):
+            nm = r.get("name") if isinstance(r.get("name"), str) and r.get("name") else names.get(int(r["item_id"]), f"Item {int(r['item_id'])}")
+            parts = [f"median {r['med7_g']:.4f}"] + [f"{t} {r[t + '_g']:.4f} ({r.get(t + '_p3d', float('nan')):.0%})" if pd.notna(r.get(t + "_p3d")) else f"{t} {r[t + '_g']:.4f}" for t in tiers]
+            out(f"  {nm[:28]:<28} " + "  ".join(parts))
+    out("")
+    total = sum(len(v) for v in files.values())
+    out(f"{len(files)} file(s), {FT.kb(total)}; {time.time() - t0:.0f} s.")
+    if save and files:
+        try:
+            commit(files, f"forever buy targets: {len(files) // 4} house(s)")
+            out("Saved in one commit.")
+        except Exception as e:
+            code = 1
+            out(f"UPLOAD FAILED: {FDV.cause(e)}")
+    elif files:
+        out("Report only: nothing stored.")
+    return dict(text="\n".join(lines), code=code, files=files)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--houses", default="all")
+    ap.add_argument("--days", type=int, default=60, help="use at most the last N stored days of hourly history (default 60)")
+    ap.add_argument("--save", action="store_true")
+    ap.add_argument("--out", default="out")
+    args = ap.parse_args(argv)
+    tok = os.environ.get("HF_TOKEN")
+    if not tok:
+        print("forever_buy needs HF_TOKEN.")
+        return 1
+    try:
+        r = run(args, FV.RetryStore(HFStore(FV.hf_repo(), tok)))
+    except Exception as e:
+        print(f"forever_buy failed: {FV.scrub(e)}")
+        return 1
+    print(r["text"])
+    os.makedirs(args.out, exist_ok=True)
+    with open(os.path.join(args.out, "forever_buy.txt"), "w", encoding="utf-8") as f:
+        f.write(r["text"] + "\n")
+    return r["code"]
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -107,6 +107,7 @@ def run(args, store, now=None, base_reader=None, commit=FT.hf_commit):
     out("### 1 reading the hourly commodity files (one house at a time, never pooled)")
     out(f"  {'house':>5} {'files':>6} {'snapshots':>9}  {'first (ET)':<12} {'last (ET)':<12} {'gaps>90m':>8} {'longest gap':>11} {'dup ids':>7} {'skipped':>7} {'rows built':>10}")
     built = []
+    hourly_by_house = {}
     failed = []
     for h in houses:
         try:
@@ -114,7 +115,9 @@ def run(args, store, now=None, base_reader=None, commit=FT.hf_commit):
             sl = hd.commodity
             snaps = sl.snapshots
             gaps = FV.snapshot_gaps(snaps)
-            rows = FD.build_house(snaps, h, sales=sales)
+            rows, hl = FD.build_house(snaps, h, sales=sales, hourly=True)
+            if hl is not None and len(hl):
+                hourly_by_house[h] = hl
             first = et(snaps[0].ts) if snaps else "-"
             last = et(snaps[-1].ts) if snaps else "-"
             longest = f"{max(g[2] for g in gaps):.1f} h" if gaps else "-"
@@ -163,17 +166,30 @@ def run(args, store, now=None, base_reader=None, commit=FT.hf_commit):
     for p in plan:
         what = {"new": f"new ({p['rows']:,} rows)", "changed": f"changed ({p['rows_before']:,} -> {p['rows']:,} rows)", "unchanged": "unchanged"}[p["status"]]
         out(f"  {p['key']}: {FT.kb(p['bytes'])}, {what}")
+    # the hourly history per house and day (v0.7.61): what the Forever buy targets are worked out from; stored in the same commit
+    hourly_files, hourly_plan = {}, []
+    for h, hl in sorted(hourly_by_house.items()):
+        f_, p_ = FD.plan_hourly(h, hl, lambda k: FT.read_key(store, k))
+        hourly_files.update(f_)
+        hourly_plan.extend(p_)
+    if hourly_plan:
+        n_new = sum(p["status"] == "new" for p in hourly_plan)
+        n_chg = sum(p["status"] == "changed" for p in hourly_plan)
+        days_h = sorted({p["day"] for p in hourly_plan})
+        out(f"  hourly history: {len(hourly_plan)} house-day files ({days_h[0]} to {days_h[-1]}, {len(hourly_by_house)} houses): {n_new} new, {n_chg} changed, "
+            f"{len(hourly_plan) - n_new - n_chg} unchanged; {FT.kb(sum(len(v) for v in hourly_files.values()))} to store")
+    files = {**files, **hourly_files}
     changed = bool(files)
     if not changed:
         out("Nothing to store: every day is already up to date.")
     elif save:
-        commit(files, f"forever daily: {', '.join(sorted(FD.parse_day_key(k) for k in files))}")
+        commit(files, f"forever daily: {', '.join(sorted({FD.parse_day_key(k) for k in files if FD.parse_day_key(k)}))}" + (f" + {len(hourly_files)} hourly file(s)" if hourly_files else ""))
         out(f"Saved {len(files)} file(s) to the Forever dataset in one commit.")
     else:
         out(f"Report only: {len(files)} file(s) would be stored. Run again with save = yes to store them.")
 
     # the rows as stored (merged with what was already there), for the two looks below
-    merged = {p["day"]: FD.from_csv_gz(files.get(p["key"], existing.get(p["key"]))) for p in plan}
+    merged = {p["day"]: FD.from_csv_gz(files.get(p["key"], existing.get(p["key"]))) for p in plan if files.get(p["key"], existing.get(p["key"]))}
     pick = [d for d in sorted(merged) if int((merged[d]["hours"] >= FD.COMPLETE_HOURS).sum()) > 0]
     look_day = pick[-1] if pick else sorted(merged)[-1]
     look = merged[look_day]

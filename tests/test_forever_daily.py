@@ -314,6 +314,12 @@ class RunFixture(Lake):
         self.sources_file()
         self.store = LocalStore(self.root)
         self.commits = []
+        import pickle
+        from unittest import mock
+        for name, fn in (("hourly_to_bytes", pickle.dumps), ("hourly_from_bytes", lambda b: pickle.loads(b) if b else pd.DataFrame(columns=FD.D.HOURLY_COLUMNS))):
+            p = mock.patch.object(FD, name, fn)          # parquet stand-in (pyarrow is not installed here; the workflow installs it)
+            p.start()
+            self.addCleanup(p.stop)
 
     def commit(self, files, message):
         self.commits.append((dict(files), message))
@@ -337,9 +343,10 @@ class TestRun(RunFixture):
         r = self.go(save=True)
         self.assertEqual(r["code"], 0)
         self.assertEqual(len(self.commits), 1)
-        keys = sorted(self.commits[0][0])
+        keys = sorted(k for k in self.commits[0][0] if k.startswith("daily/"))          # the commit also carries the hourly history (v0.7.61)
         self.assertTrue(all(FD.parse_day_key(k) for k in keys))
         self.assertGreaterEqual(len(keys), 2)
+        self.assertTrue(all(k.startswith(("daily/", "hourly/")) for k in self.commits[0][0]))
         day = FD.from_csv_gz(self.commits[0][0][keys[1]])
         self.assertEqual(sorted(set(day["house"])), [110, 113])
         self.assertIn("Saved", r["text"])
@@ -446,6 +453,39 @@ class TestRun(RunFixture):
         self.assertNotIn(owner, self.go()["text"])
 
 
+class TestHourlyHistory(RunFixture):
+    """v0.7.61: the daily job also stores each house's hourly history, one file per house per US Eastern day (what the Forever buy targets read)."""
+
+    def stored(self, house, day):
+        with open(os.path.join(self.root, FD.hourly_key(house, day)), "rb") as fh:
+            return pickle.loads(fh.read())
+
+    def test_each_house_gets_its_own_hourly_files_with_the_columns_the_buy_targets_need(self):
+        r = self.go(save=True)
+        keys = [k for k in self.commits[0][0] if k.startswith("hourly/")]
+        self.assertTrue(any(k.startswith("hourly/h110/") for k in keys) and any(k.startswith("hourly/h113/") for k in keys))
+        day = FD.parse_day_key(sorted(k for k in self.commits[0][0] if k.startswith("daily/"))[1])
+        a, b = self.stored(110, day), self.stored(113, day)
+        self.assertEqual(list(a.columns), FD.D.HOURLY_COLUMNS)
+        for c in ("floor_gold", "p15", "u5"):
+            self.assertTrue(a[c].notna().any(), c)
+        m = a.merge(b, on=["item_id", "ts"], suffixes=("_a", "_b"))
+        self.assertTrue(((m["floor_gold_b"] / m["floor_gold_a"]).round(6) == 2.0).all())            # houses never pooled: 113 is priced x2
+        self.assertIn("hourly history:", r["text"])
+
+    def test_a_second_run_keeps_every_hour_already_stored(self):
+        self.go(save=True)
+        days = sorted(f[2:12] for f in os.listdir(os.path.join(self.root, "hourly", "h110")))
+        before = {d: len(self.stored(110, d)) for d in days}
+        self.go(save=True, days=2)                                               # a shorter window sees fewer hours of the first days
+        for d, n in before.items():
+            self.assertGreaterEqual(len(self.stored(110, d)), n, d)
+
+    def test_report_only_stores_no_hourly_file(self):
+        self.go()
+        self.assertFalse(os.path.exists(os.path.join(self.root, "hourly")))
+
+
 class TestRunSales(RunFixture):
     def test_the_sales_columns_are_on_by_default_and_the_report_says_they_are_lower_bounds(self):
         r = self.go(save=True)
@@ -498,6 +538,16 @@ class TestBackfillSeams(RunFixture):
             self.assertGreaterEqual(hours[day], FD.COMPLETE_HOURS, day)
 
 
+class TestBuyStep(unittest.TestCase):
+    def test_the_daily_workflow_refreshes_the_buy_targets_after_saving(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, ".github", "workflows", "forever_daily.yml"), encoding="utf-8") as fh:
+            a = fh.read()
+        self.assertIn("python tools/forever_buy.py --save", a)
+        self.assertIn("(inputs.buy || 'yes') == 'yes'", a)
+        self.assertLess(a.index("python tools/forever_daily.py"), a.index("python tools/forever_buy.py"))     # after the hourly history is stored
+
+
 class TestWorkflow(unittest.TestCase):
     def wf(self, path):
         with open(os.path.join(_root, path), encoding="utf-8") as f:
@@ -524,7 +574,8 @@ class TestWorkflow(unittest.TestCase):
             on = d.get("on") or d.get(True)
             self.assertEqual(set(on), {"workflow_dispatch", "schedule"})
             inputs = on["workflow_dispatch"]["inputs"]
-            self.assertEqual(set(inputs), {"days", "end_date", "houses", "save", "sales", "rebuild"})
+            self.assertEqual(set(inputs), {"days", "end_date", "houses", "save", "sales", "rebuild", "buy"})       # buy: v0.7.61 buy-targets step
+            self.assertEqual(inputs["buy"]["default"], "yes")
             self.assertEqual((inputs["save"]["default"], inputs["sales"]["default"], inputs["rebuild"]["default"], inputs["houses"]["default"], inputs["days"]["default"]),
                              ("no", "yes", "no", "all", "4"))                                                # report only by default, but the sales columns are on
             step = next(s for s in d["jobs"]["daily"]["steps"] if s.get("name") == "Forever daily tables")

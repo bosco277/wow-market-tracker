@@ -1103,6 +1103,26 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
     the dataset would add over 1 GB a day of file history). A missing cache only costs a full run.
   - Schedule: hourly quick at :50, OFF until FOREVER_DERIVE_HOURLY = yes; full once a day from the Cloudflare Worker (mode not sent = full). Banner: "Tables fresh / stale / very stale".
   - Speed-up 3 (doing the per-item work for all items at once) is not in this build: it waits for the real profile.
+* Real profile (Nov 30 01:44 UTC, house 110, 96 snapshots, 93,722 listings an hour, 1,359 items; 384 s under the profiler, ~200 s normally): detect_flips (the past-buyouts
+  list) 298 s / 78% because it RUNS THE CLASSIFIER AGAIN itself (classify_series 385 calls: once over the window and again over many sub-windows, engine/itemview.py); hour-of-day
+  profiles 24 s; per-item work (walls 20, bands 7, shelves 6, spikes 6, blips 1) ~40 s; pandas string handling (string_arrow) prominent in the slowest functions.
+* First quick run (Nov 30 17:52 UTC, save, 12 houses): every house "quick +2"; per house load 3-6 s, calc 3-10 s (a big house ~16 s vs ~230 s full); ~2.5 min of work for 12 houses
+  vs ~34 min full; 61 files / 4.3 MB (no item_hourly: within 6 h of the full run). FOREVER_DERIVE_HOURLY = yes set by the player.
+* v0.7.61: PHASE 2, BUY TARGETS ON FOREVER (Nov 30; "start phase 2"; AH cuts stay assumed until the player checks them in game).
+  - Hourly history per house: engine/foreverdaily.build_house(hourly=True) also returns the hourly table in engine.daily.HOURLY_COLUMNS (engine.daily.hourly_long: lowest price,
+    units, u5 / u10 = units within 5% / 10% of the lowest price, p15 / p30 = price of the cheapest 15% / 30% of the units, spike, blip, flag_wipe, flag_long_gap), edges trimmed.
+    The Forever daily tables job stores it per house and US Eastern day at hourly/h<house>/h_YYYY-MM-DD.parquet (plan_hourly: merged with the stored day by
+    engine.daily.merge_hourly, the new reading wins per item and hour, rows only the stored day has are kept, unchanged days not rewritten), in the same commit as the daily files.
+  - tools/forever_buy.py: per house, the last 60 stored days of that house's history -> engine.targets.analyze_targets (the retail engine unchanged) with item groups = item subclass
+    (else class) and names from tables/forever_items.csv.gz, and the house's ASSUMED cut for the resale check (AH_CUTS: faction 5%, neutral 15%) -> export_tables ->
+    engine/h<house>/buy_targets, buy_calibration, buy_when, buy_meta (what the app's Buy targets tab already reads). One commit; a house with too little history keeps what was stored.
+  - Forever daily tables workflow: a second step runs forever_buy --save after a saving run (input buy, default yes), so the targets refresh once a day by themselves.
+  - App: the Buy targets tab's empty message now says when targets appear. Tab code unchanged.
+  - Note: the targets engine works on clock hours; the real fetcher stores one snapshot an hour (:22), so its history has no gaps beyond missed fetches. The pretend fetcher's timing
+    jitter left a quarter of the clock hours empty, so the tests space pretend snapshots exactly an hour apart.
+  - Checked: each house gets its own hourly files with every column the targets need (houses never pooled); a shorter second run never shrinks a stored day; report only stores
+    nothing; the buy job builds all four tables per house with names, groups and each house's own prices; the neutral house uses the 15% cut; too little history keeps what was
+    stored; a house without history is reported and skipped; the workflow runs the buy step after the daily tables.
 
 ### Planned, saved for later (NOT started): cross-market sniper (asked for by the user, Nov 25)
 * What: a front-end tab for Forever that finds listings on one auction house that could be bought and resold for more on another. A toggle picks the faction, "Alliance" or "Horde" (the user plays Alliance on the PvP ruleset; a Horde character on another ruleset is possible later), and the tab covers

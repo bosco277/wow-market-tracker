@@ -143,26 +143,30 @@ def _commodity_snaps(snaps: Sequence[Snapshot], house: int) -> List[Snapshot]:
     return snaps
 
 
-def build_house(snaps: Sequence[Snapshot], house: int, ids: Optional[Iterable[int]] = None, sales: bool = True) -> pd.DataFrame:
+def build_house(snaps: Sequence[Snapshot], house: int, ids: Optional[Iterable[int]] = None, sales: bool = True, hourly: bool = False):
     """The daily rows for ONE house's commodity snapshots (every day the window touches; the first and last 12 hours of the window are left out).
 
     sales=True (default) runs the sales classifier and fills the sales columns (sold_cert_day, sold_low_day, sold_day, sold_high_day, turnover_day, active_share). They are LOWER BOUNDS on true volume
     (see the module note). sales=False skips the classifier: prices and depth are complete, the sales columns are blank, and every hour with a price reading counts as usable.
-    Fewer than 3 commodity snapshots give an empty table."""
+    Fewer than 3 commodity snapshots give an empty table.
+    hourly=True (v0.7.61) returns (daily rows, hourly history): the hourly table in engine.daily.HOURLY_COLUMNS (lowest price, units, units within 5% / 10% of the
+    lowest price, the price of the cheapest 15% / 30% of the units, the flags), edges trimmed the same way. The Forever buy targets are worked out from it."""
+    empty_hourly = pd.DataFrame(columns=D.HOURLY_COLUMNS)
     snaps = _commodity_snaps(snaps, house)
     if len(snaps) < 3:
-        return tidy(None)
+        return (tidy(None), empty_hourly) if hourly else tidy(None)
     if ids is None:
         ids = set()
         for s in snaps:
             ids.update(int(i) for i in s.book["item_id"].unique())
     ids = {int(i) for i in ids}
     if not ids:
-        return tidy(None)
+        return (tidy(None), empty_hourly) if hourly else tidy(None)
     intervals = classify_series(snaps) if sales else FV._no_intervals()
     h = D.build_hourly(snaps, intervals, ids)
     if h is None or h.empty:
-        return tidy(None)
+        return (tidy(None), empty_hourly) if hourly else tidy(None)
+    hl = D.trim_edges(D.hourly_long(h, snaps, ids), snaps[0].ts, snaps[-1].ts) if hourly else None
     if sales and not intervals.empty:
         iv = intervals[["item_id", "t1", "sold_cert", "sold_low", "sold_high"]].rename(columns={"t1": "ts"})
         h = h.merge(iv, on=["item_id", "ts"], how="left")
@@ -180,10 +184,10 @@ def build_house(snaps: Sequence[Snapshot], house: int, ids: Optional[Iterable[in
         h["sold_est"] = 0.0                      # every hour with a price counts; the sales columns are blanked below
     h = D.trim_edges(h, snaps[0].ts, snaps[-1].ts)
     if h.empty:
-        return tidy(None)
+        return (tidy(None), hl) if hourly else tidy(None)
     d = D.daily_table(h, TZ, extra={**EXTRA, **_deep_extra()})
     if d.empty:
-        return tidy(None)
+        return (tidy(None), hl) if hourly else tidy(None)
     for n in BUY_SIZES[1:]:
         ok = d[f"_has{n}"].fillna(0) >= DEEP_MIN_SHARE
         d[f"buy{n}"] = np.where(ok, d[f"buy{BUY_SIZES[0]}"] * d[f"_ratio{n}"], np.nan)
@@ -197,7 +201,7 @@ def build_house(snaps: Sequence[Snapshot], house: int, ids: Optional[Iterable[in
             d[c] = np.nan
     d.insert(0, "kind", KIND)
     d.insert(0, "house", int(house))
-    return tidy(d)
+    return (tidy(d), hl) if hourly else tidy(d)
 
 
 def snapshot_days(snaps: Sequence[Snapshot]) -> Dict[str, int]:
@@ -322,3 +326,41 @@ def craft_coverage(rows: pd.DataFrame, recipes: pd.DataFrame, reagents: pd.DataF
         prod_ok = {int(r) for r in prod.loc[prod["crafted_item_id"].isin(priced), "recipe_id"]} & base
         out[int(house)] = dict(recipes=len(base), reagents_priced=len(reag_ok), product_priced=len(prod_ok), both=len(reag_ok & prod_ok))
     return out
+
+
+# ------------------------------------------------------------------------------------------------ hourly history per house (v0.7.61; the Forever buy targets read it)
+HOURLY_DIR = "hourly"
+
+
+def hourly_key(house: int, day: str) -> str:
+    """hourly/h<house>/h_YYYY-MM-DD.parquet: one US Eastern day of one house's hourly history (engine.daily.HOURLY_COLUMNS)."""
+    return f"{HOURLY_DIR}/h{int(house)}/h_{day}.parquet"
+
+
+def hourly_to_bytes(df: pd.DataFrame) -> bytes:
+    import io
+    buf = io.BytesIO()
+    df.to_parquet(buf, index=False)
+    return buf.getvalue()
+
+
+def hourly_from_bytes(data) -> pd.DataFrame:
+    import io
+    if not data:
+        return pd.DataFrame(columns=D.HOURLY_COLUMNS)
+    return pd.read_parquet(io.BytesIO(data))
+
+
+def plan_hourly(house: int, hl: pd.DataFrame, read_old) -> Tuple[Dict[str, bytes], List[dict]]:
+    """({key: bytes} to store, plan rows) for one house's freshly built hourly history, merged day by day with what is stored (engine.daily.merge_hourly: the new
+    reading wins for the same item and hour; rows only the stored day has are kept, so a partial run never shrinks a day). read_old(key) -> bytes or None."""
+    files, plan = {}, []
+    for day, rows in D.split_by_day(hl).items():
+        key = hourly_key(house, day)
+        old = hourly_from_bytes(read_old(key))
+        merged = D.merge_hourly(old, rows)
+        same = len(old) == len(merged) and old.reset_index(drop=True).equals(merged.reset_index(drop=True))
+        plan.append(dict(key=key, house=int(house), day=day, rows=len(merged), rows_before=len(old), status="unchanged" if same else ("new" if old.empty else "changed")))
+        if not same:
+            files[key] = hourly_to_bytes(merged)
+    return files, plan

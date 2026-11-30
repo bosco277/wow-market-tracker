@@ -16,6 +16,8 @@ name: Forever daily tables
 # DAILY: the schedule below (13:47 UTC-5 / 14:47 UTC-4, so the previous US Eastern day is complete) is OFF until you set the repository variable FOREVER_DAILY_BUILD to yes
 # (Settings > Secrets and variables > Actions > Variables). A scheduled run saves (save = yes); delete the variable, or set it to anything else, to stop it. Manual runs are unaffected by the variable.
 # Nothing in the report names an account or a character (the dataset's name is blanked out).
+# BUY TARGETS (v0.7.61): with save = yes (and buy = yes, the default), a second step refreshes each house's Buy targets from the hourly history this job stores
+# (tools/forever_buy.py: engine/h<house>/buy_targets, buy_calibration, buy_when, buy_meta).
 # Secrets used: HF_TOKEN (needs write access to the Forever dataset when save = yes; the same token the Forever fetcher uses).
 
 on:
@@ -41,6 +43,9 @@ on:
       rebuild:
         description: "yes = new rows replace stored rows even where the stored row had more usable hours"
         default: "no"
+      buy:
+        description: "yes = after the daily tables, refresh the Buy targets for every house (only when save = yes)"
+        default: "yes"
 
 concurrency:
   group: forever-daily
@@ -81,10 +86,21 @@ jobs:
           python tools/forever_daily.py --days "$DAYS" --houses "$HOUSES" $EXTRA --out out | tee out_daily.txt
           { echo '### forever daily'; echo '```'; head -c 900000 out_daily.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Save the report
+      - name: Forever buy targets (v0.7.61; after the daily tables have stored the hourly history)
+        if: ${{ (inputs.save || (github.event_name == 'schedule' && 'yes') || 'no') == 'yes' && (inputs.buy || 'yes') == 'yes' }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          set -o pipefail
+          python tools/forever_buy.py --save --out out | tee out_buy.txt
+          { echo '### forever buy targets'; echo '```'; head -c 400000 out_buy.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the reports
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: forever-daily
-          path: out/forever_daily.txt
+          path: |
+            out/forever_daily.txt
+            out/forever_buy.txt
           if-no-files-found: ignore

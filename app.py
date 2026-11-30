@@ -361,8 +361,8 @@ with tab_buy:
              "and how often that price has actually shown up. Scan the auction house in game and buy what is at or under the number. "
              "This does not look at what you will do with the items.")
     if buy_targets.empty:
-        st.info("Buy targets are not built for WoW Forever yet: they need the hourly history per house and the buy-window job (the next step after this version). "
-                "The tab will fill in by itself once that job runs.")
+        st.info("No buy targets for this house yet. They are worked out once a day, right after the Forever daily tables, from the house's hourly history; "
+                "an item needs most of its last 7 days of prices first. Check the 'Forever daily tables' run on GitHub if this stays empty.")
     else:
         caption, stale = lib.buy_meta_caption(buy_meta)
         if caption:
