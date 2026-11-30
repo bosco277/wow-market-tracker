@@ -173,6 +173,17 @@ class TestForeverDerive(DeriveFixture):
         self.assertEqual(seen, {110: 0.05, 113: 0.05, 116: 0.15})
         self.assertIn("neutral 15%", r["text"])
 
+    def test_the_profile_option_reports_where_the_time_goes_and_stores_nothing(self):
+        r = self.go(houses="110", profile=True)
+        self.assertEqual((r["files"], self.commits), ({}, []))
+        t = r["text"]
+        self.assertIn("### profile", t)
+        self.assertIn("house 110:", t)
+        for part in ("classify_series", "price_bands", "aggregate_rates"):
+            self.assertIn(part, t)
+        self.assertIn("top 15 functions by their own time", t)
+        self.assertNotIn("113", t.split("### profile")[1])                        # only the house asked for
+
     def test_forever_settings_are_used(self):
         r = self.go()
         self.assertIn("2+ a day", r["text"])
@@ -216,6 +227,7 @@ class TestWorkflow(unittest.TestCase):
         self.assertNotIn("schedule:", a.split("jobs:")[0])        # v0.7.57: started by the Cloudflare Worker only
         self.assertIn("compare_packs:", a)
         self.assertIn('if [ "$COMPARE" = "yes" ]; then EXTRA="--compare-packs"; fi', a)   # the check never saves
+        self.assertIn('if [ "$PROFILE" = "yes" ]; then EXTRA="--profile"; fi', a)          # the profile never saves
         self.assertIn("pyarrow", a)
 
 

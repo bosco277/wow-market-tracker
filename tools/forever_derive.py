@@ -163,6 +163,67 @@ def compare_packs(args, store, houses, cfg, names, start, end, hours, base_reade
     return lines
 
 
+# the parts of derive the profile reports on by name (engine functions); the three planned speed-ups map onto them
+PROFILE_PARTS = [
+    ("classify_series", "sales comparisons, hour by hour (speed-up 1: keep them between runs)"),
+    ("_floors_and_units", "lowest price and units per item per hour"),
+    ("profile", "hour-of-day profiles (speed-up 2: once a day)"),
+    ("detect_flips", "past buyouts list (speed-up 2: add new events only)"),
+    ("flag_spikes", "spike flags, per item (speed-up 3)"),
+    ("flag_blips", "blip flags, per item (speed-up 3)"),
+    ("price_bands", "typical price ranges, per item (speed-up 3)"),
+    ("wall_report", "price walls, per item (speed-up 3)"),
+    ("shelves_for_item", "flip shelves, per item (speed-up 3)"),
+    ("aggregate_rates", "sales per day from the comparisons"),
+    ("tsm_style_market_value", "market value, per item"),
+]
+
+
+def profile_houses(houses, store, cfg, names, start, end, hours, base_reader=None, pack_reader=None):
+    """REPORT ONLY: derive for each chosen house under Python's profiler; prints the named parts and the top functions by own time."""
+    import cProfile
+    import pstats
+    lines = ["", "### profile: where derive's calculation time goes (report only, nothing stored)"]
+    for h in houses:
+        t0 = time.time()
+        hd = FV.load_house(store, h, start, end, kinds=("commodity",), on_error="skip", base_reader=base_reader, pack_reader=pack_reader)
+        snaps = list(hd.commodity.snapshots)
+        if snaps:
+            snaps = [s for s in snaps if s.ts > snaps[-1].ts - pd.Timedelta(hours=hours)]
+        t_load = time.time() - t0
+        if len(snaps) < 3:
+            lines.append(f"  house {h}: too few snapshots; skipped")
+            continue
+        listings = sum(len(s.book) for s in snaps) / len(snaps)
+        pr = cProfile.Profile()
+        t1 = time.time()
+        pr.enable()
+        res = derive(snaps, cfg, names=names)
+        pr.disable()
+        total = time.time() - t1
+        st = pstats.Stats(pr)
+        lines.append(f"  house {h}: {len(snaps)} snapshots, {listings:,.0f} listings an hour, {len(res['items']):,} items tracked; load {t_load:.0f} s, "
+                     f"derive {total:.0f} s under the profiler (the profiler itself adds some time)")
+        lines.append(f"    {'part':<24} {'seconds':>7} {'share':>6} {'calls':>7}  what it is")
+        by_name = {}
+        for (f, _, name), (cc, nc, tt, ct, _) in st.stats.items():
+            if "engine" in f.replace("\\", "/"):
+                by_name.setdefault(name, [0, 0.0])
+                by_name[name][0] += nc
+                by_name[name][1] = max(by_name[name][1], ct)
+        for name, what in PROFILE_PARTS:
+            if name in by_name:
+                n, ct = by_name[name]
+                lines.append(f"    {name:<24} {ct:>7.1f} {ct / max(total, 1e-9):>6.0%} {n:>7,}  {what}")
+        lines.append("    top 15 functions by their own time (not counting what they call):")
+        rows = sorted(((tt, nc, f, name) for (f, _, name), (cc, nc, tt, ct, _) in st.stats.items()), reverse=True)[:15]
+        for tt, nc, f, name in rows:
+            where = os.path.basename(f) if f else "?"
+            lines.append(f"      {tt:>7.1f} s {nc:>10,} calls  {name} ({where})")
+        del hd, snaps, res, pr, st
+    return lines
+
+
 def run(args, store, now=None, base_reader=None, commit=FT.hf_commit, pack_reader=None):
     now = now or datetime.now(timezone.utc)
     lines = []
@@ -190,6 +251,9 @@ def run(args, store, now=None, base_reader=None, commit=FT.hf_commit, pack_reade
         return dict(text="\n".join(lines), code=1, files={}, houses=[])
     names = item_names(store)
     out(f"Item names: {len(names):,} known" + ("" if names else " (run the Forever tables workflow to store them)") + ".")
+    if getattr(args, "profile", False):
+        lines.extend(profile_houses(houses, store, cfg, names, start, end, hours, base_reader, pack_reader))
+        return dict(text="\n".join(lines), code=0, files={}, houses=[], saved=[])
     if getattr(args, "compare_packs", False):
         lines.extend(compare_packs(args, store, houses, cfg, names, start, end, hours, base_reader, pack_reader))
         return dict(text="\n".join(lines), code=0, files={}, houses=[], saved=[])
@@ -279,6 +343,7 @@ def main(argv=None):
     ap.add_argument("--hours", type=float, default=96.0, help="hours of snapshots per house (default 96: rates use the last 72, charts show all of it)")
     ap.add_argument("--houses", default="all", help="all (default), or house numbers separated by commas")
     ap.add_argument("--save", action="store_true", help="store the tables (default: report only)")
+    ap.add_argument("--profile", action="store_true", help="report only: show where derive's calculation time goes for the chosen houses (use --houses 110)")
     ap.add_argument("--compare-packs", action="store_true", dest="compare_packs",
                     help="report only: load the chosen houses from hourly files and from packed days, time both, check the tables match (use --houses 110)")
     ap.add_argument("--out", default="out")
