@@ -1143,3 +1143,17 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   - Gold in play (engine.foreverdaily.book_stats): listings priced over 10x the item's 30%-of-units price in that snapshot are left out of `gold` (GOLD_OUTLIER_X, GOLD_REF_SHARE).
     buy20 / buy200 still walk the whole book. Stored days are not rewritten: each daily run fixes the days it builds, so the inflated figures age out (a --rebuild run would also
     let the trimmed edge days of its window replace complete rows, so it is not advised for this).
+* v0.7.63: CRAFTING, STEP 1 (Dec 1; "go ahead": all recipes priced from history, auction house vs vendor outlet, vendor flips).
+  - craft.py (top level, read by the app; no new job, nothing new stored): recipe_book (placeholder professions and recipes without an item or reagents dropped; crafted qty =
+    mean of min / max, else 1; a reagent without an amount leaves the recipe unpriced), history (one house's commodity rows, item-days with 12+ usable hours, newest 7 days),
+    craft_table, craft_view, breakdown, reagents_of, vendor_flips.
+  - Per recipe and day: reagent cost = sum(amount x that day's price_day); a reagent never on this house's auction house in the window but with a vendor buy price
+    (purchase_price_copper) takes that price and is listed under 'Check vendor' (the item data prices every item, not only vendor-sold ones). Outlets: auction house =
+    product price_day x qty x (1 - cut: 5% faction, 15% neutral, assumed); vendor = sell_price_copper x qty, no cut. Typical = median over the days; the better typical
+    outlet is 'best'; pays = share of priced days the best outlet made money; profit now = the same at the lowest prices in engine/h<house>/book_now.parquet (hourly).
+    Speed = the product's median sold_low_day. Gear (single auctions, not in the daily tables) is priced through its vendor outlet.
+  - Vendor flips: units in book_now listed under the item's vendor sell price; profit = (vendor - price) x units.
+  - App: a 'Crafting' tab between House flips and Forecasts (all earlier tabs kept): filters (profession, outlet, typical profit, share of days paid, AH sales, hide
+    vendor-reagent recipes, search), metrics, click a recipe for its breakdown, an Auctionator list of the top 30 recipes' reagents (vendor reagents left out), the
+    unpriced recipes with the reason, and vendor flips with their own Auctionator list. Loads the recipe tables, item data and the newest 10 daily files (cached 15 min).
+  - Not yet: batch size (one craft at the lowest prices), make-or-buy for intermediate reagents, cooldowns. Vendor prices are not yet checked against Forever in game.

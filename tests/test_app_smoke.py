@@ -146,6 +146,11 @@ def run_app(data, query=None, houses_json=None, **kw):  # kw: selected_row, foun
     if houses_json is not None:
         with open(os.path.join(tmp.name, "houses.json"), "w", encoding="utf-8") as fh:
             json.dump(houses_json, fh)
+    for key, blob in (data.get("_files") or {}).items():   # shared files by dataset key (recipe tables, daily files) for the Crafting tab
+        path = os.path.join(tmp.name, key)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as fh:
+            fh.write(blob)
     orig_read = pd.read_parquet
     st.reads = []
 
@@ -161,7 +166,7 @@ def run_app(data, query=None, houses_json=None, **kw):  # kw: selected_row, foun
     pd.read_parquet = read
     saved_path = list(sys.path)
     sys.path.insert(0, _app_dir)
-    for m in ("lib", "forever_lib", "houseflip"):
+    for m in ("lib", "forever_lib", "houseflip", "craft"):
         sys.modules.pop(m, None)
     try:
         with mock.patch.dict(sys.modules, {"streamlit": st, "plotly": px, "plotly.graph_objects": go}):
@@ -430,6 +435,75 @@ class TestForeverApp(unittest.TestCase):
         self.assertNotIn('"Experiment"', src)
         self.assertNotIn("wow-market-data-lake", src)
         self.assertIn('"House flips"', src)
+
+
+
+def gz(df):
+    import gzip
+    import io
+    b = io.BytesIO()
+    with gzip.GzipFile(fileobj=b, mode="wb", mtime=0) as g:
+        g.write(df.to_csv(index=False).encode())
+    return b.getvalue()
+
+
+def craft_data():
+    """tables() plus the made-up crafting world of tests/test_craft.py, stored the way the dataset stores it (house 110)."""
+    sys.path.insert(0, os.path.join(_root, "tests"))
+    from test_craft import world
+    items, recipes, reagents, daily, book_now = world()
+    d = tables()
+    files = {"tables/forever_recipes.csv.gz": gz(recipes), "tables/forever_reagents.csv.gz": gz(reagents), "tables/forever_items.csv.gz": gz(items)}
+    for day, g in daily.groupby("day"):
+        files[f"daily/d_{day}.csv.gz"] = gz(g)
+    d["_files"] = files
+    d["h110"] = {"book_now": book_now.assign(ts=pd.Timestamp("2026-11-30 12:22"))}
+    return d
+
+
+class TestCraftingTab(unittest.TestCase):
+    """v0.7.63: the Crafting tab: every recipe priced from this house's history, auction house or vendor, and vendor flips."""
+
+    def test_the_tab_ranks_recipes_by_typical_profit_with_both_outlets(self):
+        st = run_app(craft_data(), houses_json=HOUSES_JSON, selected_row=None)
+        t = next(d for d, k in st.seen if "Typical profit (g)" in d)
+        self.assertEqual(list(t["Recipe"]), ["Sew Shirt", "Make Arrows", "Smelt Bar"])
+        r = t.set_index("Recipe")
+        self.assertEqual(r.at["Sew Shirt", "Best outlet"], "Vendor")
+        self.assertAlmostEqual(r.at["Smelt Bar", "Typical profit (g)"], 0.85)     # 5% cut on the Alliance house
+        self.assertEqual(r.at["Sew Shirt", "Check vendor"], "Thread")
+
+    def test_unpriced_recipes_and_vendor_flips_are_shown(self):
+        st = run_app(craft_data(), houses_json=HOUSES_JSON, selected_row=None)
+        unp = next(d for d, k in st.seen if list(d.columns) == ["Recipe", "Profession", "Makes", "Missing"])
+        self.assertEqual(sorted(unp["Recipe"]), ["Broken", "Gem Ring"])
+        vf = next(d for d, k in st.seen if "Units under vendor price" in d)
+        self.assertEqual(list(vf["Item"]), ["Bar"])
+
+    def test_clicking_a_recipe_shows_what_it_is_made_of(self):
+        st = run_app(craft_data(), houses_json=HOUSES_JSON, selected_row=0, only_for="Typical profit (g)")
+        bd = next(d for d, k in st.seen if "Price from" in d)
+        self.assertEqual(list(bd["Item"]), ["Bar", "Thread", "Shirt", "Shirt"])
+
+    def test_the_reagents_go_to_an_auctionator_list_without_vendor_reagents(self):
+        Any.calls.clear()
+        run_app(craft_data(), houses_json=HOUSES_JSON, selected_row=None)
+        codes = [str(a[0]) for n, a, k in Any.calls if n == "code" and a]
+        lst = next(c for c in codes if c.startswith("WMD Craft reagents 110"))
+        self.assertIn('^"Bar"', lst)
+        self.assertIn('^"Ore"', lst)
+        self.assertNotIn("Thread", lst)
+
+    def test_without_recipe_tables_the_tab_explains_and_the_page_still_runs(self):
+        Any.calls.clear()
+        st = run_app(tables(), houses_json=HOUSES_JSON, selected_row=None)
+        self.assertTrue(any("No recipe tables found" in str(a[0]) for a, k in named("info")))
+        self.assertTrue(any("Sold/day best" in d for d, k in st.seen))                     # the Market tab is still there
+
+    def test_every_earlier_tab_is_kept(self):
+        with open(os.path.join(_app_dir, "app.py"), encoding="utf-8") as fh:
+            src = fh.read()
+        self.assertIn('st.tabs(["Market", "Buy targets", "Flips", "House flips", "Crafting", "Forecasts", "Confidence"])', src)
 
 
 if __name__ == "__main__":

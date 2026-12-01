@@ -5,6 +5,7 @@ Every estimate is shown as low - best - high with a confidence label. Nothing he
 Click a row in the Market or Flips table to see that item's charts below it."""
 import os
 
+import craft as CR
 import houseflip as HFL
 import forever_lib as F
 import pandas as pd
@@ -72,6 +73,45 @@ def load_houses() -> tuple:
     hmap = F.parse_house_map(None)
     hmap.update({h: {**hmap.get(h, {}), **{k: v for k, v in r.items() if v}} for h, r in labels.items()})
     return (built or sorted(hmap)), hmap
+
+
+@st.cache_data(ttl=900, show_spinner="Loading recipes and price history...")
+def load_craft_inputs(n_days: int = CR.DAYS + 3) -> dict:
+    """{recipes, reagents, items, daily, error} for the Crafting tab: the recipe tables, the item data (names, vendor prices) and the newest stored daily files
+    (all houses in each). Never raises: a problem comes back as a short message with the dataset's name blanked out."""
+    out = dict(recipes=pd.DataFrame(), reagents=pd.DataFrame(), items=pd.DataFrame(), daily=F.read_daily([]), error=None)
+    local = os.environ.get("DERIVED_DIR")
+    try:
+        if local:
+            def fetch(key):
+                path = os.path.join(local, key)
+                if not os.path.exists(path):
+                    return None
+                with open(path, "rb") as fh:
+                    return fh.read()
+            folder = os.path.join(local, F.DAILY_DIR)
+            keys = sorted(f"{F.DAILY_DIR}/{k}" for k in (os.listdir(folder) if os.path.isdir(folder) else []) if F.day_of_key(k))[-n_days:]
+        else:
+            from huggingface_hub import HfApi, hf_hub_download
+            token = _secret("HF_TOKEN")
+
+            def fetch(key):
+                try:
+                    with open(hf_hub_download(HF_REPO, key, repo_type="dataset", token=token), "rb") as fh:
+                        return fh.read()
+                except Exception:
+                    return None
+            tree = HfApi(token=token).list_repo_tree(HF_REPO, path_in_repo=F.DAILY_DIR, repo_type="dataset")
+            keys = sorted(e.path for e in tree if F.day_of_key(getattr(e, "path", "")))[-n_days:]
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            blobs = [b for b in ex.map(fetch, keys) if b]
+        out["daily"] = F.read_daily(blobs)
+        for name, key in (("recipes", CR.RECIPES_KEY), ("reagents", CR.REAGENTS_KEY), ("items", CR.ITEMS_KEY)):
+            out[name] = CR.read_table(fetch(key))
+    except Exception as e:
+        out["error"] = F.scrub(f"{type(e).__name__}: {e}", HF_REPO)[:300]
+    return out
 
 
 # ---------------------------------------------------------------- Ruleset, then auction house (kept in the page address: ?ruleset=pvp&house=110)
@@ -143,7 +183,7 @@ def column_config(df: pd.DataFrame) -> dict:
     for c in df.columns:
         if c == "_id" or not pd.api.types.is_numeric_dtype(df[c]) or pd.api.types.is_bool_dtype(df[c]):
             continue
-        if c == "Item ID":
+        if c in ("Item ID", "Days priced"):
             cfg[c] = st.column_config.NumberColumn(c, format="%d")
         elif c.endswith("(g)"):
             cfg[c] = st.column_config.NumberColumn(c, format="%.4f")
@@ -313,7 +353,7 @@ def item_detail(pick: int, key: str):
             ev = lib.past_events_table(f)
             st.dataframe(ev, hide_index=True, **WIDE, column_config=column_config(ev))
 
-tab_market, tab_buy, tab_flip, tab_house, tab_fc, tab_conf = st.tabs(["Market", "Buy targets", "Flips", "House flips", "Forecasts", "Confidence"])
+tab_market, tab_buy, tab_flip, tab_house, tab_craft, tab_fc, tab_conf = st.tabs(["Market", "Buy targets", "Flips", "House flips", "Crafting", "Forecasts", "Confidence"])
 
 # ---------------------------------------------------------------- Market
 with tab_market:
@@ -529,6 +569,77 @@ with tab_house:
                     st.caption("This item has no market row on your house, so there are no charts for it here.")
         st.caption("Profit and margin already have the resell house's auction house cut taken off (the assumptions are in the note at the bottom of the page). "
                    "Sales per day are lower bounds, so 'days to sell' is cautious.")
+
+# ---------------------------------------------------------------- Crafting (v0.7.63: every recipe on this house, from price history; auction house or vendor)
+with tab_craft:
+    st.write("What every recipe earns on this house, worked out from the last week of prices: reagents at their typical lowest price, and what the recipe makes sold "
+             "either on this auction house (after the cut) or to a vendor (no cut, sells at once), whichever pays more. One craft at the lowest prices: buying or selling "
+             "a big batch moves the price, which this does not model yet.")
+    cin = load_craft_inputs()
+    if cin["error"]:
+        st.warning(f"Could not load the crafting tables: {cin['error']}")
+    cbook, cregs = CR.recipe_book(cin["recipes"], cin["reagents"])
+    cbook_now = load("book_now", HOUSE)
+    if cbook.empty:
+        st.info("No recipe tables found. The 'Forever tables' workflow writes them (tables/forever_recipes.csv.gz and tables/forever_reagents.csv.gz).")
+    else:
+        cfaction = (HMAP.get(HOUSE) or {}).get("faction")
+        ccut = HFL.FEES["neutral_cut"] if cfaction == "neutral" else HFL.FEES["faction_cut"]
+        chist, cdays = CR.history(cin["daily"], HOUSE)
+        cnow = CR.now_prices(cbook_now)
+        ct = CR.craft_table(cbook, cregs, cin["items"], chist, cdays, cnow, ccut)
+        if not cdays:
+            st.info("No daily price history for this house yet (the 'Forever daily tables' workflow writes it), so only vendor-only recipes can be priced.")
+        else:
+            now_when = pd.Timestamp(cbook_now["ts"].max()).strftime("%a %b %d %H:%M") + " UTC" if len(cbook_now) and "ts" in cbook_now.columns else "unknown"
+            st.caption(f"Typical = the median over the last {len(cdays)} days with prices ({cdays[0]} to {cdays[-1]}, US Eastern days), each day priced with that day's "
+                       f"prices. 'Pays' = the share of those days the best outlet made money. 'Profit now' uses the hourly listings as of {now_when}. "
+                       f"Auction house cut on this house: {ccut:.0%} (assumed).")
+        c1, c2, c3 = st.columns([2, 2, 1])
+        cprofs = sorted(p for p in cbook["profession"].dropna().unique().tolist() if p)
+        prof_sel = c1.multiselect("Profession", cprofs, key="craft_prof", help="Leave empty for all professions.")
+        outlet = c2.radio("Sell to", ["any", "ah", "vendor"], horizontal=True, key="craft_outlet",
+                          format_func=lambda o: {"any": "Best of both", "ah": "Auction house", "vendor": "Vendor"}[o])
+        min_profit = c3.number_input("Typical profit at least (g)", 0.0, 100000.0, 0.0, 0.1, key="craft_min_profit")
+        d1, d2, d3 = st.columns(3)
+        cquery = d1.text_input("Recipe or item contains", key="craft_query")
+        min_pays = d2.slider("Paid on at least this share of days (%)", 0, 100, 0, 10, key="craft_min_pays") / 100.0
+        min_sold = d3.number_input("Auction house sales at least (units/day)", 0.0, 100000.0, 0.0, 1.0, key="craft_min_sold",
+                                   help="Only for recipes sold on the auction house: a vendor buys everything.")
+        hide_vendor = st.checkbox("Hide recipes that need a vendor-bought reagent", value=False, key="craft_hide_vendor",
+                                  help="A reagent that never shows on this auction house is priced at its vendor price from the item data, which gives every item a "
+                                       "price, not only the ones vendors sell. Those recipes list the reagent under 'Check vendor'.")
+        cview = CR.craft_view(ct, prof_sel, outlet, min_profit, min_pays, min_sold, vendor_reagents=not hide_vendor, query=cquery)
+        priced = ct[ct["profit_typ"].notna()]
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Recipes priced", f"{len(priced):,} of {len(ct):,}")
+        m2.metric("Profitable on a typical day", f"{int((priced['profit_typ'] > 0).sum()):,}")
+        m3.metric("Vendor is the better outlet", f"{int(((priced['best'] == CR.VENDOR) & (priced['profit_typ'] > 0)).sum()):,}")
+        if cview.empty:
+            st.info("No recipe passes these filters.")
+        else:
+            csel = pick_row(cview, "craft_table")
+            vend_names = [n.strip() for v in cview["Check vendor"] for n in str(v).split(",") if n.strip()]
+            auctionator_export(pd.DataFrame({"Item": CR.reagents_of(cview["_id"].head(30), cregs, cin["items"], skip=vend_names)}), f"WMD Craft reagents {HOUSE}")
+            if csel is not None:
+                r = cview[cview["_id"] == csel].iloc[0]
+                st.markdown(f"**{r['Recipe']}**: makes {r['Qty']:g} x {r['Makes']}")
+                bd = CR.breakdown(csel, cbook, cregs, cin["items"], chist, cdays, cnow, ccut)
+                st.dataframe(bd, hide_index=True, **WIDE, column_config=column_config(bd))
+                st.caption("For the selling rows the cost columns hold what you receive. A reagent priced at the vendor: check in game that a vendor sells it.")
+        unp = CR.craft_view(ct, prof_sel, unpriced=True, query=cquery)
+        with st.expander(f"Recipes that cannot be priced yet ({len(unp):,})"):
+            st.dataframe(unp[["Recipe", "Profession", "Makes", "Missing"]], hide_index=True, **WIDE)
+    st.subheader("Vendor flips")
+    vf = CR.vendor_flips(cbook_now, cin["items"])
+    st.write("Items listed on this auction house for less than a vendor pays for them: buy the units under the vendor price and sell them to any vendor. No crafting, no cut. "
+             "From the hourly listings, so they may be gone already.")
+    if vf.empty:
+        st.info("Nothing is listed under its vendor price right now.")
+    else:
+        st.dataframe(vf, hide_index=True, **WIDE, column_config=column_config(vf))
+        auctionator_export(vf, f"WMD Vendor flips {HOUSE}")
+    st.caption("Vendor prices come from Blizzard's item data and have not yet been checked against Forever's vendors.")
 
 # ---------------------------------------------------------------- Forecasts
 with tab_fc:
