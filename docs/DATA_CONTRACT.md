@@ -1132,3 +1132,14 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   (Classic had 5% on faction houses and 15% on the neutral one; NOT verified for Forever, check in game); sales rates per house; how a character moves goods between houses (time and travel). Price floors alone are not sale prices: the health check found Blackwater's floors about 1.75 times house 110's, and a price on a house where little sells is not a price anything sells at.
 * Scope note: commodities first (per-unit prices and the sales classifier exist). Regular auctions (gear and other single items, quantity 1) need per-listing comparison, which is the non-commodity analysis deferred earlier.
 * Depends on: this adapter, the house-keyed tables stored daily, the Retail / Forever switch in the app.
+* Fix run (Nov 30 21:25 UTC, days 10, end 2026-11-28, save): 239 of 239 hours per house from packs, the Nov 25-27 hole filled (12 new hourly-history files); buy targets for all
+  12 houses over 18 days ending 2026-11-30, medians in line with current prices (Cured Rugged Hide 24.24 median vs 23.93 price_day), 162 graded rows on the big houses.
+* v0.7.62: CLEANUPS A (Nov 30; "Build A into the next development phase").
+  - Buy targets: engine.targets.ordered_chances caps every chance at the one it cannot exceed (deeper tier <= shallower tier, fewer days <= more days; a blank caps nothing).
+    The run showed steal 85% over great 84% on several items: depth bands are graded separately, so small samples can come out a point the wrong way. The cautious number is kept.
+  - Buy report: the sample shows the list as the app does by default (great target under 50% of the median, lib.BUY_EXTREME; a test keeps tools/forever_buy.EXTREME_DEPTH equal),
+    counts the items left out, and marks targets 'extreme' or 'no chance'. The run's Decoded Twilight Text (median 45.08, targets 14 / 5 / 4) was already hidden in the app by
+    the 'Include extreme discounts' box and the 50% chance slider; only the report showed it.
+  - Gold in play (engine.foreverdaily.book_stats): listings priced over 10x the item's 30%-of-units price in that snapshot are left out of `gold` (GOLD_OUTLIER_X, GOLD_REF_SHARE).
+    buy20 / buy200 still walk the whole book. Stored days are not rewritten: each daily run fixes the days it builds, so the inflated figures age out (a --rebuild run would also
+    let the trimmed edge days of its window replace complete rows, so it is not advised for this).

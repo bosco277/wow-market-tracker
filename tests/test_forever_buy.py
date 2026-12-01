@@ -113,6 +113,24 @@ class TestForeverBuy(unittest.TestCase):
         self.assertIn("not enough history for targets yet", r["text"])
         self.assertEqual(r["files"], {})
 
+    def test_the_extreme_line_is_the_apps(self):
+        import lib
+        self.assertEqual(FB.EXTREME_DEPTH, lib.BUY_EXTREME)
+
+    def test_the_report_sample_marks_extreme_and_ungraded_targets(self):
+        r = dict(good_g=14.0, good_p3d=float("nan"), good_depth=0.69, great_g=5.0, great_p3d=0.71, great_depth=0.89, steal_g=30.0, steal_p3d=0.62, steal_depth=0.2)
+        self.assertEqual(FB.look_cell(r, "good"), "good 14.0000 (no chance, extreme)")
+        self.assertEqual(FB.look_cell(r, "great"), "great 5.0000 (71%, extreme)")
+        self.assertEqual(FB.look_cell(r, "steal"), "steal 30.0000 (62%)")
+
+    def test_the_list_keeps_chances_in_order(self):
+        lst = self.go()["files"]
+        t = pickle.loads(lst[FDV.key_for(110, "buy_targets")])
+        for H in (1, 3, 7):
+            for a, b in (("good", "great"), ("great", "steal")):
+                both = t[[f"{a}_p{H}d", f"{b}_p{H}d"]].dropna()
+                self.assertTrue((both[f"{b}_p{H}d"] <= both[f"{a}_p{H}d"] + 1e-12).all())
+
     def test_a_house_without_history_is_reported_and_skipped(self):
         write(self.root, FV.SOURCES_KEY, json.dumps({FV.source_name(110): dict(house_id=110), FV.source_name(113): dict(house_id=113)}).encode())
         r = self.go(houses="110,113")

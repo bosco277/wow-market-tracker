@@ -229,5 +229,38 @@ class TestExport(unittest.TestCase):
         self.assertEqual(t["buy_meta"]["listed"].iloc[0], 0)
 
 
+
+class TestOrderedChances(unittest.TestCase):
+    """v0.7.62: a deeper target never shows a higher chance than a shallower one, and fewer days never beat more days."""
+
+    def row(self, **kw):
+        base = {f"{t}_p{H}d": np.nan for t in ("good", "great", "steal") for H in (1, 3, 7)}
+        base.update(kw)
+        return pd.DataFrame([base])
+
+    def test_a_deeper_target_is_capped_at_the_shallower_ones_chance(self):
+        r = Tg.ordered_chances(self.row(good_p3d=0.88, great_p3d=0.84, steal_p3d=0.85)).iloc[0]
+        self.assertAlmostEqual(r["great_p3d"], 0.84)
+        self.assertAlmostEqual(r["steal_p3d"], 0.84)
+        self.assertAlmostEqual(r["good_p3d"], 0.88)
+
+    def test_the_cap_carries_down_through_every_tier(self):
+        r = Tg.ordered_chances(self.row(good_p1d=0.50, great_p1d=0.70, steal_p1d=0.90)).iloc[0]
+        self.assertEqual([r["good_p1d"], r["great_p1d"], r["steal_p1d"]], [0.50, 0.50, 0.50])
+
+    def test_fewer_days_never_beat_more_days(self):
+        r = Tg.ordered_chances(self.row(good_p1d=0.80, good_p3d=0.75, good_p7d=0.90)).iloc[0]
+        self.assertEqual([r["good_p1d"], r["good_p3d"], r["good_p7d"]], [0.75, 0.75, 0.90])
+
+    def test_a_blank_chance_stays_blank_and_caps_nothing(self):
+        r = Tg.ordered_chances(self.row(good_p3d=np.nan, great_p3d=0.84, steal_p3d=np.nan)).iloc[0]
+        self.assertAlmostEqual(r["great_p3d"], 0.84)
+        self.assertTrue(np.isnan(r["good_p3d"]) and np.isnan(r["steal_p3d"]))
+
+    def test_chances_already_in_order_are_untouched(self):
+        d = self.row(good_p1d=0.6, good_p3d=0.8, good_p7d=0.9, great_p1d=0.4, great_p3d=0.6, great_p7d=0.7, steal_p1d=0.2, steal_p3d=0.4, steal_p7d=0.5)
+        pd.testing.assert_frame_equal(Tg.ordered_chances(d), d)
+
+
 if __name__ == "__main__":
     unittest.main()

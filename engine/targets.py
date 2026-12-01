@@ -232,6 +232,27 @@ def weekday_summary(hh: pd.DataFrame, cfg: Optional[TargetConfig] = None) -> Opt
 
 # ------------------------------------------------------------------ the shopping list
 
+def ordered_chances(lst: pd.DataFrame, cfg: Optional[TargetConfig] = None) -> pd.DataFrame:
+    """Chances that can never go the wrong way (v0.7.62). A deeper target is never more likely to be reached than a shallower one, and a target is never more likely to be
+    reached within fewer days: each chance is capped at the one it cannot exceed. The calibration pools item-days by depth band and the bands are graded separately, so with
+    small samples a deeper band could come out a point higher (steal 85% against great 84%); capping keeps the lower, more cautious number. A blank chance caps nothing."""
+    cfg = cfg or TargetConfig()
+    out = lst.copy()
+    hs = sorted(cfg.horizons)
+    tiers = sorted(cfg.tiers, key=lambda t: -cfg.tiers[t])          # shallow (good) to deep (steal)
+    for t in tiers:                                                  # fewer days never beats more days
+        for a, b in zip(reversed(hs[:-1]), reversed(hs[1:])):
+            ca, cb = f"{t}_p{a}d", f"{t}_p{b}d"
+            if ca in out.columns and cb in out.columns:
+                out[ca] = np.fmin(out[ca], out[cb]).where(out[ca].notna())
+    for shallow, deep in zip(tiers[:-1], tiers[1:]):                 # deeper never beats shallower
+        for H in hs:
+            cs, cd = f"{shallow}_p{H}d", f"{deep}_p{H}d"
+            if cs in out.columns and cd in out.columns:
+                out[cd] = np.fmin(out[cd], out[cs]).where(out[cd].notna())
+    return out
+
+
 def current_targets(grid: Optional[dict], pools: pd.DataFrame, calib: pd.DataFrame, groups: Optional[pd.DataFrame] = None, cfg: Optional[TargetConfig] = None) -> pd.DataFrame:
     """One row per item with enough history: targets for the NEXT day from the last `lookback_days` of hourly prices (the same rule the calibration graded), their depth under the
     median, the calibrated chance of reaching each within 1 / 3 / 7 days (from the item's price tier and the target's depth), and the units usually near the floor when the price was that low."""
@@ -273,6 +294,7 @@ def current_targets(grid: Optional[dict], pools: pd.DataFrame, calib: pd.DataFra
     out = pd.DataFrame(rows)
     if out.empty:
         return out
+    out = ordered_chances(out, cfg)
     out["score_g"] = out["great_units"].fillna(0) * (out["med7_g"] - out["great_g"])
     if groups is not None and len(groups):
         keep = [c for c in ("item_id", "name", "group") if c in groups.columns]

@@ -17,7 +17,7 @@ What a row says (all prices in gold per unit; a "usable" hour is one with a good
                    (v0.7.48: a plain median over only the deep hours could be, because those hours were the deeper, cheaper ones). Blank when fewer than half the usable hours had that many units.
   units_day        typical units for sale
   listings_day     typical number of listings
-  gold_day         typical gold in play: price x quantity summed over all listings
+  gold_day         typical gold in play: price x quantity summed over all listings, leaving out absurd ones (over 10x the price of the cheapest 30% of units; v0.7.62)
   sold_cert_day    units per 24 hours that CERTAINLY sold: a listing that is still standing with fewer units (only a purchase does that)
   sold_low_day     conservative: the certain sales plus disappearances that could not have been expiries, less an allowance for cancel-and-relist
   sold_day         the point estimate (the classifier's cancel share is an uncalibrated 10%)
@@ -103,8 +103,13 @@ def parse_day_key(key: str) -> Optional[str]:
 # ---------------------------------------------------------------------------------------------------------------------
 # One house: snapshots -> rows
 # ---------------------------------------------------------------------------------------------------------------------
+GOLD_REF_SHARE = 0.30     # gold in play leaves out listings priced over GOLD_OUTLIER_X times the price below which the cheapest 30% of the item's units sit (v0.7.62):
+GOLD_OUTLIER_X = 10.0     # one 300,000,003g Sharp Arrow listed "for show" otherwise made it the biggest market on the house
+
+
 def book_stats(snaps: Sequence[Snapshot], ids: Iterable[int], sizes: Sequence[int] = BUY_SIZES) -> pd.DataFrame:
-    """Per item per snapshot: item_id, ts, gold (price x quantity summed over every listing, in gold) and buy<N> for each size (the average price per unit, in gold, of the cheapest N units:
+    """Per item per snapshot: item_id, ts, gold (price x quantity summed over every listing, in gold, leaving out listings priced over GOLD_OUTLIER_X times the item's
+    30%-of-units price in that snapshot) and buy<N> for each size (the average price per unit, in gold, of the cheapest N units:
     walk up the listings from the cheapest; NaN when fewer than N units are for sale)."""
     ids = {int(i) for i in ids}
     cols = ["item_id", "ts", "gold"] + [f"buy{n}" for n in sizes]
@@ -120,7 +125,10 @@ def book_stats(snaps: Sequence[Snapshot], ids: Iterable[int], sizes: Sequence[in
         grp = b.groupby("item_id", sort=True)
         b["cum_q"] = grp["quantity"].cumsum()
         b["cum_c"] = grp["cost"].cumsum()
-        out = pd.DataFrame({"gold": grp["cost"].sum() / COPPER_PER_GOLD})
+        tot_q = grp["quantity"].transform("sum")
+        ref = b[b["cum_q"] >= GOLD_REF_SHARE * tot_q - 1e-9].groupby("item_id", sort=True)["unit_price"].first()   # the price below which the cheapest 30% of units sit
+        sane = b["unit_price"] <= GOLD_OUTLIER_X * b["item_id"].map(ref)
+        out = pd.DataFrame({"gold": b["cost"].where(sane, 0.0).groupby(b["item_id"], sort=True).sum() / COPPER_PER_GOLD})
         for n in sizes:
             first = b[b["cum_q"] >= n - 1e-9].groupby("item_id", sort=True).head(1).set_index("item_id")
             before_q = first["cum_q"] - first["quantity"]

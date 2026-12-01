@@ -75,6 +75,24 @@ def item_groups(store):
         return pd.DataFrame(columns=["item_id", "group", "name"])
 
 
+EXTREME_DEPTH = 0.50      # the same line as the app's "Include extreme discounts" box (lib.BUY_EXTREME; a test keeps them equal)
+
+
+def look_cell(r: dict, t: str) -> str:
+    """One target in the report sample: price, chance within 3 days, and a word when it is extreme or has no graded chance."""
+    g, p, d = r.get(t + "_g"), r.get(t + "_p3d"), r.get(t + "_depth")
+    if g is None or pd.isna(g):
+        return f"{t} -"
+    note = []
+    if pd.notna(p):
+        note.append(f"{p:.0%}")
+    else:
+        note.append("no chance")
+    if d is not None and pd.notna(d) and d >= EXTREME_DEPTH:
+        note.append("extreme")
+    return f"{t} {g:.4f} ({', '.join(note)})"
+
+
 def run(args, store, now=None, commit=FT.hf_commit):
     now = now or datetime.now(timezone.utc)
     t0 = time.time()
@@ -126,11 +144,15 @@ def run(args, store, now=None, commit=FT.hf_commit):
         lst = tops[look]                                       # already sorted by score_g: units usually near the floor x how far the great target is under the median
         tiers = [c[:-2] for c in lst.columns if c.endswith("_g") and c not in ("med7_g", "last_g", "score_g")]
         out("")
-        out(f"### a look: house {look}, top 8 of the list (prices in gold; p3d = chance the price is reached within 3 days, from replayed history)")
-        for r in lst.head(8).to_dict("records"):
+        extreme = lst["great_depth"].fillna(0.0) >= EXTREME_DEPTH if "great_depth" in lst.columns else pd.Series(False, index=lst.index)
+        out(f"### a look: house {look}, top 8 of the list as the app shows it by default (prices in gold; p3d = chance the price is reached within 3 days, from replayed history)")
+        for r in lst[~extreme].head(8).to_dict("records"):
             nm = r.get("name") if isinstance(r.get("name"), str) and r.get("name") else names.get(int(r["item_id"]), f"Item {int(r['item_id'])}")
-            parts = [f"median {r['med7_g']:.4f}"] + [f"{t} {r[t + '_g']:.4f} ({r.get(t + '_p3d', float('nan')):.0%})" if pd.notna(r.get(t + "_p3d")) else f"{t} {r[t + '_g']:.4f}" for t in tiers]
+            parts = [f"median {r['med7_g']:.4f}"] + [look_cell(r, t) for t in tiers]
             out(f"  {nm[:28]:<28} " + "  ".join(parts))
+        if extreme.any():
+            out(f"  Left out above: {int(extreme.sum()):,} item(s) whose great target is {EXTREME_DEPTH:.0%}+ under the median (a one-off listing or a price that swings between two levels; "
+                "the app hides them unless 'Include extreme discounts' is ticked). A target marked 'extreme' is that far under; 'no chance' = too few graded days at that depth.")
     out("")
     total = sum(len(v) for v in files.values())
     out(f"{len(files)} file(s), {FT.kb(total)}; {time.time() - t0:.0f} s.")

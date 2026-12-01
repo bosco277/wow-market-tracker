@@ -62,6 +62,24 @@ class TestBookStats(unittest.TestCase):
         self.assertAlmostEqual(b.loc[7, "gold"], (10 * 100 + 10 * 200 + 500 * 300) / 10000)
         self.assertAlmostEqual(b.loc[8, "gold"], 5 * 50 / 10000)
 
+    def test_gold_in_play_leaves_out_a_listing_priced_absurdly_high(self):
+        # v0.7.62: 100 units at 1 gold and one unit at 300,000,003 gold (a listing "for show") - the absurd one is not counted; buy20 still walks the real book
+        s = mk([(1, 7, 100, 10000, "LONG"), (2, 7, 1, 3_000_000_030_000, "LONG")])
+        b = FD.book_stats([s], [7]).set_index("item_id")
+        self.assertAlmostEqual(b.loc[7, "gold"], 100.0)
+        self.assertAlmostEqual(b.loc[7, "buy20"], 1.0)
+
+    def test_gold_in_play_keeps_a_listing_up_to_ten_times_the_cheap_price(self):
+        s = mk([(1, 7, 100, 10000, "LONG"), (2, 7, 1, 100000, "LONG"), (3, 7, 1, 100001, "LONG")])
+        b = FD.book_stats([s], [7]).set_index("item_id")
+        self.assertAlmostEqual(b.loc[7, "gold"], 110.0)       # 10x is kept; 10.0001x is not
+
+    def test_the_reference_price_follows_where_the_units_are(self):
+        # most units sit high: then the high price is the normal one and nothing is left out
+        s = mk([(1, 7, 1, 100, "LONG"), (2, 7, 100, 5000, "LONG")])
+        b = FD.book_stats([s], [7]).set_index("item_id")
+        self.assertAlmostEqual(b.loc[7, "gold"], (100 + 100 * 5000) / 10000)
+
     def test_only_the_wanted_items_are_covered(self):
         s = mk([(1, 7, 10, 100, "LONG"), (3, 9, 50, 10, "LONG")])
         b = FD.book_stats([s], [7])
