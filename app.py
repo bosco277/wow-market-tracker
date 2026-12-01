@@ -79,7 +79,7 @@ def load_houses() -> tuple:
 def load_craft_inputs(n_days: int = CR.DAYS + 3) -> dict:
     """{recipes, reagents, items, daily, error} for the Crafting tab: the recipe tables, the item data (names, vendor prices) and the newest stored daily files
     (all houses in each). Never raises: a problem comes back as a short message with the dataset's name blanked out."""
-    out = dict(recipes=pd.DataFrame(), reagents=pd.DataFrame(), items=pd.DataFrame(), daily=F.read_daily([]), error=None)
+    out = dict(recipes=pd.DataFrame(), reagents=pd.DataFrame(), items=pd.DataFrame(), times=pd.DataFrame(), daily=F.read_daily([]), error=None)
     local = os.environ.get("DERIVED_DIR")
     try:
         if local:
@@ -107,11 +107,21 @@ def load_craft_inputs(n_days: int = CR.DAYS + 3) -> dict:
         with ThreadPoolExecutor(max_workers=8) as ex:
             blobs = [b for b in ex.map(fetch, keys) if b]
         out["daily"] = F.read_daily(blobs)
-        for name, key in (("recipes", CR.RECIPES_KEY), ("reagents", CR.REAGENTS_KEY), ("items", CR.ITEMS_KEY)):
+        for name, key in (("recipes", CR.RECIPES_KEY), ("reagents", CR.REAGENTS_KEY), ("items", CR.ITEMS_KEY), ("times", CR.TIMES_KEY)):
             out[name] = CR.read_table(fetch(key))
     except Exception as e:
         out["error"] = F.scrub(f"{type(e).__name__}: {e}", HF_REPO)[:300]
     return out
+
+
+@st.cache_data(ttl=900, show_spinner="Working out every recipe...")
+def craft_table_for(house: int, cut: float, vadd: tuple, vdrop: tuple, mine: tuple, mode: str, batch: int, cap) -> pd.DataFrame:
+    """The Crafting table for one house and one set of choices (cached: the buy-or-craft tree over every recipe takes a few seconds)."""
+    cin = load_craft_inputs()
+    cbook, cregs = CR.recipe_book(cin["recipes"], cin["reagents"])
+    hist, days = CR.history(cin["daily"], house)
+    return CR.craft_table(cbook, cregs, cin["items"], hist, days, load("book_now", house), cut, CR.vendor_items(cin["items"], vadd, vdrop), cin["times"],
+                          mine, mode, batch, cap)
 
 
 # ---------------------------------------------------------------- Ruleset, then auction house (kept in the page address: ?ruleset=pvp&house=110)
@@ -188,16 +198,16 @@ def gold_text(df: pd.DataFrame):
     return df.style.format({c: lib.gsc_cell for c in cols}) if cols else df
 
 
-def column_config(df: pd.DataFrame, gold_as_text: bool = False) -> dict:
-    """Numbers stay numbers (so the column sorts properly) and are only formatted for display. Gold shows 4 decimals (one copper): Forever prices are small.
-    gold_as_text=True: gold columns are left out, because gold_text() formats them."""
+def column_config(df: pd.DataFrame, gold_as_text: bool = True) -> dict:
+    """Numbers stay numbers (so the column sorts properly) and are only formatted for display. Gold columns are shown as 12g 05s 06c by gold_text() (v0.7.67:
+    every tab; piloted on Crafting in v0.7.65), so by default they are left out here; gold_as_text=False gives them the old 4-decimal format."""
     cfg = {}
     for c in df.columns:
         if c == "_id" or not pd.api.types.is_numeric_dtype(df[c]) or pd.api.types.is_bool_dtype(df[c]):
             continue
         if gold_as_text and c.endswith("(g)"):
             continue
-        if c in ("Item ID", "Days priced"):
+        if c in ("Item ID", "Days priced", "Batch"):
             cfg[c] = st.column_config.NumberColumn(c, format="%d")
         elif c.endswith("(g)"):
             cfg[c] = st.column_config.NumberColumn(c, format="%.4f")
@@ -223,7 +233,7 @@ def score_config(df: pd.DataFrame) -> dict:
     return cfg
 
 
-def pick_row(df: pd.DataFrame, key: str, height: int = 520, gold_as_text: bool = False):
+def pick_row(df: pd.DataFrame, key: str, height: int = 520, gold_as_text: bool = True):
     """Show a table where one row can be clicked. Returns the item_id of the clicked row, or None. gold_as_text: gold columns as 12g 05s 06c."""
     shown = df.drop(columns=["_id"])
     ev = st.dataframe(gold_text(shown) if gold_as_text else shown, **WIDE, hide_index=True, height=height, key=key,
@@ -334,7 +344,7 @@ def item_detail(pick: int, key: str):
     past = lib.item_history_table(ledger, pick)
     if len(past):
         with st.expander(f"Forecasts made for this item so far ({len(past)} newest shown)"):
-            st.dataframe(past, hide_index=True, **WIDE, column_config=column_config(past))
+            st.dataframe(gold_text(past), hide_index=True, **WIDE, column_config=column_config(past))
 
     rb = lib.daily_ribbon(h)
     fig2 = go.Figure()
@@ -366,7 +376,7 @@ def item_detail(pick: int, key: str):
                        "least 3 times a normal hour of sales AND at least half of it was relisted near the new price. Use this to see how long a "
                        "raised price tends to last for this item.")
             ev = lib.past_events_table(f)
-            st.dataframe(ev, hide_index=True, **WIDE, column_config=column_config(ev))
+            st.dataframe(gold_text(ev), hide_index=True, **WIDE, column_config=column_config(ev))
 
 tab_market, tab_buy, tab_flip, tab_house, tab_craft, tab_fc, tab_conf = st.tabs(["Market", "Buy targets", "Flips", "House flips", "Crafting", "Forecasts", "Confidence"])
 
@@ -472,7 +482,7 @@ with tab_buy:
             if pools:
                 pool = st.selectbox("Judged over", pools, index=pools.index("everything") if "everything" in pools else 0, key="buy_pool")
                 cv = lib.buy_calibration_view(buy_cal, pool, tier_key)
-                st.dataframe(cv, hide_index=True, **WIDE, column_config=column_config(cv))
+                st.dataframe(gold_text(cv), hide_index=True, **WIDE, column_config=column_config(cv))
                 st.caption("The deeper the target, the less often it is reached and the fewer units are there when it is. 'Saving vs average price' is how much under the "
                            "average hourly price the first reach was. A wait is how many hours into the day it first showed up.")
             else:
@@ -529,7 +539,8 @@ with tab_flip:
             st.write("We replayed the screener on past snapshots, using only what was known at each moment, and looked at what happened next. "
                      "Each shelf is counted once, the first time it appeared. Compare the verdict rows and the pass / warn / fail rows: "
                      "a check is useful if shelves that pass do better than shelves that fail.")
-            st.dataframe(lib.backtest_table(backtest), hide_index=True, **WIDE)
+            bt = lib.backtest_table(backtest)
+            st.dataframe(gold_text(bt), hide_index=True, **WIDE, column_config=column_config(bt))
             st.caption("The cheap units stay in the book in the replay, so 'reached' is a cautious reading. Undercut risk is the better "
                        "read of whether cheaper listings would have appeared. This is price behaviour, not a record of profit.")
 
@@ -585,11 +596,11 @@ with tab_house:
         st.caption("Profit and margin already have the resell house's auction house cut taken off (the assumptions are in the note at the bottom of the page). "
                    "Sales per day are lower bounds, so 'days to sell' is cautious.")
 
-# ---------------------------------------------------------------- Crafting (v0.7.63; v0.7.64 per-craft columns, reagent breakdown, vendor list)
+# ---------------------------------------------------------------- Crafting (v0.7.63; v0.7.64 per craft; v0.7.67 buy-or-craft tree, gold per hour, batch)
 with tab_craft:
-    st.write("What every recipe earns on this house, per craft, from the last week of prices. Reagents cost the average of their cheapest 20 units (vendor reagents "
-             "their vendor price); what the recipe makes sells at its lowest listing on this auction house (after the cut) or to a vendor (no cut), whichever pays more. "
-             "Click a recipe for its reagents, stock-up prices and the most you can pay.")
+    st.write("What every recipe earns on this house, per craft, from the last week of prices. Each reagent is bought or, with a profession you have, crafted "
+             "(whichever the mode below prefers); reagents cost the average of their cheapest 20 units, vendor reagents their vendor price; what the recipe makes "
+             "sells at its lowest listing (after the cut) or to a vendor (no cut), whichever pays more. Click a recipe for its plan, reagents and stock-up prices.")
     cin = load_craft_inputs()
     if cin["error"]:
         st.warning(f"Could not load the crafting tables: {cin['error']}")
@@ -600,7 +611,11 @@ with tab_craft:
     else:
         cfaction = (HMAP.get(HOUSE) or {}).get("faction")
         ccut = HFL.FEES["neutral_cut"] if cfaction == "neutral" else HFL.FEES["faction_cut"]
-        # the vendor list: built in, plus the player's additions, less his removals (both kept in the page address so a bookmark remembers them)
+        cprofs = sorted(p for p in cbook["profession"].dropna().unique().tolist() if p)
+        # your professions, the vendor list (both kept in the page address so a bookmark remembers them), the mode and the batch
+        mine_default = [p for p in CR.parse_names(st.query_params.get("prof", "")) if p in cprofs]
+        mine = st.multiselect("My professions (crafting a reagent is only considered for these)", cprofs, default=mine_default, key="craft_mine",
+                              help="Tick every profession you can craft with, on any character. Saved in the page address: bookmark the page.")
         known_vendor = [n for n in CR.VENDOR_REAGENTS if n.lower() in {v.lower() for v in CR.item_names(cin["items"]).values()}]
         v1, v2 = st.columns(2)
         vadd_text = v1.text_input("Also bought from a vendor (item names, separated by commas)", value=str(st.query_params.get("vadd", "")), key="craft_vadd",
@@ -610,6 +625,7 @@ with tab_craft:
                                help="Remove an item from the built-in vendor list; it is then priced at the auction house.")
         vadd = CR.parse_names(vadd_text)
         try:
+            st.query_params["prof"] = ", ".join(mine)
             st.query_params["vadd"] = ", ".join(vadd)
             st.query_params["vdrop"] = ", ".join(vdrop)
         except Exception:
@@ -618,18 +634,36 @@ with tab_craft:
         if bad_names:
             st.caption("No item with a vendor price matches: " + ", ".join(bad_names) + ". Check the spelling (it must match the item's name).")
         cvend = CR.vendor_items(cin["items"], vadd, vdrop)
+        b1, b2, b3 = st.columns([2, 1, 2])
+        cmode = b1.radio("Buy or craft each reagent to get", [CR.PROFIT, CR.GPH], horizontal=True, key="craft_mode",
+                         format_func=lambda m: {CR.PROFIT: "Most profit per craft", CR.GPH: "Most gold per hour"}[m],
+                         help="Most profit: every reagent you can craft more cheaply than you can buy is crafted. Most gold per hour: crafting a reagent saves "
+                              "gold but takes casting time; the choice that earns the most per hour of casting wins.")
+        cbatch = max(int(b2.number_input("Batch (crafts at a time)", 1, 100000, 1, 1, key="craft_batch",
+                                         help="Buying the reagents for this many crafts walks up the listings, so 'Profit now' is per craft at that depth. "
+                                              "'Days to sell' = the batch's output / units seen sold a day.") or 1), 1)
+        use_cap = b3.checkbox("Cap the batch at observed sales", value=False, key="craft_cap",
+                              help="Off by default: sales we see are a lower bound (a listing posted and sold inside one hour is in no snapshot), so a cap "
+                                   "built on them cuts good crafts. On: an auction-house batch is cut to sales/day x multiplier x days.")
+        ccap = None
+        if use_cap:
+            k1, k2 = st.columns(2)
+            ccap = (float(k1.number_input("Multiplier on observed sales", 0.1, 100.0, 2.0, 0.5, key="craft_cap_mult") or 2.0),
+                    float(k2.number_input("Days of sales", 0.1, 60.0, 2.0, 0.5, key="craft_cap_days") or 2.0))
         chist, cdays = CR.history(cin["daily"], HOUSE)
-        ct = CR.craft_table(cbook, cregs, cin["items"], chist, cdays, cbook_now, ccut, cvend)
+        ct = craft_table_for(HOUSE, ccut, tuple(vadd), tuple(vdrop), tuple(mine), cmode, cbatch, ccap)
         if not cdays:
             st.info("No daily price history for this house yet (the 'Forever daily tables' workflow writes it), so only vendor-only recipes can be priced.")
         else:
             now_when = pd.Timestamp(cbook_now["ts"].max()).strftime("%a %b %d %H:%M") + " UTC" if len(cbook_now) and "ts" in cbook_now.columns else "unknown"
             st.caption(f"Typical = the middle value over the last {len(cdays)} days with prices ({cdays[0]} to {cdays[-1]}, US Eastern days; today is not in it yet). "
                        f"'Profitable days' = on how many of those days the craft made money. 'Profit now' and 'Current Price Conditions' use the hourly listings as of "
-                       f"{now_when}: better or worse than usual means above or below most of the craft's own days. Auction house cut on this house: {ccut:.0%} "
-                       "(checked in game Dec 1).")
+                       f"{now_when}. 'Cycles' = presses of Create per craft, the reagents you craft included; 'Gold/hour' = typical profit per hour of casting "
+                       f"(Forever's own cast times; buying, mailing and posting not counted). Auction house cut on this house: {ccut:.0%} (checked in game Dec 1).")
+        if cin["times"].empty:
+            st.caption("No craft times stored yet (the 'Forever craft times' workflow writes them): every recipe uses its profession's typical time or 3 seconds.")
         c1, c2, c3 = st.columns([2, 2, 1])
-        cprofs = sorted(p for p in cbook["profession"].dropna().unique().tolist() if p)
+        only_mine = c1.checkbox("Only recipes I can craft", value=False, key="craft_only_mine", help="Uses 'My professions'.")
         prof_sel = c1.multiselect("Profession", cprofs, key="craft_prof", help="Leave empty for all professions.")
         outlet = c2.radio("Sell to", ["any", "ah", "vendor"], horizontal=True, key="craft_outlet",
                           format_func=lambda o: {"any": "Best of both", "ah": "Auction house", "vendor": "Vendor"}[o])
@@ -640,27 +674,51 @@ with tab_craft:
         min_sold = d3.number_input("Auction house sales at least (units/day)", 0.0, 100000.0, 0.0, 1.0, key="craft_min_sold",
                                    help="Only for recipes sold on the auction house: a vendor buys everything.")
         hide_vendor = st.checkbox("Hide recipes that need a vendor-bought reagent", value=False, key="craft_hide_vendor")
-        cview = CR.craft_view(ct, prof_sel, outlet, min_profit, min_pays, min_sold, vendor_reagents=not hide_vendor, query=cquery)
+        profs_shown = [p for p in (prof_sel or cprofs) if p in mine] if only_mine else prof_sel
+        if only_mine and not profs_shown:
+            st.info("Tick your professions under 'My professions' to use 'Only recipes I can craft'.")
+        cview = CR.craft_view(ct, profs_shown if not (only_mine and not profs_shown) else ["-"], outlet, min_profit, min_pays, min_sold,
+                              vendor_reagents=not hide_vendor, query=cquery, show_batch=use_cap)
         priced = ct[ct["profit_typ"].notna()]
-        m1, m2, m3 = st.columns(3)
+        m1, m2, m3, m4 = st.columns(4)
         m1.metric("Recipes priced", f"{len(priced):,} of {len(ct):,}")
         m2.metric("Profitable on a typical day", f"{int((priced['profit_typ'] > 0).sum()):,}")
         m3.metric("Vendor is the better outlet", f"{int(((priced['best'] == CR.VENDOR) & (priced['profit_typ'] > 0)).sum()):,}")
+        m4.metric("Crafting a reagent yourself", f"{int((priced['cycles'] > 1).sum()):,}", help="Recipes whose plan crafts at least one reagent.")
         if cview.empty:
             st.info("No recipe passes these filters.")
         else:
-            csel = pick_row(cview, "craft_table", gold_as_text=True)
-            auctionator_export(pd.DataFrame({"Item": CR.reagents_of(cview["_id"].head(30), cregs, cin["items"], skip_ids=cvend.index)}), f"WMD Craft reagents {HOUSE}")
+            csel = pick_row(cview, "craft_table")
+            shown_t = ct.set_index("recipe_id").loc[cview["_id"]].reset_index()
+            auctionator_export(pd.DataFrame({"Item": CR.reagents_of(shown_t, cin["items"], cvend.index)}), f"WMD Craft reagents {HOUSE}")
             if csel is not None:
                 r = cview[cview["_id"] == csel].iloc[0]
-                st.markdown(f"**{r['Item crafted']}**, one craft")
-                bd = CR.breakdown(csel, cbook, cregs, cin["items"], chist, cdays, cbook_now, ccut, cvend, buy_targets)
+                prefix = f"craft_ovr_{csel}_"
+                ovr = {}
+                for k, v in list(st.session_state.items()):
+                    if str(k).startswith(prefix) and v in (CR.BUY, CR.CRAFT):
+                        try:
+                            ovr[int(str(k)[len(prefix):])] = v
+                        except ValueError:
+                            pass
+                bd = CR.breakdown(csel, cbook, cregs, cin["items"], chist, cdays, cbook_now, ccut, cvend, buy_targets, cin["times"], mine, cmode, ovr, cbatch)
+                st.markdown(f"**{r['Item crafted']}**, one craft" + (f" (batch of {cbatch})" if cbatch > 1 else ""))
+                st.caption(CR.plan_text(bd["cycles"], bd["craft_s"], bd["gph"]))
+                if bd["choices"]:
+                    st.markdown("**Buy or craft** (Auto follows the mode above; your choice applies wherever the item appears in this recipe)")
+                    cols = st.columns(min(len(bd["choices"]), 4))
+                    for n, (i, name, planned) in enumerate(bd["choices"]):
+                        cols[n % len(cols)].selectbox(f"{name} (now: {planned})", [CR.AUTO, CR.BUY, CR.CRAFT], key=f"{prefix}{i}")
+                if len(bd["steps"]):
+                    st.dataframe(gold_text(bd["steps"]), hide_index=True, **WIDE, column_config=column_config(bd["steps"]))
                 st.caption(CR.headroom_text(bd["headroom"]))
-                st.dataframe(gold_text(bd["reagents"]), hide_index=True, **WIDE, column_config=column_config(bd["reagents"], True))
-                st.caption("Prices are per unit. Stock-up price = this reagent's 'great' Buy target on this house: buy more than today's need at or below it; the chance says how "
-                           "often it showed up within 3 days. Max price = the most you can pay with every auction house reagent at the same markup over typical and still "
-                           "break even (the vendor reagents are paid first). A vendor reagent always costs its vendor price.")
-                st.dataframe(gold_text(bd["selling"]), hide_index=True, **WIDE, column_config=column_config(bd["selling"], True))
+                st.dataframe(gold_text(bd["reagents"]), hide_index=True, **WIDE, column_config=column_config(bd["reagents"]))
+                st.caption("What you buy. Prices are per unit. Stock-up price = this reagent's 'great' Buy target on this house: buy more than today's need at or below "
+                           "it; the chance says how often it showed up within 3 days. Max price = the most you can pay with every auction house reagent at the same "
+                           "markup over typical and still break even (the vendor reagents are paid first). A vendor reagent always costs its vendor price.")
+                st.dataframe(gold_text(bd["selling"]), hide_index=True, **WIDE, column_config=column_config(bd["selling"]))
+                if bd["cooldown_s"] > 0:
+                    st.caption("This recipe has a cooldown: gold per hour only holds for the crafts the cooldown allows.")
         unp = CR.craft_view(ct, prof_sel, unpriced=True, query=cquery)
         with st.expander(f"Recipes that cannot be priced yet ({len(unp):,})"):
             st.dataframe(unp.drop(columns=["_id"]), hide_index=True, **WIDE)
@@ -671,7 +729,7 @@ with tab_craft:
     if vf.empty:
         st.info("Nothing is listed under its vendor price right now.")
     else:
-        st.dataframe(gold_text(vf), hide_index=True, **WIDE, column_config=column_config(vf, True))
+        st.dataframe(gold_text(vf), hide_index=True, **WIDE, column_config=column_config(vf))
         auctionator_export(vf, f"WMD Vendor flips {HOUSE}")
     st.caption("Vendor prices are Forever's own (from Blizzard's item data); compare one or two with a vendor in game.")
 
@@ -703,7 +761,7 @@ with tab_fc:
             ovr = board["overall"]
             ov = lib.score_table(ovr)
             st.markdown("**Scoreboard: every graded forecast so far**")
-            st.dataframe(ov, hide_index=True, **WIDE, column_config=score_config(ov))
+            st.dataframe(gold_text(ov), hide_index=True, **WIDE, column_config=score_config(ov))
             st.caption("Typical miss: how far the real price was from the guess, in percent (the middle case; half the cases missed by less). Closer than staying put?: below 1.00 means "
                        "that method's guesses were closer than simply assuming the price stays where it was, over exactly the same cases; 'Stays put' is 1.00 by definition. "
                        "Inside 50% / 80% range: should be near 50 and 80. Much lower means the ranges are too narrow, much higher means they are wider than they need to be. "
@@ -753,7 +811,7 @@ with tab_fc:
             st.caption("Each point is the running total over every forecast whose day had arrived by that date, so early points move a lot and settle as cases accumulate.")
             with st.expander("By price level (the item's daily price when the guess was made)"):
                 lvt = lib.score_table(board["levels"])
-                st.dataframe(lvt, hide_index=True, **WIDE, column_config=score_config(lvt))
+                st.dataframe(gold_text(lvt), hide_index=True, **WIDE, column_config=score_config(lvt))
                 st.caption("Cheap items usually swing the most, so expect wider ranges and larger misses there.")
 
 # ---------------------------------------------------------------- Confidence

@@ -185,7 +185,7 @@ class TestViews(unittest.TestCase):
         t, _ = build()
         v = C.craft_view(t.reset_index())
         self.assertEqual(list(v.columns), ["_id"] + C.VIEW_COLUMNS)
-        self.assertEqual(len(C.VIEW_COLUMNS), 12)
+        self.assertEqual(len(C.VIEW_COLUMNS), 15)                                   # v0.7.67: 12 + Cycles, Gold/hour, Days to sell
         self.assertEqual(list(v["_id"]), [11, 13, 10])
         tt = t.reset_index()
         self.assertEqual(list(C.craft_view(tt, outlet="vendor")["_id"]), [11])
@@ -236,7 +236,8 @@ class TestViews(unittest.TestCase):
 
     def test_reagent_list_for_auctionator_skips_vendor_reagents(self):
         _, w = build()
-        self.assertEqual(C.reagents_of([11, 10], w["regs"], w["items"], skip_ids=w["vend"].index), ["Bar", "Ore"])
+        t, _ = build()
+        self.assertEqual(C.reagents_of(t.reset_index(), w["items"], w["vend"].index), ["Bar", "Ore"])
 
     def test_vendor_flips_buy_only_units_under_the_vendor_price(self):
         _, w = build()
@@ -245,6 +246,123 @@ class TestViews(unittest.TestCase):
         self.assertEqual(f.iloc[0]["Units under vendor price"], 10)
         self.assertAlmostEqual(f.iloc[0]["Profit (g)"], 10 * (0.5 - 0.3))
         self.assertTrue(C.vendor_flips(pd.DataFrame(), w["items"]).empty)
+
+
+
+TIMES = pd.DataFrame({"recipe_id": [10, 11, 13], "cast_s": [3.0, 45.0, 5.0], "cooldown_s": [0.0, 0.0, 0.0]})
+
+
+def build2(mine=("Mining",), mode=C.PROFIT, times=TIMES, batch=1, cap=None, recipes_fn=None):
+    items, recipes, reagents, daily, book_now = world()
+    if recipes_fn:
+        recipes, reagents = recipes_fn(recipes, reagents)
+    book, regs = C.recipe_book(recipes, reagents)
+    hist, days = C.history(daily, 110)
+    vend = C.vendor_items(items)
+    t = C.craft_table(book, regs, items, hist, days, book_now, CUT, vend, times, mine, mode, batch, cap)
+    return t.set_index("recipe_id"), dict(items=items, book=book, regs=regs, hist=hist, days=days, book_now=book_now, vend=vend)
+
+
+class TestBuyOrCraft(unittest.TestCase):
+    """v0.7.67: each reagent bought or crafted (only with the player's professions), cycles, craft time, gold per hour, modes, overrides, batch."""
+
+    def test_without_professions_everything_is_bought(self):
+        t, _ = build2(mine=())
+        self.assertEqual(t.loc[11, "bom"], {2: 1.0, 3: 1.0})
+        self.assertEqual(t.loc[11, "cycles"], 1.0)
+        self.assertEqual(t.loc[11, "craft_s"], 45.0)
+
+    def test_a_cheaper_craft_is_chosen_when_you_have_the_profession(self):
+        t, _ = build2()
+        r = t.loc[11]                     # bar: buy at 3.50 (buy20) or smelt from 2 ore (typical 1.10) = 2.20 -> smelt
+        self.assertEqual(r["bom"], {1: 2.0, 3: 1.0})
+        self.assertEqual(r["steps"], {10: 1.0})
+        self.assertEqual(r["cycles"], 2.0)
+        self.assertEqual(r["craft_s"], 48.0)
+        self.assertAlmostEqual(r["cost_typ"], 2 * 1.1 + 0.1)             # the daily totals 2.3 / 2.5 / 1.9 -> 2.3
+        self.assertAlmostEqual(r["profit_typ"], 5.0 - 2.3)
+        self.assertAlmostEqual(r["gph"], 2.7 / (48 / 3600))
+        self.assertEqual(r["crafted_steps"], "Bar")
+
+    def test_gold_per_hour_mode_buys_when_crafting_takes_too_long(self):
+        slow = TIMES.assign(cast_s=[300.0, 45.0, 5.0])        # smelting a bar now takes 5 minutes
+        t, _ = build2(times=slow)
+        self.assertEqual(t.loc[11, "steps"], {10: 1.0})        # cheapest: still smelt
+        g, _ = build2(times=slow, mode=C.GPH)
+        self.assertEqual(g.loc[11, "steps"], {})               # per hour: buy the bar
+        self.assertAlmostEqual(g.loc[11, "gph"], (5.0 - 3.6) / (45 / 3600))
+        self.assertGreater(g.loc[11, "gph"], t.loc[11, "gph"])
+
+    def test_loops_end(self):
+        def add_unsmelt(recipes, reagents):        # 1 bar -> 3 ore (Mining): ore and bar could otherwise make each other forever
+            recipes = pd.concat([recipes, pd.DataFrame({"recipe_id": [16], "recipe": ["Unsmelt"], "profession": ["Mining"], "crafted_item_id": [1],
+                                                        "crafted_item": ["Ore"], "crafted_qty_min": [3], "crafted_qty_max": [3]})], ignore_index=True)
+            reagents = pd.concat([reagents, pd.DataFrame({"recipe_id": [16], "reagent_item_id": [2], "reagent": ["Bar"], "quantity": [1]})], ignore_index=True)
+            return recipes, reagents
+        t, _ = build2(recipes_fn=add_unsmelt)
+        self.assertTrue(np.isfinite(t.loc[11, "profit_typ"]))
+        self.assertTrue(np.isfinite(t.loc[16, "profit_typ"]))
+
+    def test_a_cooldown_step_is_not_chosen_unless_forced(self):
+        cd = TIMES.assign(cooldown_s=[82800.0, 0.0, 0.0])
+        t, w = build2(times=cd)
+        self.assertEqual(t.loc[11, "steps"], {})
+        self.assertIn("[cooldown 23 h]", t.loc[10, "label"])
+        b = C.breakdown(11, w["book"], w["regs"], w["items"], w["hist"], w["days"], w["book_now"], CUT, w["vend"], None, cd, ("Mining",),
+                        overrides={2: C.CRAFT})
+        self.assertEqual(list(b["steps"]["Crafted along the way"]), ["Bar (Smelt Bar)"])
+        self.assertEqual(b["steps"].iloc[0]["Cooldown"], "23 h")
+
+    def test_overrides_force_buying(self):
+        _, w = build2()
+        b = C.breakdown(11, w["book"], w["regs"], w["items"], w["hist"], w["days"], w["book_now"], CUT, w["vend"], None, TIMES, ("Mining",),
+                        overrides={2: C.BUY})
+        self.assertEqual(list(b["reagents"]["Reagent"]), ["Bar", "Coarse Thread"])
+        self.assertEqual(b["cycles"], 1.0)
+        self.assertEqual(b["choices"], [(2, "Bar", C.BUY)])
+
+    def test_breakdown_shows_steps_choices_and_the_bought_reagents(self):
+        _, w = build2()
+        b = C.breakdown(11, w["book"], w["regs"], w["items"], w["hist"], w["days"], w["book_now"], CUT, w["vend"], None, TIMES, ("Mining",), batch=10)
+        self.assertEqual(list(b["reagents"]["Reagent"]), ["Ore", "Coarse Thread"])
+        self.assertEqual(b["reagents"].iloc[0]["Units for the batch"], 20.0)
+        self.assertEqual(list(b["reagents"].columns), C.REAGENT_COLUMNS)
+        self.assertEqual(b["choices"], [(2, "Bar", C.CRAFT)])
+        s = b["steps"].iloc[0]
+        self.assertEqual((s["Profession"], s["Crafts per craft"], s["Cast (s)"]), ("Mining", 1.0, 3.0))
+        self.assertEqual((b["cycles"], b["craft_s"]), (2.0, 48.0))
+        self.assertIn("2 crafting cycles, 48.0 s", C.plan_text(b["cycles"], b["craft_s"], b["gph"]))
+
+    def test_craft_time_sources(self):
+        t, _ = build2(times=TIMES.iloc[:1])                    # only Smelt Bar has a client time
+        self.assertEqual(t.loc[10, "time_source"], "client")
+        self.assertEqual(t.loc[15, "time_source"], "profession median")   # Mining: Smelt Bar's 3 s
+        self.assertEqual(t.loc[11, "time_source"], "default")
+        self.assertEqual(t.loc[11, "craft_s"], C.DEFAULT_CAST_S + 3.0)    # its own default 3 s + smelting the bar 3 s
+
+    def test_batch_walks_up_the_listings_and_days_to_sell(self):
+        t, _ = build2(mine=(), batch=10)
+        self.assertEqual(t.loc[10, "batch"], 10)
+        self.assertAlmostEqual(t.loc[10, "days_to_sell"], 10 / 40)
+        self.assertAlmostEqual(t.loc[10, "cost_now"], 2 * 1.1)            # 20 ore, 100 listed at 1.10
+        t, _ = build2(mine=(), batch=60)                                   # 120 ore wanted, 100 listed: no price now
+        self.assertTrue(np.isnan(t.loc[10, "cost_now"]))
+        self.assertTrue(np.isnan(t.loc[11, "days_to_sell"]))              # sold to a vendor: no wait
+
+    def test_the_sales_cap_is_off_unless_asked(self):
+        t, _ = build2(mine=(), batch=100)
+        self.assertEqual(t.loc[10, "batch"], 100)
+        t, _ = build2(mine=(), batch=100, cap=(1.0, 1.0))                  # 40 bars seen sold a day x1 x1 day
+        self.assertEqual(t.loc[10, "batch"], 40)
+        self.assertEqual(t.loc[11, "batch"], 100)                          # vendor: never capped
+
+    def test_now_book(self):
+        nb = C.NowBook(pd.DataFrame({"item_id": [1, 1], "price_gold": [1.0, 2.0], "quantity": [10, 30]}))
+        self.assertAlmostEqual(nb.unit_price(1, 1), (10 * 1 + 10 * 2) / 20)
+        self.assertAlmostEqual(nb.unit_price(1, 40), (10 * 1 + 30 * 2) / 40)
+        self.assertTrue(np.isnan(nb.unit_price(1, 41)))
+        self.assertTrue(np.isnan(nb.unit_price(9, 1)))
+        self.assertEqual(nb.lowest(1), 1.0)
 
 
 if __name__ == "__main__":

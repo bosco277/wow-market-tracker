@@ -79,6 +79,10 @@ class TestBuilds(unittest.TestCase):
         self.assertEqual(FC.newest_build(f), BUILD)
         self.assertIsNone(FC.newest_build(FC.find_builds({"wow_classic_era": ["1.15.9.69722"]})))
 
+    def test_the_live_forever_product_wins_over_a_newer_beta(self):
+        f = FC.find_builds({"wowf": [{"version": "1.60.1.71139"}], "wow_classic_beta": [{"version": "1.60.2.71500"}]})
+        self.assertEqual(FC.newest_build(f), "1.60.1.71139")
+
     def test_the_url(self):
         self.assertEqual(FC.db2_url("SpellCastTimes", BUILD), f"https://wago.tools/db2/SpellCastTimes/csv?build={BUILD}")
 

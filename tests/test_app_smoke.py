@@ -135,10 +135,12 @@ def buy_tables(days=40):
     return t
 
 
-def run_app(data, query=None, houses_json=None, **kw):  # kw: selected_row, found, version, only_for. query: page address values; houses_json: engine/houses.json content
+def run_app(data, query=None, houses_json=None, session=None, **kw):  # kw: selected_row, found, version, only_for. query: page address values; houses_json: engine/houses.json content; session: widget values already set
     st = fake_streamlit(**kw)
     if query:
         st.query_params.update(query)
+    if session:
+        st.session_state.update(session)
     px = types.ModuleType("plotly")
     go = types.ModuleType("plotly.graph_objects")
     for name in ("Figure", "Scatter", "Bar", "Heatmap"):
@@ -450,13 +452,15 @@ def gz(df):
     return b.getvalue()
 
 
-def craft_data():
-    """tables() plus the made-up crafting world of tests/test_craft.py, stored the way the dataset stores it (house 110)."""
+def craft_data(times=True):
+    """tables() plus the made-up crafting world of tests/test_craft.py, stored the way the dataset stores it (house 110), with its craft times."""
     sys.path.insert(0, os.path.join(_root, "tests"))
-    from test_craft import world
+    from test_craft import world, TIMES
     items, recipes, reagents, daily, book_now = world()
     d = tables()
     files = {"tables/forever_recipes.csv.gz": gz(recipes), "tables/forever_reagents.csv.gz": gz(reagents), "tables/forever_items.csv.gz": gz(items)}
+    if times:
+        files["tables/forever_craft_times.csv.gz"] = gz(TIMES)
     for day, g in daily.groupby("day"):
         files[f"daily/d_{day}.csv.gz"] = gz(g)
     d["_files"] = files
@@ -532,10 +536,42 @@ class TestCraftingTab(unittest.TestCase):
         for col in ("Stock-up price (g)", "Per craft after cut, typical (g)", "Profit (g)"):
             self.assertTrue(any(col in d and "styler" in kk for d, kk in st.seen), col)
 
-    def test_other_tabs_keep_their_number_format_for_now(self):
+    def test_every_tab_shows_gold_as_gold_silver_copper(self):
+        # v0.7.67: after the Crafting pilot, every table with gold columns goes through the Styler and keeps its numbers underneath
         st = run_app(craft_data(), houses_json=HOUSES_JSON, selected_row=None)
+        gold_tables = [(d, k) for d, k in st.seen if any(str(c).endswith("(g)") for c in d.columns)]
+        self.assertGreaterEqual(len(gold_tables), 3)
+        for d, k in gold_tables:
+            self.assertIn("styler", k, list(d.columns)[:4])
         market = next((d, k) for d, k in st.seen if "Sold/day best" in d)
-        self.assertNotIn("styler", market[1])
+        self.assertTrue(any(pd.api.types.is_float_dtype(market[0][c]) for c in market[0].columns if str(c).endswith("(g)")))
+
+    def test_my_professions_craft_the_reagents_and_are_kept_in_the_address(self):
+        st = run_app(craft_data(), query={"prof": "Mining"}, houses_json=HOUSES_JSON, selected_row=None)
+        t = next(d for d, k in st.seen if "Gold/hour (g)" in d).set_index("Item crafted")
+        r = t.loc["Shirt (Sew Shirt)"]                                   # the bar is smelted from 2 ore (2.20) instead of bought (3.50)
+        self.assertAlmostEqual(r["Cost to craft, typical (g)"], 2.3)
+        self.assertEqual(r["Cycles"], 2.0)
+        self.assertAlmostEqual(r["Gold/hour (g)"], 2.7 / (48 / 3600))
+        self.assertEqual(st.query_params.get("prof"), "Mining")
+
+    def test_the_breakdown_shows_the_plan_and_takes_buy_or_craft_choices(self):
+        Any.calls.clear()
+        st = run_app(craft_data(), query={"prof": "Mining"}, houses_json=HOUSES_JSON, selected_row=0, only_for="Gold/hour (g)")
+        steps = next(d for d, k in st.seen if "Crafted along the way" in d)
+        self.assertEqual(list(steps["Crafted along the way"]), ["Bar (Smelt Bar)"])
+        rg = next(d for d, k in st.seen if "Stock-up price (g)" in d)
+        self.assertEqual(list(rg["Reagent"]), ["Ore", "Coarse Thread"])
+        self.assertTrue(any("2 crafting cycles" in str(a[0]) for n, a, k in Any.calls if n == "caption" and a))
+        st = run_app(craft_data(), query={"prof": "Mining"}, session={"craft_ovr_11_2": "Buy"}, houses_json=HOUSES_JSON, selected_row=0, only_for="Gold/hour (g)")
+        rg = next(d for d, k in st.seen if "Stock-up price (g)" in d)
+        self.assertEqual(list(rg["Reagent"]), ["Bar", "Coarse Thread"])
+        self.assertFalse(any("Crafted along the way" in d for d, k in st.seen))
+
+    def test_craft_times_are_used_when_stored(self):
+        st = run_app(craft_data(times=True), houses_json=HOUSES_JSON, selected_row=None)
+        t = next(d for d, k in st.seen if "Gold/hour (g)" in d).set_index("Item crafted")
+        self.assertAlmostEqual(t.at["Shirt (Sew Shirt)", "Gold/hour (g)"], (5.0 - 3.6) / (45 / 3600))
 
 
 if __name__ == "__main__":

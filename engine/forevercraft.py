@@ -61,7 +61,13 @@ def find_builds(obj, line: str = BUILD_LINE) -> Dict[str, List[str]]:
     return {p: sorted(v, key=version_key) for p, v in out.items()}
 
 
+FOREVER_PRODUCT = "wowf"       # wago.tools' product for the live Forever client (v0.7.67: first run listed it beside two beta products of the same build line)
+
+
 def newest_build(found: Dict[str, List[str]]) -> Optional[str]:
+    """The newest build of the live Forever product when it is listed (a beta build is never picked over it), else the newest of the line anywhere."""
+    if found.get(FOREVER_PRODUCT):
+        return max(found[FOREVER_PRODUCT], key=version_key)
     allv = [v for vs in found.values() for v in vs]
     return max(allv, key=version_key) if allv else None
 

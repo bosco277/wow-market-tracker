@@ -1187,3 +1187,22 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   (max of RecoveryTime, CategoryRecoveryTime). Matching recipe -> spell: recipe id is a creating spell / the only creating spell / the one with the same reagents
   and amounts / the one with the same name; otherwise unmatched and listed. Stored with save = yes: tables/forever_craft_times.csv.gz (recipe_id, recipe,
   profession, spell_id, match, cast_s, cooldown_s, makes_client, build) + tables/forever_craft_times_meta.json. Not used by the app yet (the next crafting release).
+* Craft times saved (Dec 1, build 1.60.1.71139, product 'wowf'): 2,309 of 2,311 recipes matched (Gordok Ogre Suit x2 unmatched: two spells, same item). Medians:
+  Blacksmithing 25 s, Tailoring 45 s, Leatherworking / Engineering 12.5 s, Alchemy / Cooking / First Aid / Mining 3 s; 15 recipes with cooldowns (Mooncloth 95 h,
+  Arcanite 47 h, elemental transmutes 23 h). The player accepted the client's cast times without timing them in game (gear crafts being slower fits his experience).
+* v0.7.67: CRAFTING, THE BIG STEP (Dec 1). All agreed with the player before building.
+  - Gold as 12g 05s 06c on EVERY tab (sorting confirmed by the player on the Crafting pilot): column_config leaves gold columns to gold_text() by default.
+  - My professions (query 'prof'). craft.Planner: each reagent bought or crafted by a recipe of a ticked profession, down the tree (MAX_DEPTH 6). An item already
+    on the path is only bought (loops end); a recipe with a cooldown is never chosen by itself as a step (forcing Craft allows it); per item the choice minimises
+    cost + lam x time: lam 0 = most profit per craft; 'most gold per hour' finds the lam that maximises (sells - cost) / time (Dinkelbach; exact because choices
+    add up independently). The plan: bill of materials (what is bought, units per craft), steps (recipes crafted along the way), cycles = 1 + steps, time = own
+    cast + steps' casts. Typical cost = median over days of the bill of materials at each day's prices, so every column follows the plan.
+  - Craft times: tables/forever_craft_times.csv.gz; a recipe it lacks takes its profession's median, else 3 s. Gold/hour = typical profit / casting hours (buying,
+    mailing, posting not counted). Cooldown recipes carry '[cooldown 23 h]' in their name.
+  - Batch (crafts at a time): buying walks up the hourly listings for the batch's units (craft.NowBook: average of the cheapest max(units, 20); more than 20 wanted
+    and fewer listed -> no price now). Days to sell = batch x qty / sold_day (AH outlet only). Sales cap OFF by default (sales are a lower bound); on: AH batch
+    cut to sold_day x multiplier x days (defaults 2 x 2).
+  - Main table 15 columns: the 12 agreed + Cycles, Gold/hour, Days to sell (+ Batch when the cap is on); sorted by typical profit, or gold per hour in that mode.
+  - Breakdown: plan line (cycles, casting seconds, gold per hour), Auto / Buy / Craft per craftable item in the tree (session keys craft_ovr_<recipe>_<item>),
+    steps table, the reagents bought (with 'Units for the batch'), selling rows. Auctionator list = the plans' bought reagents (vendor items left out).
+  - engine/forevercraft.newest_build prefers the live 'wowf' product over beta products of the same build line.

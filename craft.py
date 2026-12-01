@@ -33,6 +33,7 @@ MIN_DAYS_FOR_CONDITIONS = 3
 RECIPES_KEY = "tables/forever_recipes.csv.gz"
 REAGENTS_KEY = "tables/forever_reagents.csv.gz"
 ITEMS_KEY = "tables/forever_items.csv.gz"
+TIMES_KEY = "tables/forever_craft_times.csv.gz"     # cast and cooldown seconds per recipe, from Forever's client (job: Forever craft times)
 AH, VENDOR = "Auction house", "Vendor"
 BETTER, USUAL, WORSE = "Better than usual", "Usual", "Worse than usual"
 CHEAP, PRICEY = "Cheap", "Pricey"
@@ -187,28 +188,6 @@ def unmatched_names(items: Optional[pd.DataFrame], names: Iterable[str]) -> List
 
 # ------------------------------------------------------------------ the sums
 
-def _matrices(regs: pd.DataFrame, hist: pd.DataFrame, days: List[str], vend: pd.Series) -> Tuple[pd.DataFrame, pd.DataFrame]:
-    """(reagent x day prices, item x day lowest prices). Reagents: buy20, else the lowest price; vendor-list reagents their vendor price every day."""
-    if len(hist) and days:
-        low = hist.pivot_table(index="item_id", columns="day", values="price_day", aggfunc="first").reindex(columns=days)
-        b20 = hist.pivot_table(index="item_id", columns="day", values="buy20", aggfunc="first").reindex(index=low.index, columns=days)
-    else:
-        low = pd.DataFrame(columns=days, dtype="float64")
-        b20 = low.copy()
-    ids = sorted(set(regs["reagent_item_id"])) if len(regs) else []
-    RP = b20.reindex(ids).combine_first(low.reindex(ids)).reindex(columns=days)
-    for i in ids:
-        if i in vend.index:
-            RP.loc[i] = float(vend[i])
-    return RP.astype("float64"), low.astype("float64")
-
-
-def _reagent_now(regs: pd.DataFrame, book_now: Optional[pd.DataFrame], vend: pd.Series) -> pd.Series:
-    nb = now_prices(book_now, DEPTH_UNITS)
-    ids = set(regs["reagent_item_id"]) if len(regs) else set()
-    return pd.Series({i: (float(vend[i]) if i in vend.index else (float(nb[i]) if i in nb.index else np.nan)) for i in ids}, dtype="float64")
-
-
 def _band(values) -> Tuple[float, float]:
     v = np.asarray([x for x in values if np.isfinite(x)], dtype="float64")
     if len(v) < MIN_DAYS_FOR_CONDITIONS:
@@ -226,125 +205,368 @@ def condition(now: float, values, high_is_good: bool = True) -> str:
     return CHEAP if now < lo else (PRICEY if now > hi else USUAL)
 
 
+# ------------------------------------------------------------------ prices
+
+DEFAULT_CAST_S = 3.0        # a recipe with no craft time from the client table and no profession median to fall back on
+MAX_DEPTH = 6               # how deep the buy-or-craft tree may go
+PROFIT, GPH = "profit", "gph"
+AUTO, BUY, CRAFT = "Auto", "Buy", "Craft"
+
+
+def price_matrix(hist: pd.DataFrame, days: List[str], vend: pd.Series) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """(buy prices, lowest prices), item x day. Buying: the day's buy20, else its lowest price; vendor-list items their vendor price every day. Lowest: price_day
+    (what a crafted item sells at)."""
+    if len(hist) and days:
+        low = hist.pivot_table(index="item_id", columns="day", values="price_day", aggfunc="first").reindex(columns=days)
+        b20 = hist.pivot_table(index="item_id", columns="day", values="buy20", aggfunc="first").reindex(index=low.index, columns=days)
+    else:
+        low = pd.DataFrame(columns=days, dtype="float64")
+        b20 = low.copy()
+    buy = b20.combine_first(low).reindex(columns=days)
+    ids = sorted(set(buy.index) | set(int(i) for i in vend.index))
+    buy = buy.reindex(ids)
+    for i in vend.index:
+        buy.loc[int(i)] = float(vend[i])
+    return buy.astype("float64"), low.astype("float64")
+
+
+class NowBook:
+    """The newest hourly order book, for buying a given number of units: the average price of the cheapest max(units, 20) units (20 = the buy20 rule; with
+    fewer than 20 listed, the lowest price). Asking for more than 20 units when fewer are listed gives NaN (not enough on the auction house)."""
+
+    def __init__(self, book_now: Optional[pd.DataFrame]):
+        self.levels: Dict[int, Tuple[np.ndarray, np.ndarray]] = {}
+        if book_now is None or book_now.empty or "price_gold" not in book_now.columns:
+            return
+        b = book_now[_num(book_now["quantity"]) > 0] if "quantity" in book_now.columns else book_now.assign(quantity=1)
+        b = b.sort_values(["item_id", "price_gold"], kind="mergesort")
+        for i, g in b.groupby(b["item_id"].astype(int)):
+            self.levels[int(i)] = (g["price_gold"].to_numpy(dtype="float64"), g["quantity"].to_numpy(dtype="float64"))
+
+    def lowest(self, item: int) -> float:
+        lv = self.levels.get(int(item))
+        return float(lv[0][0]) if lv is not None else np.nan
+
+    def unit_price(self, item: int, units: float = 1.0) -> float:
+        lv = self.levels.get(int(item))
+        if lv is None:
+            return np.nan
+        p, q = lv
+        want = max(float(units), float(DEPTH_UNITS))
+        if q.sum() < want:
+            return float(p[0]) if units <= DEPTH_UNITS else np.nan
+        before = np.concatenate([[0.0], np.cumsum(q)[:-1]])
+        take = np.minimum(np.clip(want - before, 0, None), q)
+        return float((take * p).sum() / want)
+
+
+def craft_seconds(times: Optional[pd.DataFrame], book: pd.DataFrame) -> Tuple[pd.Series, pd.Series, pd.Series]:
+    """(cast seconds, cooldown seconds, source) per recipe id. From tables/forever_craft_times.csv.gz (Forever's client); a recipe it does not cover takes its
+    profession's median cast ('profession median'), else DEFAULT_CAST_S ('default')."""
+    ids = book["recipe_id"].astype(int)
+    cast = pd.Series(np.nan, index=ids.to_numpy())
+    cd = pd.Series(0.0, index=ids.to_numpy())
+    src = pd.Series("default", index=ids.to_numpy(), dtype="object")
+    if times is not None and len(times) and {"recipe_id", "cast_s"} <= set(times.columns):
+        t = times.assign(recipe_id=_num(times["recipe_id"]), cast_s=_num(times["cast_s"]),
+                         cooldown_s=_num(times["cooldown_s"]) if "cooldown_s" in times.columns else 0.0).dropna(subset=["recipe_id"])
+        t = t.drop_duplicates("recipe_id").set_index(t["recipe_id"].astype(int).to_numpy())
+        hit = t["cast_s"].reindex(cast.index)
+        cast = hit
+        src[hit.notna().to_numpy()] = "client"
+        cd = t["cooldown_s"].reindex(cd.index).fillna(0.0)
+    prof = book.set_index(ids.to_numpy())["profession"]
+    med = cast.groupby(prof).median()
+    fill = prof.map(med)
+    use = cast.isna() & fill.notna()
+    src[use.to_numpy()] = "profession median"
+    cast = cast.fillna(fill).fillna(DEFAULT_CAST_S)
+    return cast.astype(float), cd.astype(float), src
+
+
+class Planner:
+    """Buy or craft, for every reagent, down the recipe tree.
+
+    An item can be bought (if it has a buy price) or crafted by a recipe of one of `mine` (the player's professions). Crafting it costs its reagents (each again
+    bought or crafted) divided by how many the recipe makes, and takes the recipe's cast time plus its reagents' crafting time. An item already on the path
+    above is only bought (no loops: Lesser <-> Greater essences, elemental transmutes), the tree stops at MAX_DEPTH, and a recipe with a cooldown (Arcanite,
+    Mooncloth, transmutes) is not chosen by itself as a step: the cooldown limits how many you make; forcing Craft for that item allows it.
+    Each item's choice minimises cost + lam x time: lam = 0 gives the cheapest plan (max profit per craft); the gold-per-hour mode searches for the lam that
+    maximises (sells for - cost) / time (Dinkelbach's method: exact, because each choice adds to cost and time independently).
+    overrides {item id: 'Buy' | 'Craft'} force a choice wherever that item appears."""
+
+    def __init__(self, book: pd.DataFrame, regs: pd.DataFrame, unit_price: pd.Series, cast: pd.Series, cooldown: pd.Series, mine: Iterable[str] = ()):
+        self.unit_price = unit_price
+        self.cast, self.cooldown = cast, cooldown
+        self.mine = set(mine or ())
+        b = book.set_index(book["recipe_id"].astype(int))
+        self.yield_ = b["qty"].astype(float).to_dict()
+        self.prof = b["profession"].to_dict()
+        self.makes = b["crafted_item_id"].astype(int).to_dict()
+        ok = ~b["qty_missing"].astype(bool)
+        self.reagents: Dict[int, List[Tuple[int, float]]] = {}
+        for rid, g in regs.groupby("recipe_id"):
+            self.reagents[int(rid)] = [(int(i), float(q)) for i, q in zip(g["reagent_item_id"], g["quantity"])]
+        self.makers: Dict[int, List[int]] = {}
+        for rid in b.index[ok.to_numpy()]:
+            if self.prof.get(rid) in self.mine and rid in self.reagents:
+                self.makers.setdefault(int(self.makes[rid]), []).append(int(rid))
+
+    def _price(self, item):
+        p = self.unit_price.get(item, np.nan)
+        return float(p) if p is not None and np.isfinite(p) else np.nan
+
+    def _best(self, item, lam, anc, depth, ov, memo, missing):
+        key = (item, anc)
+        if key in memo:
+            return memo[key]
+        choice = ov.get(item, AUTO)
+        opts = []
+        p = self._price(item)
+        if choice != CRAFT and np.isfinite(p):
+            opts.append((p, 0.0, {item: 1.0}, {}))
+        if choice != BUY and depth < MAX_DEPTH and item not in anc:
+            for rid in self.makers.get(item, []):
+                if self.cooldown.get(rid, 0.0) > 0 and choice != CRAFT:
+                    continue
+                o = self._make(rid, lam, anc | {item}, depth + 1, ov, memo, missing)
+                if o is not None:
+                    y = self.yield_.get(rid, 1.0) or 1.0
+                    opts.append((o[0] / y, o[1] / y, {k: v / y for k, v in o[2].items()}, {k: v / y for k, v in o[3].items()}))
+        if not opts and choice == CRAFT and np.isfinite(p):
+            opts.append((p, 0.0, {item: 1.0}, {}))           # forced craft impossible here: fall back to buying
+        if not opts:
+            missing.add(item)
+            memo[key] = None
+            return None
+        best = min(opts, key=lambda o: o[0] + lam * o[1])
+        memo[key] = best
+        return best
+
+    def _make(self, rid, lam, anc, depth, ov, memo, missing):
+        cost, time, bom, steps = 0.0, float(self.cast.get(rid, DEFAULT_CAST_S)), {}, {rid: 1.0}
+        for item, amt in self.reagents.get(rid, []):
+            b = self._best(item, lam, anc, depth, ov, memo, missing)
+            if b is None:
+                return None
+            cost += amt * b[0]
+            time += amt * b[1]
+            for k, v in b[2].items():
+                bom[k] = bom.get(k, 0.0) + amt * v
+            for k, v in b[3].items():
+                steps[k] = steps.get(k, 0.0) + amt * v
+        return cost, time, bom, steps
+
+    def plan(self, rid: int, lam: float = 0.0, overrides: Optional[Dict[int, str]] = None) -> Tuple[Optional[dict], set]:
+        """(plan, items with no price that could not be crafted). plan: cost and time per craft of `rid` (its own cast included), bom {item bought: units per
+        craft}, steps {recipe crafted along the way: crafts per craft}, cycles (1 + the steps)."""
+        missing: set = set()
+        o = self._make(int(rid), lam, frozenset({self.makes.get(int(rid))}), 1, overrides or {}, {}, missing)
+        if o is None:
+            return None, missing
+        steps = {k: v for k, v in o[3].items() if k != int(rid)}
+        return dict(cost=o[0], time=o[1], bom=o[2], steps=steps, cycles=1.0 + sum(steps.values()), lam=lam), missing
+
+    def best(self, rid: int, sells: float, mode: str = PROFIT, overrides: Optional[Dict[int, str]] = None) -> Tuple[Optional[dict], set]:
+        p, miss = self.plan(rid, 0.0, overrides)
+        if p is None or mode != GPH or not np.isfinite(sells) or p["time"] <= 0:
+            return p, miss
+        ratio = (sells - p["cost"]) / p["time"]
+        if ratio <= 0:
+            return p, miss                                    # loses money at its cheapest: nothing to trade time against
+        for _ in range(30):
+            q, _m = self.plan(rid, ratio, overrides)
+            r2 = (sells - q["cost"]) / q["time"] if q["time"] > 0 else ratio
+            if r2 <= ratio + 1e-12:
+                break
+            p, ratio = q, r2
+        return p, miss
+
+    def tree_items(self, rid: int, overrides: Optional[Dict[int, str]] = None, plan: Optional[dict] = None) -> List[int]:
+        """Items in this recipe's tree that one of the player's professions can craft: the recipe's own reagents and those of every step crafted, in order."""
+        plan = plan or self.plan(rid, 0.0, overrides)[0] or dict(steps={})
+        seen, out = set(), []
+        for r in [int(rid)] + list(plan["steps"]):
+            for item, _ in self.reagents.get(r, []):
+                if item not in seen:
+                    seen.add(item)
+                    if item in self.makers:
+                        out.append(item)
+        return out
+
+
+def _fmt_cd(s: float) -> str:
+    if s >= 86400:
+        return f"{s / 86400:.1f} d"
+    if s >= 3600:
+        return f"{s / 3600:.0f} h"
+    return f"{s / 60:.0f} min"
+
+
 def craft_table(book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataFrame], hist: pd.DataFrame, days: List[str],
-                book_now: Optional[pd.DataFrame], cut: float, vend: Optional[pd.Series] = None) -> pd.DataFrame:
-    """One row per recipe, per craft: typical sells-for / cost / profit / margin through the better outlet, profitable days, profit now and its condition, product
-    speed, vendor reagents and what is missing. `vend` = vendor_items(...) (None: the built-in list)."""
+                book_now: Optional[pd.DataFrame], cut: float, vend: Optional[pd.Series] = None, times: Optional[pd.DataFrame] = None,
+                mine: Iterable[str] = (), mode: str = PROFIT, batch: int = 1, cap: Optional[Tuple[float, float]] = None) -> pd.DataFrame:
+    """One row per recipe, per craft, with each reagent bought or crafted as the Planner chooses (mode PROFIT: cheapest; GPH: best gold per hour). Columns:
+    sells-for / cost / profit / margin (typical), profitable days, profit now and its condition, sold/day, cycles, seconds, gold per hour, the batch used and
+    days to sell, vendor reagents, what is missing, and the plan itself (bom, steps).
+    batch = crafts at a time: buying walks up the listings for the batch's units (profit now); cap = (multiplier, days): when given, an auction-house batch is
+    cut to observed sales/day x multiplier x days (sales are a lower bound, so the cap is off unless asked for)."""
     cols = ["recipe_id", "recipe", "profession", "crafted_item_id", "crafted_item", "qty", "label", "best", "sells_typ", "cost_typ", "profit_typ", "margin",
-            "ah_value_typ", "vendor_value", "ah_profit_typ", "vendor_profit", "pays", "days_priced", "profitable_days", "sells_now", "cost_now", "profit_now",
-            "conditions", "sold_day", "units_day", "vendor_reagents", "missing"]
+            "ah_value_typ", "vendor_value", "pays", "days_priced", "profitable_days", "sells_now", "cost_now", "profit_now", "conditions", "sold_day", "units_day",
+            "cycles", "craft_s", "gph", "cooldown_s", "time_source", "batch", "days_to_sell", "vendor_reagents", "crafted_steps", "missing", "bom", "steps"]
     if book is None or book.empty:
         return pd.DataFrame(columns=cols)
     vend = vendor_items(items) if vend is None else vend
     _, sell_v = vendor_prices(items)
     names = item_names(items)
     D = list(days)
-    RP, LOW = _matrices(regs, hist, D, vend)
-    b = book.set_index("recipe_id")
-    qty = b["qty"].astype(float)
-    prod = b["crafted_item_id"].astype(int)
-
-    # reagent cost per recipe and day (blank when any reagent has no price that day)
-    m = regs.join(RP, on="reagent_item_id")
-    if D:
-        val = m[D].mul(m["quantity"], axis=0)
-        cost = val.groupby(m["recipe_id"]).sum().mask(val.isna().groupby(m["recipe_id"]).any()).reindex(b.index)
-        ah_val = LOW.reindex(prod.to_numpy()).set_axis(b.index).mul(qty, axis=0) * (1.0 - float(cut))
-    else:
-        cost = pd.DataFrame(index=b.index, dtype="float64")
-        ah_val = pd.DataFrame(index=b.index, dtype="float64")
-    cost.loc[b["qty_missing"].to_numpy()] = np.nan
-    v_val = sell_v.reindex(prod.to_numpy()).set_axis(b.index) * qty
-
-    def med(x):
-        return x.median(axis=1, skipna=True) if D else pd.Series(np.nan, index=b.index)
-    out = b[["recipe", "profession", "crafted_item_id", "crafted_item", "qty"]].copy()
-    out["cost_typ"] = med(cost)
-    out["ah_value_typ"] = med(ah_val)
-    out["vendor_value"] = v_val
-    out["ah_profit_typ"] = out["ah_value_typ"] - out["cost_typ"]
-    out["vendor_profit"] = out["vendor_value"] - out["cost_typ"]
-    vend_better = out["vendor_profit"].notna() & ~(out["ah_profit_typ"] > out["vendor_profit"])
-    has_any = out["ah_value_typ"].notna() | out["vendor_value"].notna()
-    out["best"] = np.where(vend_better, VENDOR, np.where(out["ah_value_typ"].notna(), AH, np.where(has_any, VENDOR, "")))
-    is_v = out["best"] == VENDOR
-    out["sells_typ"] = np.where(is_v, out["vendor_value"], out["ah_value_typ"])
-    out["profit_typ"] = out["sells_typ"] - out["cost_typ"]
-    out["margin"] = out["profit_typ"] / out["cost_typ"].where(out["cost_typ"] > 0)
-
-    if D:
-        keep_ah = np.broadcast_to(~is_v.to_numpy()[:, None], ah_val.shape)
-        daily_best = ah_val.where(keep_ah, np.repeat(v_val.to_numpy()[:, None], len(D), axis=1)) - cost
-    else:
-        daily_best = pd.DataFrame(index=b.index, dtype="float64")
-    n = daily_best.notna().sum(axis=1) if D else pd.Series(0, index=b.index)
-    k = (daily_best > 0).sum(axis=1) if D else pd.Series(0, index=b.index)
-    out["pays"] = (k / n.where(n > 0)).astype(float)
-    out["days_priced"] = n.astype(int)
-    out["profitable_days"] = [f"{int(a)} of {int(c)}" if c else "" for a, c in zip(k, n)]
-
-    # now: reagents at the cheapest 20 units listed (vendor list: vendor price), the crafted item at its lowest listing
-    rnow = _reagent_now(regs, book_now, vend)
-    cv = regs["reagent_item_id"].map(rnow) * regs["quantity"]
-    cn = cv.groupby(regs["recipe_id"]).sum().mask(cv.isna().groupby(regs["recipe_id"]).any())
-    out["cost_now"] = cn.reindex(b.index)
-    out.loc[b["qty_missing"].to_numpy(), "cost_now"] = np.nan
-    low_now = now_prices(book_now, 1)
-    ah_now = low_now.reindex(prod.to_numpy()).set_axis(b.index) * qty * (1.0 - float(cut))
-    out["sells_now"] = np.where(is_v, out["vendor_value"], ah_now)
-    out["profit_now"] = out["sells_now"] - out["cost_now"]
-    out["conditions"] = [condition(pn, daily_best.loc[rid].to_numpy() if D else [], True) for rid, pn in zip(out.index, out["profit_now"])]
-
-    sold = hist.groupby("item_id")[["sold_low_day", "units_day"]].median() if len(hist) else pd.DataFrame(columns=["sold_low_day", "units_day"])
-    out["sold_day"] = sold["sold_low_day"].reindex(prod.to_numpy()).to_numpy()
-    out["units_day"] = sold["units_day"].reindex(prod.to_numpy()).to_numpy()
-
-    nopx = set(RP.index[~RP.notna().any(axis=1)]) if len(RP) else set()
-    by_recipe = regs.groupby("recipe_id")["reagent_item_id"].apply(list).to_dict()
+    BUYP, LOW = price_matrix(hist, D, vend)
+    unit = BUYP.median(axis=1, skipna=True) if D else pd.Series({int(i): float(v) for i, v in vend.items()})
+    cast, cdown, tsrc = craft_seconds(times, book)
+    planner = Planner(book, regs, unit, cast, cdown, mine)
+    nowb = NowBook(book_now)
     rname = dict(zip(regs["reagent_item_id"], regs["reagent"]))
+    rec_name = dict(zip(book["recipe_id"].astype(int), book["recipe"]))
 
     def nm(i):
         return names.get(int(i)) or rname.get(int(i)) or f"Item {int(i)}"
-    vr, miss, label = [], [], []
-    for rid, row in out.iterrows():
-        ids = by_recipe.get(rid, [])
-        vr.append(", ".join(nm(i) for i in ids if i in vend.index))
-        why = []
-        if bool(b.at[rid, "qty_missing"]):
-            why.append("a reagent amount is missing in the recipe data")
-        np_ = [nm(i) for i in ids if i in nopx]
-        if np_:
-            why.append("no price for " + ", ".join(np_) + " (if a vendor sells it, add it under 'Also bought from a vendor')")
-        if pd.isna(row["ah_value_typ"]) and pd.isna(row["vendor_value"]):
-            why.append("what it makes has no auction or vendor price (gear sells as single auctions, not covered yet)")
-        miss.append("; ".join(why))
-        item = row["crafted_item"] or nm(row["crafted_item_id"])
-        q = float(row["qty"])
+
+    b = book.set_index(book["recipe_id"].astype(int))
+    prod = b["crafted_item_id"].astype(int)
+    qty = b["qty"].astype(float)
+    ah_daily = LOW.reindex(prod.to_numpy()).set_axis(b.index).mul(qty, axis=0) * (1.0 - float(cut)) if D else pd.DataFrame(index=b.index, dtype="float64")
+    ah_typ = ah_daily.median(axis=1, skipna=True) if D else pd.Series(np.nan, index=b.index)
+    v_val = sell_v.reindex(prod.to_numpy()).set_axis(b.index) * qty
+    best = np.where(v_val.notna() & ~(ah_typ > v_val), VENDOR, np.where(ah_typ.notna(), AH, ""))
+    best = pd.Series(best, index=b.index)
+    sells_typ = pd.Series(np.where(best == VENDOR, v_val, ah_typ), index=b.index)
+    sold = hist.groupby("item_id")[["sold_low_day", "units_day"]].median() if len(hist) else pd.DataFrame(columns=["sold_low_day", "units_day"])
+    sold_day = sold["sold_low_day"].reindex(prod.to_numpy()).set_axis(b.index)
+
+    rows = []
+    for rid in b.index:
+        x = b.loc[rid]
+        st = sells_typ[rid]
+        plan, miss = (None, set()) if bool(x["qty_missing"]) else planner.best(rid, st if np.isfinite(st) else np.nan, mode)
+        r = {"recipe_id": rid, "plan": plan, "miss": miss}
+        rows.append(r)
+
+    # daily cost of each plan's bill of materials
+    long = [(r["recipe_id"], i, u) for r in rows if r["plan"] for i, u in r["plan"]["bom"].items()]
+    lf = pd.DataFrame(long, columns=["recipe_id", "item", "units"])
+    if D and len(lf):
+        m = lf.join(BUYP, on="item")
+        val = m[D].mul(m["units"], axis=0)
+        cost_daily = val.groupby(m["recipe_id"]).sum().mask(val.isna().groupby(m["recipe_id"]).any()).reindex(b.index)
+    else:
+        cost_daily = pd.DataFrame(np.nan, index=b.index, columns=D)
+    planned = pd.Series({r["recipe_id"]: r["plan"] is not None for r in rows})
+    if D:
+        ok = planned.reindex(cost_daily.index).fillna(False).astype(bool).to_numpy()[:, None]
+        cost_daily = cost_daily.where(np.broadcast_to(ok, cost_daily.shape))
+    is_v = (best == VENDOR).to_numpy()
+    if D:
+        sells_daily = ah_daily.where(np.broadcast_to(~is_v[:, None], ah_daily.shape), np.repeat(v_val.to_numpy()[:, None], len(D), axis=1))
+        prof_daily = sells_daily - cost_daily
+    else:
+        prof_daily = pd.DataFrame(index=b.index, dtype="float64")
+
+    out = b[["recipe", "profession", "crafted_item_id", "crafted_item", "qty"]].copy()
+    out["best"] = best
+    out["sells_typ"] = sells_typ
+    out["ah_value_typ"] = ah_typ
+    out["vendor_value"] = v_val
+    out["cost_typ"] = cost_daily.median(axis=1, skipna=True) if D else np.nan
+    out["profit_typ"] = out["sells_typ"] - out["cost_typ"]
+    out["margin"] = out["profit_typ"] / out["cost_typ"].where(out["cost_typ"] > 0)
+    n = prof_daily.notna().sum(axis=1) if D else pd.Series(0, index=b.index)
+    k = (prof_daily > 0).sum(axis=1) if D else pd.Series(0, index=b.index)
+    out["pays"] = (k / n.where(n > 0)).astype(float)
+    out["days_priced"] = n.astype(int)
+    out["profitable_days"] = [f"{int(a)} of {int(c)}" if c else "" for a, c in zip(k, n)]
+    out["sold_day"] = sold_day
+    out["units_day"] = sold["units_day"].reindex(prod.to_numpy()).to_numpy()
+    out["cooldown_s"] = cdown.reindex(b.index).fillna(0.0)
+    out["time_source"] = tsrc.reindex(b.index)
+
+    sells_now, cost_now, cyc, secs, eb_l, dts, vr, steps_txt, missing, labels, boms, stps = ([] for _ in range(12))
+    for r in rows:
+        rid, plan = r["recipe_id"], r["plan"]
+        x = b.loc[rid]
+        q = float(x["qty"])
+        eb = max(int(batch or 1), 1)
+        if cap and best[rid] == AH and np.isfinite(out.at[rid, "sold_day"]) and out.at[rid, "sold_day"] > 0:
+            eb = max(1, min(eb, int(out.at[rid, "sold_day"] * float(cap[0]) * float(cap[1]) // q)))
+        eb_l.append(eb)
+        if plan:
+            c = 0.0
+            for i, u in plan["bom"].items():
+                pi = float(vend[i]) if i in vend.index else nowb.unit_price(i, u * eb)
+                c += u * pi
+            cost_now.append(c)
+            cyc.append(plan["cycles"])
+            secs.append(plan["time"])
+            vr.append(", ".join(nm(i) for i in plan["bom"] if i in vend.index))
+            steps_txt.append(", ".join(f"{nm(planner.makes[s])}" for s in plan["steps"]))
+            missing.append("")
+            boms.append(plan["bom"])
+            stps.append(plan["steps"])
+        else:
+            cost_now.append(np.nan)
+            cyc.append(np.nan)
+            secs.append(np.nan)
+            vr.append("")
+            steps_txt.append("")
+            why = []
+            if bool(x["qty_missing"]):
+                why.append("a reagent amount is missing in the recipe data")
+            if r["miss"]:
+                why.append("no price for " + ", ".join(nm(i) for i in sorted(r["miss"])) + " (if a vendor sells it, add it under 'Also bought from a vendor')")
+            missing.append("; ".join(why))
+            boms.append({})
+            stps.append({})
+        if pd.isna(out.at[rid, "ah_value_typ"]) and pd.isna(out.at[rid, "vendor_value"]):
+            missing[-1] = "; ".join([m for m in [missing[-1], "what it makes has no auction or vendor price (gear sells as single auctions, not covered yet)"] if m])
+        sells_now.append(out.at[rid, "vendor_value"] if best[rid] == VENDOR else nowb.lowest(int(x["crafted_item_id"])) * q * (1.0 - float(cut)))
+        sd = out.at[rid, "sold_day"]
+        dts.append(eb * q / sd if best[rid] == AH and np.isfinite(sd) and sd > 0 else np.nan)
+        item = x["crafted_item"] or nm(x["crafted_item_id"])
         lab = item + (f" x{q:g}" if q != 1 else "")
-        if row["recipe"] and row["recipe"].strip().lower() != item.strip().lower():
-            lab += f" ({row['recipe']})"
-        label.append(lab)
-    out["vendor_reagents"], out["missing"], out["label"] = vr, miss, label
-    out = out.reset_index()
-    return out[cols].sort_values("profit_typ", ascending=False, na_position="last").reset_index(drop=True)
+        if x["recipe"] and x["recipe"].strip().lower() != item.strip().lower():
+            lab += f" ({x['recipe']})"
+        if out.at[rid, "cooldown_s"] > 0:
+            lab += f" [cooldown {_fmt_cd(out.at[rid, 'cooldown_s'])}]"
+        labels.append(lab)
+    out["sells_now"], out["cost_now"] = sells_now, cost_now
+    out["profit_now"] = out["sells_now"] - out["cost_now"]
+    out["conditions"] = [condition(pn, prof_daily.loc[rid].to_numpy() if D else [], True) for rid, pn in zip(out.index, out["profit_now"])]
+    out["cycles"], out["craft_s"], out["batch"], out["days_to_sell"] = cyc, secs, eb_l, dts
+    out["gph"] = out["profit_typ"] / (out["craft_s"] / 3600.0).where(out["craft_s"] > 0)
+    out["vendor_reagents"], out["crafted_steps"], out["missing"], out["label"] = vr, steps_txt, missing, labels
+    out["bom"], out["steps"] = boms, stps
+    out.loc[out["cost_typ"].isna(), ["profit_typ", "margin", "gph"]] = np.nan
+    out = out.reset_index().rename(columns={"index": "recipe_id"})
+    sort = "gph" if mode == GPH else "profit_typ"
+    return out[cols].sort_values(sort, ascending=False, na_position="last").reset_index(drop=True)
 
 
 VIEW_COLUMNS = ["Item crafted", "Profession", "Sell to", "Sells for, typical (g)", "Cost to craft, typical (g)", "Profit, typical (g)", "Margin, typical (%)",
-                "Profitable days", "Profit now (g)", "Current Price Conditions", "Sold/day (units)", "Vendor reagents"]
+                "Profitable days", "Profit now (g)", "Current Price Conditions", "Sold/day (units)", "Cycles", "Gold/hour (g)", "Days to sell",
+                "Vendor reagents"]
 
 
 def craft_view(t: pd.DataFrame, professions: Optional[Iterable[str]] = None, outlet: str = "any", min_profit: float = 0.0, min_pays: float = 0.0,
-               min_sold: float = 0.0, vendor_reagents: bool = True, unpriced: bool = False, query: str = "") -> pd.DataFrame:
-    """The Crafting table as shown (per craft): priced recipes by typical profit; `_id` holds the recipe id for clicks. outlet: 'any', 'ah' or 'vendor'.
-    min_sold only applies to recipes sold on the auction house (a vendor buys everything). unpriced=True: only the recipes that cannot be priced, columns
-    Item crafted, Profession, Missing."""
+               min_sold: float = 0.0, vendor_reagents: bool = True, unpriced: bool = False, query: str = "", show_batch: bool = False) -> pd.DataFrame:
+    """The Crafting table as shown (per craft): `_id` holds the recipe id for clicks; rows keep the table's order (typical profit, or gold per hour in that mode).
+    outlet: 'any', 'ah' or 'vendor'. min_sold only applies to recipes sold on the auction house. show_batch adds the batch actually used (when a cap cut it).
+    unpriced=True: only the recipes that cannot be priced: Item crafted, Profession, Missing."""
     if unpriced:
         if t is None or t.empty:
             return pd.DataFrame(columns=["_id", "Item crafted", "Profession", "Missing"])
         v = t[t["profit_typ"].isna()]
     else:
         if t is None or t.empty:
-            return pd.DataFrame(columns=["_id"] + VIEW_COLUMNS)
+            return pd.DataFrame(columns=["_id"] + VIEW_COLUMNS + (["Batch"] if show_batch else []))
         v = t[t["profit_typ"].notna()]
         if outlet == "ah":
             v = v[v["best"] == AH]
@@ -365,69 +587,83 @@ def craft_view(t: pd.DataFrame, professions: Optional[Iterable[str]] = None, out
     if unpriced:
         return pd.DataFrame({"_id": v["recipe_id"].astype(int).to_numpy(), "Item crafted": v["label"].to_numpy(), "Profession": v["profession"].to_numpy(),
                              "Missing": v["missing"].to_numpy()}).reset_index(drop=True)
-    return pd.DataFrame({"_id": v["recipe_id"].astype(int).to_numpy(), "Item crafted": v["label"].to_numpy(), "Profession": v["profession"].to_numpy(),
-                         "Sell to": v["best"].to_numpy(), "Sells for, typical (g)": v["sells_typ"].to_numpy(), "Cost to craft, typical (g)": v["cost_typ"].to_numpy(),
-                         "Profit, typical (g)": v["profit_typ"].to_numpy(), "Margin, typical (%)": v["margin"].to_numpy() * 100.0,
-                         "Profitable days": v["profitable_days"].to_numpy(), "Profit now (g)": v["profit_now"].to_numpy(),
-                         "Current Price Conditions": v["conditions"].to_numpy(), "Sold/day (units)": v["sold_day"].to_numpy(),
-                         "Vendor reagents": v["vendor_reagents"].to_numpy()}).reset_index(drop=True)
+    out = pd.DataFrame({"_id": v["recipe_id"].astype(int).to_numpy(), "Item crafted": v["label"].to_numpy(), "Profession": v["profession"].to_numpy(),
+                        "Sell to": v["best"].to_numpy(), "Sells for, typical (g)": v["sells_typ"].to_numpy(), "Cost to craft, typical (g)": v["cost_typ"].to_numpy(),
+                        "Profit, typical (g)": v["profit_typ"].to_numpy(), "Margin, typical (%)": v["margin"].to_numpy() * 100.0,
+                        "Profitable days": v["profitable_days"].to_numpy(), "Profit now (g)": v["profit_now"].to_numpy(),
+                        "Current Price Conditions": v["conditions"].to_numpy(), "Sold/day (units)": v["sold_day"].to_numpy(),
+                        "Cycles": v["cycles"].to_numpy(), "Gold/hour (g)": v["gph"].to_numpy(), "Days to sell": v["days_to_sell"].to_numpy(),
+                        "Vendor reagents": v["vendor_reagents"].to_numpy()})
+    if show_batch:
+        out["Batch"] = v["batch"].to_numpy()
+    return out.reset_index(drop=True)
 
 
 REAGENT_COLUMNS = ["Reagent", "Amount", "Buy from", "Typical price (g)", "Current price (g)", "Current Price Conditions", "Stock-up price (g)",
-                   "Chance in 3 days (%)", "Max price (g)", "Cost per craft (g)"]
+                   "Chance in 3 days (%)", "Max price (g)", "Cost per craft (g)", "Units for the batch"]
+STEP_COLUMNS = ["Crafted along the way", "Profession", "Crafts per craft", "Cast (s)", "Cooldown"]
 SELL_COLUMNS = ["Sell to", "Per unit, typical (g)", "Per unit, now (g)", "Per craft after cut, typical (g)", "Per craft after cut, now (g)"]
 
 
 def breakdown(recipe_id: int, book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataFrame], hist: pd.DataFrame, days: List[str],
-              book_now: Optional[pd.DataFrame], cut: float, vend: Optional[pd.Series] = None, targets: Optional[pd.DataFrame] = None) -> dict:
-    """One recipe, for the click-through: {reagents (REAGENT_COLUMNS, prices per unit), selling (SELL_COLUMNS: the auction house and vendor rows), headroom,
-    sells_typ (the better outlet, per craft)}.
-
-    Stock-up price = the reagent's 'great' Buy target on this house and its chance within 3 days. Max price shares the budget out in proportion: budget = typical
-    sells-for (better outlet) - the vendor reagents; headroom = budget / the auction house reagents' typical cost; each reagent's max = its typical price x headroom.
-    Bought at exactly those prices the craft breaks even; below them it makes money."""
+              book_now: Optional[pd.DataFrame], cut: float, vend: Optional[pd.Series] = None, targets: Optional[pd.DataFrame] = None,
+              times: Optional[pd.DataFrame] = None, mine: Iterable[str] = (), mode: str = PROFIT, overrides: Optional[Dict[int, str]] = None,
+              batch: int = 1) -> dict:
+    """One recipe, for the click-through, with the buy-or-craft plan (mode and the player's overrides applied):
+      reagents  what you buy (REAGENT_COLUMNS; prices per unit; stock-up = the house's 'great' Buy target; max price shares the budget out in proportion:
+                budget = typical sells-for - vendor reagents, headroom = budget / the auction-house reagents' typical cost, each max = typical x headroom)
+      steps     what you craft along the way (STEP_COLUMNS)
+      selling   the auction house and vendor rows (SELL_COLUMNS)
+      choices   [(item id, name, 'Buy' or 'Craft' as planned)] for every item in the tree one of your professions can craft
+      headroom, sells_typ, cycles, craft_s, gph, cooldown_s, missing (names)"""
     vend = vendor_items(items) if vend is None else vend
     _, sell_v = vendor_prices(items)
     names = item_names(items)
     D = list(days)
-    g = regs[regs["recipe_id"] == int(recipe_id)]
+    empty = dict(reagents=pd.DataFrame(columns=REAGENT_COLUMNS), steps=pd.DataFrame(columns=STEP_COLUMNS), selling=pd.DataFrame(columns=SELL_COLUMNS),
+                 choices=[], headroom=np.nan, sells_typ=np.nan, cycles=np.nan, craft_s=np.nan, gph=np.nan, cooldown_s=0.0, missing=[])
     b = book[book["recipe_id"] == int(recipe_id)]
-    empty = dict(reagents=pd.DataFrame(columns=REAGENT_COLUMNS), selling=pd.DataFrame(columns=SELL_COLUMNS), headroom=np.nan, sells_typ=np.nan)
     if b.empty:
         return empty
-    RP, LOW = _matrices(g, hist, D, vend)
-    rnow = _reagent_now(g, book_now, vend)
-    tg = targets.drop_duplicates("item_id").set_index("item_id") if targets is not None and len(targets) and "item_id" in targets.columns else pd.DataFrame()
+    BUYP, LOW = price_matrix(hist, D, vend)
+    unit = BUYP.median(axis=1, skipna=True) if D else pd.Series({int(i): float(v) for i, v in vend.items()})
+    cast, cdown, _ = craft_seconds(times, book)
+    planner = Planner(book, regs, unit, cast, cdown, mine)
+    nowb = NowBook(book_now)
+    rname = dict(zip(regs["reagent_item_id"], regs["reagent"]))
 
+    def nm(i):
+        return names.get(int(i)) or rname.get(int(i)) or f"Item {int(i)}"
     x = b.iloc[0]
     p, q = int(x["crafted_item_id"]), float(x["qty"])
     lowp = LOW.loc[p] if p in LOW.index else pd.Series(dtype="float64")
     ah_unit_typ = float(lowp.median(skipna=True)) if len(lowp) and lowp.notna().any() else np.nan
-    ah_unit_now = float(now_prices(book_now, 1).get(p, np.nan))
+    ah_unit_now = nowb.lowest(p)
     v_unit = float(sell_v[p]) if p in sell_v.index else np.nan
     selling = pd.DataFrame([[AH, ah_unit_typ, ah_unit_now, ah_unit_typ * q * (1 - cut), ah_unit_now * q * (1 - cut)],
                             [VENDOR, v_unit, v_unit, v_unit * q, v_unit * q]], columns=SELL_COLUMNS)
-
+    ah_typ, v_typ = ah_unit_typ * q * (1 - cut), v_unit * q
+    sells_typ = v_typ if (np.isfinite(v_typ) and not (np.isfinite(ah_typ) and ah_typ > v_typ)) else ah_typ
+    plan, miss = planner.best(int(recipe_id), sells_typ, mode, overrides)
+    res = dict(empty, selling=selling, sells_typ=sells_typ, cooldown_s=float(cdown.get(int(recipe_id), 0.0)), missing=[nm(i) for i in sorted(miss)])
+    if plan is None:
+        return res
+    eb = max(int(batch or 1), 1)
+    tg = targets.drop_duplicates("item_id").set_index("item_id") if targets is not None and len(targets) and "item_id" in targets.columns else pd.DataFrame()
     rows = []
-    for r in g.itertuples():
-        i = int(r.reagent_item_id)
+    for i, u in plan["bom"].items():
         is_v = i in vend.index
-        hist_i = RP.loc[i].to_numpy() if i in RP.index else np.array([])
+        hist_i = BUYP.loc[i].to_numpy() if i in BUYP.index else np.array([])
         typ = float(np.nanmedian(hist_i)) if len(hist_i) and np.isfinite(hist_i).any() else np.nan
-        nw = float(rnow.get(i, np.nan))
+        nw = float(vend[i]) if is_v else nowb.unit_price(i, u * eb)
         su, ch = np.nan, np.nan
         if not is_v and len(tg) and i in tg.index:
             su = float(tg.at[i, "great_g"]) if "great_g" in tg.columns else np.nan
             ch = float(tg.at[i, "great_p3d"]) * 100.0 if "great_p3d" in tg.columns and pd.notna(tg.at[i, "great_p3d"]) else np.nan
-        rows.append({"Reagent": names.get(i) or r.reagent or f"Item {i}", "Amount": float(r.quantity) if pd.notna(r.quantity) else np.nan,
-                     "Buy from": VENDOR if is_v else (AH if np.isfinite(typ) else "no price"), "Typical price (g)": typ, "Current price (g)": nw,
-                     "Current Price Conditions": "Vendor price" if is_v else condition(nw, hist_i, high_is_good=False),
-                     "Stock-up price (g)": su, "Chance in 3 days (%)": ch, "Max price (g)": np.nan,
-                     "Cost per craft (g)": typ * r.quantity if pd.notna(r.quantity) else np.nan, "_vendor": is_v})
+        rows.append({"Reagent": nm(i), "Amount": u, "Buy from": VENDOR if is_v else AH, "Typical price (g)": typ, "Current price (g)": nw,
+                     "Current Price Conditions": "Vendor price" if is_v else condition(nw, hist_i, high_is_good=False), "Stock-up price (g)": su,
+                     "Chance in 3 days (%)": ch, "Max price (g)": np.nan, "Cost per craft (g)": typ * u, "Units for the batch": u * eb, "_vendor": is_v})
     rg = pd.DataFrame(rows)
-    ah_typ = ah_unit_typ * q * (1 - cut)
-    v_typ = v_unit * q
-    sells_typ = v_typ if (np.isfinite(v_typ) and not (np.isfinite(ah_typ) and ah_typ > v_typ)) else ah_typ
     headroom = np.nan
     if len(rg) and np.isfinite(sells_typ) and rg["Cost per craft (g)"].notna().all():
         vcost = float(rg.loc[rg["_vendor"], "Cost per craft (g)"].sum())
@@ -436,7 +672,22 @@ def breakdown(recipe_id: int, book: pd.DataFrame, regs: pd.DataFrame, items: Opt
             headroom = (sells_typ - vcost) / acost
             rg.loc[~rg["_vendor"], "Max price (g)"] = (rg.loc[~rg["_vendor"], "Typical price (g)"] * max(headroom, 0.0)).to_numpy()
     rg = rg.drop(columns=["_vendor"]) if len(rg) else pd.DataFrame(columns=REAGENT_COLUMNS)
-    return dict(reagents=rg[REAGENT_COLUMNS], selling=selling, headroom=headroom, sells_typ=sells_typ)
+    rec_name = dict(zip(book["recipe_id"].astype(int), book["recipe"]))
+    steps = pd.DataFrame([{"Crafted along the way": f"{nm(planner.makes[s])} ({rec_name.get(s, '')})",
+                           "Profession": planner.prof.get(s, ""), "Crafts per craft": n, "Cast (s)": float(cast.get(s, np.nan)),
+                           "Cooldown": _fmt_cd(cdown.get(s, 0.0)) if cdown.get(s, 0.0) > 0 else ""} for s, n in plan["steps"].items()], columns=STEP_COLUMNS)
+    crafted_items = {planner.makes[s] for s in plan["steps"]}
+    choices = [(i, nm(i), CRAFT if i in crafted_items else BUY) for i in planner.tree_items(int(recipe_id), overrides, plan)]
+    gph = (sells_typ - plan["cost"]) / (plan["time"] / 3600.0) if plan["time"] > 0 and np.isfinite(sells_typ) else np.nan
+    return dict(res, reagents=rg[REAGENT_COLUMNS], steps=steps, choices=choices, headroom=headroom, cycles=plan["cycles"], craft_s=plan["time"], gph=gph)
+
+
+def plan_text(cycles: float, secs: float, gph: float) -> str:
+    """One plain line: cycles, crafting time, gold per hour (at typical prices)."""
+    if not np.isfinite(cycles):
+        return ""
+    g = f"{gph:,.2f}g per hour of crafting" if np.isfinite(gph) else "no gold-per-hour figure"
+    return f"{cycles:g} crafting cycle{'s' if cycles != 1 else ''}, {secs:.1f} s of casting per craft: {g} at typical prices (casting time only)."
 
 
 def headroom_text(h: float) -> str:
@@ -450,17 +701,18 @@ def headroom_text(h: float) -> str:
     return f"Auction house reagent prices can rise {h - 1:.0%} above typical before this craft stops paying."
 
 
-def reagents_of(recipe_ids: Iterable[int], regs: pd.DataFrame, items: Optional[pd.DataFrame], skip_ids: Iterable[int] = ()) -> List[str]:
-    """Reagent names of these recipes, in recipe order, each once (for the Auctionator list); items in `skip_ids` (vendor reagents) are left out."""
+def reagents_of(t: pd.DataFrame, items: Optional[pd.DataFrame], vend_ids: Iterable[int] = (), limit: int = 30) -> List[str]:
+    """What to buy on the auction house for the first `limit` rows of the Crafting table (each plan's bill of materials, vendor items left out), each name
+    once, for the Auctionator list."""
     names = item_names(items)
-    skip = {int(i) for i in skip_ids}
+    skip = {int(i) for i in vend_ids}
     out, seen = [], set()
-    for rid in recipe_ids:
-        for r in regs[regs["recipe_id"] == int(rid)].itertuples():
-            if int(r.reagent_item_id) in skip:
+    for bom in t["bom"].head(limit) if "bom" in t.columns else []:
+        for i in (bom or {}):
+            if int(i) in skip:
                 continue
-            n = names.get(int(r.reagent_item_id)) or r.reagent
-            if n and n.lower() not in seen:
+            n = names.get(int(i)) or f"Item {int(i)}"
+            if n.lower() not in seen:
                 seen.add(n.lower())
                 out.append(n)
     return out
