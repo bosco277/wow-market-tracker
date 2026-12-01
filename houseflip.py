@@ -97,11 +97,12 @@ def flip_table(buy_book: pd.DataFrame, sell_items: pd.DataFrame, sell_cut: float
 
 
 def assumptions(fees: Dict[str, float] = FEES) -> list:
-    """The footnote lines: what is assumed and subtracted."""
+    """The footnote lines: the cuts subtracted and what else is assumed."""
     return [
         f"Auction house cut on the Alliance and Horde houses: {fees['faction_cut']:.0%} of the sale price. On the neutral (Blackwater) house: {fees['neutral_cut']:.0%}. "
-        "These are the Classic-era values, not yet checked on WoW Forever; every profit and margin on the House flips tab already has the cut of the house you resell on subtracted.",
-        "Deposits are not subtracted: on Classic-era rules the deposit is returned when the item sells and lost only if the listing expires.",
+        "Checked in game on WoW Forever on Dec 1 (sale mails from the Alliance and Blackwater houses; the Horde house is taken to match Alliance). Every profit and margin on "
+        "the House flips and Crafting tabs already has the cut of the house you sell on subtracted.",
+        "Deposits are not subtracted: the sale mail returns the deposit when the item sells; it is lost only if the listing expires or is cancelled.",
         "Resell price is the lower of the resell house's lowest price now and its typical price over the last 72 hours. Units are capped at what that house sells in the "
         "chosen number of days (best estimate, a lower bound: listings posted and sold inside one hour are in no snapshot).",
         "Prices are from the latest hourly snapshot; listings may be gone by the time you look. Check in game before you buy.",

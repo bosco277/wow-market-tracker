@@ -1,9 +1,11 @@
-"""craft.py (v0.7.63): profit per recipe on one house from price history, auction house vs vendor, and vendor flips. A tiny made-up world:
+"""craft.py (v0.7.63, revised v0.7.64): profit per craft on one house from price history, auction house vs vendor, the reagent breakdown, vendor flips.
+A tiny made-up world:
 
-  1 Ore (auction house), 2 Bar (auction house, vendor pays 0.50g), 3 Thread (vendor only: buy 0.10g), 4 Shirt (gear: vendor pays 5g, never on the auction house),
-  5 Rare Gem (no price anywhere), 6 Arrow (auction house 0.50g, vendor pays 0.01g)
-  recipes: 10 Smelt Bar = 2 Ore -> 1 Bar; 11 Sew Shirt = 1 Bar + 1 Thread -> 1 Shirt; 12 Gem Ring = 1 Rare Gem -> 1 Bar; 13 Make Arrows = 1 Ore -> 5 Arrows;
+  1 Ore (auction house; vendor buy price 0.50g but not on the vendor list), 2 Bar (auction house, vendor pays 0.50g), 3 Coarse Thread (on the vendor list: 0.10g;
+  someone lists it at 0.05g), 4 Shirt (gear: vendor pays 5g, never on the auction house), 5 Rare Gem (no price anywhere), 6 Arrow (auction house 0.50g, vendor 0.01g)
+  recipes: 10 Smelt Bar = 2 Ore -> 1 Bar; 11 Sew Shirt = 1 Bar + 1 Coarse Thread -> 1 Shirt; 12 Gem Ring = 1 Rare Gem -> 1 Bar; 13 Make Arrows = 1 Ore -> 5 Arrows;
            14 a placeholder profession (dropped); 15 a reagent without an amount
+  Ore's daily buy20 (average of the cheapest 20 units): 1.10 / blank (-> its lowest price 1.20) / 0.90. Bar's buy20 3.50, its lowest price 3.00.
 """
 import os
 import sys
@@ -19,32 +21,33 @@ CUT = 0.05
 
 
 def world():
-    items = pd.DataFrame({"item_id": [1, 2, 3, 4, 5, 6], "name": ["Ore", "Bar", "Thread", "Shirt", "Rare Gem", "Arrow"],
-                          "sell_price_copper": [0, 5000, 0, 50000, 0, 100], "purchase_price_copper": [0, 0, 1000, 0, 0, 0]})
+    items = pd.DataFrame({"item_id": [1, 2, 3, 4, 5, 6], "name": ["Ore", "Bar", "Coarse Thread", "Shirt", "Rare Gem", "Arrow"],
+                          "sell_price_copper": [0, 5000, 0, 50000, 0, 100], "purchase_price_copper": [5000, 0, 1000, 0, 0, 0]})
     recipes = pd.DataFrame({"recipe_id": [10, 11, 12, 13, 14, 15], "recipe": ["Smelt Bar", "Sew Shirt", "Gem Ring", "Make Arrows", "Test", "Broken"],
                             "profession": ["Mining", "Tailoring", "Jewelcrafting", "Engineering", "Test Profession [DNT]", "Mining"],
                             "crafted_item_id": [2, 4, 2, 6, 2, 2], "crafted_item": ["Bar", "Shirt", "Bar", "Arrow", "Bar", "Bar"],
                             "crafted_qty_min": [1, np.nan, 1, 5, 1, 1], "crafted_qty_max": [1, np.nan, 1, 5, 1, 1]})
     reagents = pd.DataFrame({"recipe_id": [10, 11, 11, 12, 13, 14, 15], "reagent_item_id": [1, 2, 3, 5, 1, 1, 1],
-                             "reagent": ["Ore", "Bar", "Thread", "Rare Gem", "Ore", "Ore", "Ore"], "quantity": [2, 1, 1, 1, 1, 1, np.nan]})
+                             "reagent": ["Ore", "Bar", "Coarse Thread", "Rare Gem", "Ore", "Ore", "Ore"], "quantity": [2, 1, 1, 1, 1, 1, np.nan]})
     rows = []
-    for day, ore in (("2026-11-26", 1.0), ("2026-11-27", 1.2), ("2026-11-28", 0.8)):
-        rows += [dict(house=110, kind="commodity", item_id=1, day=day, hours=24, price_day=ore, sold_low_day=500, units_day=1000),
-                 dict(house=110, kind="commodity", item_id=2, day=day, hours=24, price_day=3.0, sold_low_day=40, units_day=100),
-                 dict(house=110, kind="commodity", item_id=6, day=day, hours=24, price_day=0.5, sold_low_day=2000, units_day=5000),
-                 dict(house=113, kind="commodity", item_id=1, day=day, hours=24, price_day=99.0, sold_low_day=1, units_day=1)]   # another house: never used
-    rows.append(dict(house=110, kind="commodity", item_id=1, day="2026-11-29", hours=5, price_day=50.0, sold_low_day=1, units_day=1))  # too few hours: left out
+    for day, ore, ore20 in (("2026-11-26", 1.0, 1.1), ("2026-11-27", 1.2, np.nan), ("2026-11-28", 0.8, 0.9)):
+        rows += [dict(house=110, kind="commodity", item_id=1, day=day, hours=24, price_day=ore, buy20=ore20, sold_low_day=500, units_day=1000),
+                 dict(house=110, kind="commodity", item_id=2, day=day, hours=24, price_day=3.0, buy20=3.5, sold_low_day=40, units_day=100),
+                 dict(house=110, kind="commodity", item_id=6, day=day, hours=24, price_day=0.5, buy20=0.5, sold_low_day=2000, units_day=5000),
+                 dict(house=113, kind="commodity", item_id=1, day=day, hours=24, price_day=99.0, buy20=99.0, sold_low_day=1, units_day=1)]   # another house
+    rows.append(dict(house=110, kind="commodity", item_id=1, day="2026-11-29", hours=5, price_day=50.0, buy20=50.0, sold_low_day=1, units_day=1))  # too few hours
     daily = pd.DataFrame(rows)
-    book_now = pd.DataFrame({"item_id": [1, 2, 2], "price_gold": [1.1, 0.3, 4.0], "quantity": [100, 10, 5], "listings": [1, 1, 1]})
+    book_now = pd.DataFrame({"item_id": [1, 2, 2, 3], "price_gold": [1.1, 0.3, 4.0, 0.05], "quantity": [100, 10, 5, 50], "listings": [1, 1, 1, 1]})
     return items, recipes, reagents, daily, book_now
 
 
-def build(cut=CUT):
+def build(cut=CUT, add=(), drop=()):
     items, recipes, reagents, daily, book_now = world()
     book, regs = C.recipe_book(recipes, reagents)
     hist, days = C.history(daily, 110)
-    t = C.craft_table(book, regs, items, hist, days, C.now_prices(book_now), cut)
-    return t.set_index("recipe_id"), dict(items=items, book=book, regs=regs, hist=hist, days=days, book_now=book_now)
+    vend = C.vendor_items(items, add, drop)
+    t = C.craft_table(book, regs, items, hist, days, book_now, cut, vend)
+    return t.set_index("recipe_id"), dict(items=items, book=book, regs=regs, hist=hist, days=days, book_now=book_now, vend=vend)
 
 
 class TestRecipeBook(unittest.TestCase):
@@ -54,7 +57,7 @@ class TestRecipeBook(unittest.TestCase):
         self.assertNotIn(14, set(book["recipe_id"]))
         q = book.set_index("recipe_id")["qty"]
         self.assertEqual(q[13], 5.0)
-        self.assertEqual(q[11], 1.0)                     # no crafted quantity in the data: one
+        self.assertEqual(q[11], 1.0)
         self.assertTrue(book.set_index("recipe_id").at[15, "qty_missing"])
 
     def test_empty_inputs_give_empty_tables(self):
@@ -63,76 +66,101 @@ class TestRecipeBook(unittest.TestCase):
         self.assertTrue(C.craft_table(book, regs, None, pd.DataFrame(), [], None, CUT).empty)
 
 
-class TestHistory(unittest.TestCase):
+class TestInputs(unittest.TestCase):
     def test_only_this_house_and_full_enough_days(self):
         _, _, _, daily, _ = world()
         hist, days = C.history(daily, 110)
         self.assertEqual(days, ["2026-11-26", "2026-11-27", "2026-11-28"])
         self.assertFalse((hist["price_day"] > 10).any())
+        self.assertEqual(C.history(daily, 110, days=2)[1], ["2026-11-27", "2026-11-28"])
 
-    def test_the_newest_n_days(self):
-        _, _, _, daily, _ = world()
-        _, days = C.history(daily, 110, days=2)
-        self.assertEqual(days, ["2026-11-27", "2026-11-28"])
+    def test_the_price_of_the_cheapest_20_units_now(self):
+        book = pd.DataFrame({"item_id": [1, 1, 2], "price_gold": [1.0, 2.0, 5.0], "quantity": [10, 20, 3]})
+        n = C.now_prices(book, 20)
+        self.assertAlmostEqual(n[1], (10 * 1.0 + 10 * 2.0) / 20)
+        self.assertAlmostEqual(n[2], 5.0)                                          # fewer than 20 listed: the lowest price
+        self.assertAlmostEqual(C.now_prices(book)[1], 1.0)
+
+    def test_the_vendor_list_matches_names_and_takes_additions_and_removals(self):
+        items = world()[0]
+        self.assertEqual(dict(C.vendor_items(items)), {3: 0.1})
+        self.assertEqual(sorted(C.vendor_items(items, add=["ore"]).index), [1, 3])
+        self.assertTrue(C.vendor_items(items, drop=["COARSE THREAD"]).empty)
+        self.assertEqual(sorted(C.vendor_items(items, add=["Bar"]).index), [3])     # Bar has no vendor buy price
+        self.assertEqual(C.unmatched_names(items, ["Ore", "Oar", "Bar"]), ["Oar", "Bar"])
+        self.assertEqual(C.parse_names("Salt, Coarse Thread\nBleach,,"), ["Salt", "Coarse Thread", "Bleach"])
 
 
 class TestCraftTable(unittest.TestCase):
-    def test_typical_profit_is_the_median_of_each_days_profit_after_the_cut(self):
+    def test_reagents_cost_their_buy20_and_the_row_adds_up(self):
         t, _ = build()
-        r = t.loc[10]                                   # 2 ore (1.0 / 1.2 / 0.8) -> 1 bar at 3.0 less 5%: daily profit 0.85 / 0.45 / 1.25
-        self.assertAlmostEqual(r["profit_typ"], 0.85)
-        self.assertAlmostEqual(r["cost_typ"], 2.0)
+        r = t.loc[10]                       # 2 ore at 1.10 / 1.20 (no buy20) / 0.90 -> cost 2.2 / 2.4 / 1.8; bar sells at its lowest price 3.00 less 5%
+        self.assertAlmostEqual(r["cost_typ"], 2.2)
+        self.assertAlmostEqual(r["sells_typ"], 2.85)
+        self.assertAlmostEqual(r["profit_typ"], 2.85 - 2.2)
+        self.assertAlmostEqual(r["margin"], 0.65 / 2.2)
         self.assertEqual(r["best"], C.AH)
-        self.assertAlmostEqual(r["pays"], 1.0)
-        self.assertEqual(r["days_priced"], 3)
-        self.assertAlmostEqual(r["margin"], 0.85 / 2.0)
-        self.assertAlmostEqual(r["vendor_profit"], 0.5 - 2.0)
+        self.assertEqual(r["profitable_days"], "3 of 3")
+        self.assertEqual(r["label"], "Bar (Smelt Bar)")
+
+    def test_the_label_shows_the_count_and_the_recipe_only_when_it_differs(self):
+        t, _ = build()
+        self.assertEqual(t.loc[13, "label"], "Arrow x5 (Make Arrows)")
+        _, recipes, reagents, _, _ = world()
+        recipes.loc[recipes["recipe_id"] == 13, "recipe"] = "arrow"
+        book, regs = C.recipe_book(recipes, reagents)
+        t2 = C.craft_table(book, regs, world()[0], *C.history(world()[3], 110), None, CUT).set_index("recipe_id")
+        self.assertEqual(t2.loc[13, "label"], "Arrow x5")
 
     def test_the_crafted_quantity_multiplies_the_value(self):
         t, _ = build()
-        self.assertAlmostEqual(t.loc[13, "profit_typ"], 5 * 0.5 * 0.95 - 1.0)
+        self.assertAlmostEqual(t.loc[13, "profit_typ"], 5 * 0.5 * 0.95 - 1.1)
 
-    def test_gear_with_a_vendor_price_is_priced_as_a_vendor_craft_with_a_vendor_reagent_marked(self):
+    def test_a_vendor_list_reagent_always_costs_its_vendor_price(self):
         t, _ = build()
-        r = t.loc[11]                                   # bar 3.0 + thread 0.10 (vendor) -> shirt the vendor buys for 5g, no cut
+        r = t.loc[11]                       # bar (buy20 3.50) + coarse thread 0.10 at the vendor, though it is listed at 0.05 now -> shirt the vendor buys for 5g
         self.assertEqual(r["best"], C.VENDOR)
-        self.assertAlmostEqual(r["profit_typ"], 5.0 - 3.1)
-        self.assertTrue(np.isnan(r["ah_profit_typ"]))
-        self.assertEqual(r["vendor_reagents"], "Thread")
-        self.assertEqual(r["missing"], "")
+        self.assertAlmostEqual(r["profit_typ"], 5.0 - 3.6)
+        self.assertEqual(r["vendor_reagents"], "Coarse Thread")
+        self.assertAlmostEqual(r["cost_now"], 0.3 + 0.1)                           # bar: 15 listed (< 20) -> its lowest price 0.30
 
-    def test_a_reagent_with_no_price_anywhere_leaves_the_recipe_unpriced_and_says_why(self):
-        t, _ = build()
-        r = t.loc[12]
-        self.assertTrue(np.isnan(r["profit_typ"]))
-        self.assertIn("no price for Rare Gem", r["missing"])
+    def test_removing_a_vendor_reagent_leaves_it_unpriced_with_a_hint(self):
+        t, _ = build(drop=["Coarse Thread"])
+        self.assertTrue(np.isnan(t.loc[11, "profit_typ"]))
+        self.assertIn("no price for Coarse Thread", t.loc[11, "missing"])
+        self.assertIn("Also bought from a vendor", t.loc[11, "missing"])
 
-    def test_a_missing_reagent_amount_leaves_the_recipe_unpriced(self):
+    def test_adding_a_vendor_reagent_prices_it_at_the_vendor(self):
+        t, _ = build(add=["Ore"])
+        self.assertAlmostEqual(t.loc[10, "cost_typ"], 2 * 0.5)
+        self.assertEqual(t.loc[10, "vendor_reagents"], "Ore")
+
+    def test_unpriced_recipes_say_why(self):
         t, _ = build()
-        self.assertTrue(np.isnan(t.loc[15, "profit_typ"]) and np.isnan(t.loc[15, "cost_now"]))
+        self.assertIn("no price for Rare Gem", t.loc[12, "missing"])
         self.assertIn("amount is missing", t.loc[15, "missing"])
+        self.assertTrue(np.isnan(t.loc[15, "cost_now"]))
 
-    def test_the_neutral_cut_lowers_auction_house_profit_only(self):
+    def test_the_neutral_cut_lowers_auction_house_sales_only(self):
         t, _ = build(cut=0.15)
-        self.assertAlmostEqual(t.loc[10, "profit_typ"], 3.0 * 0.85 - 2.0)
-        self.assertAlmostEqual(t.loc[11, "profit_typ"], 5.0 - 3.1)
+        self.assertAlmostEqual(t.loc[10, "profit_typ"], 3.0 * 0.85 - 2.2)
+        self.assertAlmostEqual(t.loc[11, "profit_typ"], 5.0 - 3.6)
 
-    def test_profit_now_uses_the_newest_listings_and_is_blank_when_the_product_is_not_listed(self):
+    def test_profit_now_and_its_conditions_against_the_crafts_own_days(self):
         t, _ = build()
-        self.assertAlmostEqual(t.loc[10, "profit_now"], 0.3 * 0.95 - 2 * 1.1)    # bar lowest now 0.30, ore 1.10
-        self.assertTrue(np.isnan(t.loc[13, "profit_now"]))                         # no arrows listed now
-        self.assertAlmostEqual(t.loc[11, "profit_now"], 5.0 - (0.3 + 0.1))         # vendor outlet; thread at its vendor price
+        self.assertAlmostEqual(t.loc[10, "profit_now"], 0.3 * 0.95 - 2 * 1.1)
+        self.assertEqual(t.loc[10, "conditions"], C.WORSE)
+        self.assertAlmostEqual(t.loc[11, "profit_now"], 5.0 - 0.4)
+        self.assertEqual(t.loc[11, "conditions"], C.BETTER)
+        self.assertTrue(np.isnan(t.loc[13, "profit_now"]))                          # no arrows listed now
+        self.assertEqual(t.loc[13, "conditions"], "")
 
-    def test_vendor_wins_only_when_it_pays_more(self):
-        t, _ = build()
-        self.assertEqual(t.loc[13, "best"], C.AH)                                 # vendor pays 0.01 an arrow
-
-    def test_a_day_that_loses_money_lowers_pays(self):
+    def test_a_day_that_loses_money_is_counted(self):
         items, recipes, reagents, daily, book_now = world()
         daily.loc[(daily["house"] == 110) & (daily["item_id"] == 1) & (daily["day"] == "2026-11-27"), "price_day"] = 2.0
         book, regs = C.recipe_book(recipes, reagents)
-        hist, days = C.history(daily, 110)
-        t = C.craft_table(book, regs, items, hist, days, None, CUT).set_index("recipe_id")
+        t = C.craft_table(book, regs, items, *C.history(daily, 110), book_now, CUT).set_index("recipe_id")
+        self.assertEqual(t.loc[10, "profitable_days"], "2 of 3")
         self.assertAlmostEqual(t.loc[10, "pays"], 2 / 3)
 
     def test_speed_is_the_products_typical_units_sold(self):
@@ -140,37 +168,82 @@ class TestCraftTable(unittest.TestCase):
         self.assertAlmostEqual(t.loc[10, "sold_day"], 40)
 
 
+class TestConditions(unittest.TestCase):
+    def test_bands(self):
+        days = [1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6]
+        self.assertEqual(C.condition(2.0, days), C.BETTER)
+        self.assertEqual(C.condition(1.3, days), C.USUAL)
+        self.assertEqual(C.condition(0.5, days), C.WORSE)
+        self.assertEqual(C.condition(0.5, days, high_is_good=False), C.CHEAP)
+        self.assertEqual(C.condition(2.0, days, high_is_good=False), C.PRICEY)
+        self.assertEqual(C.condition(2.0, [1.0, 1.1]), "")                          # too few days
+        self.assertEqual(C.condition(np.nan, days), "")
+
+
 class TestViews(unittest.TestCase):
-    def test_priced_recipes_best_first_and_filters(self):
+    def test_the_twelve_columns_best_first_and_filters(self):
         t, _ = build()
         v = C.craft_view(t.reset_index())
-        self.assertEqual(list(v["_id"]), [11, 13, 10])
-        self.assertEqual(list(C.craft_view(t.reset_index(), outlet="vendor")["_id"]), [11])
-        self.assertEqual(list(C.craft_view(t.reset_index(), vendor_reagents=False)["_id"]), [13, 10])
-        self.assertEqual(list(C.craft_view(t.reset_index(), min_sold=100)["_id"]), [11, 13])    # a vendor craft needs no buyers
-        self.assertEqual(list(C.craft_view(t.reset_index(), professions=["Mining"])["_id"]), [10])
-        self.assertEqual(list(C.craft_view(t.reset_index(), query="arrow")["_id"]), [13])
-        self.assertEqual(sorted(C.craft_view(t.reset_index(), unpriced=True)["_id"]), [12, 15])
         self.assertEqual(list(v.columns), ["_id"] + C.VIEW_COLUMNS)
+        self.assertEqual(len(C.VIEW_COLUMNS), 12)
+        self.assertEqual(list(v["_id"]), [11, 13, 10])
+        tt = t.reset_index()
+        self.assertEqual(list(C.craft_view(tt, outlet="vendor")["_id"]), [11])
+        self.assertEqual(list(C.craft_view(tt, vendor_reagents=False)["_id"]), [13, 10])
+        self.assertEqual(list(C.craft_view(tt, min_sold=100)["_id"]), [11, 13])
+        self.assertEqual(list(C.craft_view(tt, professions=["Mining"])["_id"]), [10])
+        self.assertEqual(list(C.craft_view(tt, query="arrow")["_id"]), [13])
+        u = C.craft_view(tt, unpriced=True)
+        self.assertEqual(sorted(u["_id"]), [12, 15])
+        self.assertEqual(list(u.columns), ["_id", "Item crafted", "Profession", "Missing"])
 
-    def test_breakdown_lists_reagents_and_both_outlets(self):
+    def test_breakdown_reagents_stock_up_and_max_prices(self):
         _, w = build()
-        b = C.breakdown(11, w["book"], w["regs"], w["items"], w["hist"], w["days"], C.now_prices(w["book_now"]), CUT)
-        self.assertEqual(list(b["Item"]), ["Bar", "Thread", "Shirt", "Shirt"])
-        self.assertEqual(b.iloc[1]["Price from"], "vendor (check it sells it)")
-        self.assertAlmostEqual(b.iloc[3]["Typical cost (g)"], 5.0)
+        targets = pd.DataFrame({"item_id": [1], "great_g": [0.9], "great_p3d": [0.7]})
+        bd = C.breakdown(10, w["book"], w["regs"], w["items"], w["hist"], w["days"], w["book_now"], CUT, w["vend"], targets)
+        r = bd["reagents"].iloc[0]
+        self.assertEqual(list(bd["reagents"].columns), C.REAGENT_COLUMNS)
+        self.assertEqual((r["Reagent"], r["Amount"], r["Buy from"]), ("Ore", 2.0, C.AH))
+        self.assertAlmostEqual(r["Typical price (g)"], 1.1)
+        self.assertAlmostEqual(r["Current price (g)"], 1.1)
+        self.assertEqual(r["Current Price Conditions"], C.USUAL)
+        self.assertAlmostEqual(r["Stock-up price (g)"], 0.9)
+        self.assertAlmostEqual(r["Chance in 3 days (%)"], 70.0)
+        self.assertAlmostEqual(bd["headroom"], 2.85 / 2.2)
+        self.assertAlmostEqual(2 * r["Max price (g)"], 2.85)                        # bought at the max price the craft breaks even
+        self.assertAlmostEqual(r["Cost per craft (g)"], 2.2)
+        s = bd["selling"].set_index("Sell to")
+        self.assertAlmostEqual(s.at[C.AH, "Per unit, typical (g)"], 3.0)
+        self.assertAlmostEqual(s.at[C.AH, "Per craft after cut, now (g)"], 0.3 * 0.95)
+        self.assertAlmostEqual(s.at[C.VENDOR, "Per craft after cut, typical (g)"], 0.5)
+
+    def test_breakdown_shares_the_budget_after_the_vendor_reagents(self):
+        _, w = build()
+        bd = C.breakdown(11, w["book"], w["regs"], w["items"], w["hist"], w["days"], w["book_now"], CUT, w["vend"])
+        rg = bd["reagents"].set_index("Reagent")
+        self.assertEqual(rg.at["Coarse Thread", "Buy from"], C.VENDOR)
+        self.assertEqual(rg.at["Coarse Thread", "Current Price Conditions"], "Vendor price")
+        self.assertTrue(np.isnan(rg.at["Coarse Thread", "Max price (g)"]) and np.isnan(rg.at["Coarse Thread", "Stock-up price (g)"]))
+        self.assertAlmostEqual(bd["headroom"], (5.0 - 0.1) / 3.5)
+        self.assertAlmostEqual(rg.at["Bar", "Max price (g)"], 4.9)
+
+    def test_headroom_in_words(self):
+        self.assertIn("rise 24%", C.headroom_text(1.24))
+        self.assertIn("loses money", C.headroom_text(0.8))
+        self.assertIn("20% cheaper", C.headroom_text(0.8))
+        self.assertIn("vendor reagents cost more", C.headroom_text(-0.5))
+        self.assertIn("need a typical price", C.headroom_text(np.nan))
 
     def test_reagent_list_for_auctionator_skips_vendor_reagents(self):
         _, w = build()
-        self.assertEqual(C.reagents_of([11, 10], w["regs"], w["items"], skip=["Thread"]), ["Bar", "Ore"])
+        self.assertEqual(C.reagents_of([11, 10], w["regs"], w["items"], skip_ids=w["vend"].index), ["Bar", "Ore"])
 
     def test_vendor_flips_buy_only_units_under_the_vendor_price(self):
         _, w = build()
         f = C.vendor_flips(w["book_now"], w["items"])
         self.assertEqual(list(f["Item"]), ["Bar"])
-        r = f.iloc[0]
-        self.assertEqual(r["Units under vendor price"], 10)
-        self.assertAlmostEqual(r["Profit (g)"], 10 * (0.5 - 0.3))
+        self.assertEqual(f.iloc[0]["Units under vendor price"], 10)
+        self.assertAlmostEqual(f.iloc[0]["Profit (g)"], 10 * (0.5 - 0.3))
         self.assertTrue(C.vendor_flips(pd.DataFrame(), w["items"]).empty)
 
 

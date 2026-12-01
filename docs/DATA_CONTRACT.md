@@ -1157,3 +1157,22 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
     vendor-reagent recipes, search), metrics, click a recipe for its breakdown, an Auctionator list of the top 30 recipes' reagents (vendor reagents left out), the
     unpriced recipes with the reason, and vendor flips with their own Auctionator list. Loads the recipe tables, item data and the newest 10 daily files (cached 15 min).
   - Not yet: batch size (one craft at the lowest prices), make-or-buy for intermediate reagents, cooldowns. Vendor prices are not yet checked against Forever in game.
+* AH cuts CHECKED IN GAME (Dec 1, the player's sale mails): Alliance 8s99c sale -> 44c cut (5%, rounded down to the copper); Blackwater 10s00c -> 1s50c (15%). The deposit
+  is returned on a sale (lost only on expiry or cancel), so it stays out of profit. Horde is taken to match Alliance. Wording in houseflip.assumptions, the buy and derive
+  reports and the Crafting caption changed from "assumed" to "checked in game Dec 1" (v0.7.64); the numbers did not change.
+* v0.7.64: CRAFTING REVISIONS (Dec 1; columns and logic agreed with the player before building).
+  - Main table, per craft (you cannot make less than one), 12 columns: Item crafted (item, xN when a craft makes several, recipe name in brackets when it differs),
+    Profession, Sell to, Sells for typical, Cost to craft typical, Profit typical (= sells for - cost, so the row adds up), Margin typical, Profitable days ("5 of 7"),
+    Profit now, Current Price Conditions (profit now against the craft's own daily profits: above the 85th / below the 15th percentile = better / worse than usual;
+    blank with fewer than 3 days), Sold/day, Vendor reagents. Removed: Recipe/Makes/Qty (merged), AH and Vendor profit (in the breakdown), Days priced (in
+    Profitable days), Check vendor and Missing (Missing stays in the unpriced section).
+  - Prices: reagents at the daily buy20 (average of the cheapest 20 units; blank -> price_day); now = the cheapest 20 units in book_now (fewer listed -> the lowest).
+    The crafted item at its lowest listing (price_day; now = lowest in book_now).
+  - Vendor reagents: craft.VENDOR_REAGENTS (threads, vials, flux, salt, spring water, milk, spices, dyes, bleach, simple / star wood, copper rod), matched by name in
+    Forever's item table, priced at Forever's vendor buy price ALWAYS (even when listed cheaper). The player adds names ('Also bought from a vendor') and removes list
+    items ('Not bought from a vendor'); both kept in the page address (vadd, vdrop). A reagent with no auction price and not on the list has no price (the recipe is
+    listed as unpriced with a hint to add it). The v0.7.63 rule "never on the AH -> vendor price" is gone.
+  - Breakdown (click a recipe): the headroom line; reagents (Reagent, Amount, Buy from, Typical / Current price per unit, Current Price Conditions Cheap / Usual /
+    Pricey against the reagent's own days, Stock-up price = the house's 'great' Buy target with its 3-day chance, Max price, Cost per craft); then the selling rows
+    (auction house and vendor, per unit and per craft after the cut, typical and now). Max price: budget = typical sells-for (better outlet) - vendor reagents;
+    headroom = budget / the AH reagents' typical cost; each AH reagent's max = typical x headroom (all bought at max = break even).

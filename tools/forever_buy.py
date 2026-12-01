@@ -7,7 +7,7 @@
 For each house it reads that house's hourly history (hourly/h<house>/h_YYYY-MM-DD.parquet, written by the "Forever daily tables" job; never pooled with another
 house), and works out, per item, three buy-below prices against the item's own last 7 days, how often each was reached on later days (calibrated on history the
 tool had not seen), and which hours of the day are cheapest. Item groups are the items' subclasses (Cloth, Herb, Metal & Stone ...) from the stored item table.
-The resale check uses the house's ASSUMED auction house cut (Alliance / Horde 5%, neutral 15%; not checked on Forever).
+The resale check uses the house's auction house cut (Alliance / Horde 5%, neutral 15%; checked in game Dec 1, Horde taken to match Alliance).
 Stored in the Forever dataset: engine/h<house>/buy_targets.parquet, buy_calibration.parquet, buy_when.parquet, buy_meta.parquet, in one commit.
 A house with too little history keeps whatever was stored before. Nothing is deleted. Needs HF_TOKEN.
 """
@@ -107,7 +107,7 @@ def run(args, store, now=None, commit=FT.hf_commit):
     out("### forever buy targets")
     out(f"run at {now.strftime('%Y-%m-%d %H:%M')} UTC; houses {', '.join(map(str, houses)) or 'none'}; up to the last {days} stored days of hourly history; "
         + ("SAVE" if save else "REPORT ONLY (save = no)"))
-    out(f"Assumed auction house cut for the resale check (not checked on Forever): Alliance and Horde {FDV.AH_CUTS['alliance']:.0%}, neutral {FDV.AH_CUTS['neutral']:.0%}.")
+    out(f"Auction house cut for the resale check (checked in game Dec 1): Alliance and Horde {FDV.AH_CUTS['alliance']:.0%}, neutral {FDV.AH_CUTS['neutral']:.0%}.")
     if not houses:
         out("Nothing to do: no house to read.")
         return dict(text="\n".join(lines), code=1, files={})

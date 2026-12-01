@@ -78,11 +78,11 @@ class TestFlipTable(unittest.TestCase):
         t = HFL.flip_table(book([(1, 7.0, 5), (2, 1.0, 5)]), sell(), 0.05, 0.15, names={2: "Peacebloom"}).set_index("Item ID")
         self.assertEqual((t.loc[1, "Item"], t.loc[2, "Item"]), ("Ore", "Peacebloom"))
 
-    def test_the_footnote_says_what_is_assumed(self):
+    def test_the_footnote_gives_the_cuts_checked_in_game(self):
         text = " ".join(HFL.assumptions())
         self.assertIn("5%", text)
         self.assertIn("15%", text)
-        self.assertIn("not yet checked", text)
+        self.assertIn("Checked in game", text)
 
     def test_the_app_and_the_derive_job_assume_the_same_cuts(self):
         import forever_derive as FDV

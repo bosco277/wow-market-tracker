@@ -66,7 +66,7 @@ def fake_streamlit(selected_row=0, found=None, version="1.51.0", only_for=None):
     st.selectbox = lambda label, options, index=0, key=None, **k: found if key == "find_item" else (options[index] if index is not None and len(options) else None)
     st.radio = lambda label, options, index=0, **k: options[index]
     st.slider = lambda label, lo, hi, value=None, *a, **k: value
-    st.text_input = lambda *a, **k: ""
+    st.text_input = lambda *a, **k: k.get("value", "") or ""
     st.multiselect = lambda label, options, default=None, key=None, **k: st.session_state.get(key, default or [])
     st.checkbox = lambda *a, **k: False
     st.number_input = lambda *a, **k: 0.0
@@ -462,28 +462,33 @@ def craft_data():
 
 
 class TestCraftingTab(unittest.TestCase):
-    """v0.7.63: the Crafting tab: every recipe priced from this house's history, auction house or vendor, and vendor flips."""
+    """v0.7.63 / v0.7.64: the Crafting tab: every recipe priced per craft from this house's history, auction house or vendor, the reagent breakdown, vendor flips."""
 
-    def test_the_tab_ranks_recipes_by_typical_profit_with_both_outlets(self):
+    def test_the_tab_has_the_twelve_columns_ranked_by_typical_profit(self):
         st = run_app(craft_data(), houses_json=HOUSES_JSON, selected_row=None)
-        t = next(d for d, k in st.seen if "Typical profit (g)" in d)
-        self.assertEqual(list(t["Recipe"]), ["Sew Shirt", "Make Arrows", "Smelt Bar"])
-        r = t.set_index("Recipe")
-        self.assertEqual(r.at["Sew Shirt", "Best outlet"], "Vendor")
-        self.assertAlmostEqual(r.at["Smelt Bar", "Typical profit (g)"], 0.85)     # 5% cut on the Alliance house
-        self.assertEqual(r.at["Sew Shirt", "Check vendor"], "Thread")
+        t = next(d for d, k in st.seen if "Profit, typical (g)" in d)
+        self.assertEqual(list(t.columns), __import__("craft").VIEW_COLUMNS)              # the table as shown (the click id is dropped)
+        self.assertEqual(list(t["Item crafted"]), ["Shirt (Sew Shirt)", "Arrow x5 (Make Arrows)", "Bar (Smelt Bar)"])
+        r = t.set_index("Item crafted")
+        self.assertEqual(r.at["Shirt (Sew Shirt)", "Sell to"], "Vendor")
+        self.assertAlmostEqual(r.at["Bar (Smelt Bar)", "Profit, typical (g)"], 2.85 - 2.2)     # 5% cut on the Alliance house; ore at its buy20
+        self.assertEqual(r.at["Bar (Smelt Bar)", "Profitable days"], "3 of 3")
+        self.assertEqual(r.at["Shirt (Sew Shirt)", "Vendor reagents"], "Coarse Thread")
 
     def test_unpriced_recipes_and_vendor_flips_are_shown(self):
         st = run_app(craft_data(), houses_json=HOUSES_JSON, selected_row=None)
-        unp = next(d for d, k in st.seen if list(d.columns) == ["Recipe", "Profession", "Makes", "Missing"])
-        self.assertEqual(sorted(unp["Recipe"]), ["Broken", "Gem Ring"])
+        unp = next(d for d, k in st.seen if list(d.columns) == ["Item crafted", "Profession", "Missing"])
+        self.assertEqual(sorted(unp["Item crafted"]), ["Bar (Broken)", "Bar (Gem Ring)"])
         vf = next(d for d, k in st.seen if "Units under vendor price" in d)
         self.assertEqual(list(vf["Item"]), ["Bar"])
 
-    def test_clicking_a_recipe_shows_what_it_is_made_of(self):
-        st = run_app(craft_data(), houses_json=HOUSES_JSON, selected_row=0, only_for="Typical profit (g)")
-        bd = next(d for d, k in st.seen if "Price from" in d)
-        self.assertEqual(list(bd["Item"]), ["Bar", "Thread", "Shirt", "Shirt"])
+    def test_clicking_a_recipe_shows_its_reagents_and_how_to_sell_it(self):
+        st = run_app(craft_data(), houses_json=HOUSES_JSON, selected_row=0, only_for="Profit, typical (g)")
+        rg = next(d for d, k in st.seen if "Stock-up price (g)" in d)
+        self.assertEqual(list(rg["Reagent"]), ["Bar", "Coarse Thread"])
+        self.assertEqual(list(rg["Buy from"]), ["Auction house", "Vendor"])
+        sell = next(d for d, k in st.seen if "Per craft after cut, typical (g)" in d)
+        self.assertEqual(list(sell["Sell to"]), ["Auction house", "Vendor"])
 
     def test_the_reagents_go_to_an_auctionator_list_without_vendor_reagents(self):
         Any.calls.clear()
@@ -494,11 +499,17 @@ class TestCraftingTab(unittest.TestCase):
         self.assertIn('^"Ore"', lst)
         self.assertNotIn("Thread", lst)
 
+    def test_vendor_additions_in_the_address_are_used_and_kept(self):
+        st = run_app(craft_data(), query={"vadd": "Ore"}, houses_json=HOUSES_JSON, selected_row=None)
+        t = next(d for d, k in st.seen if "Profit, typical (g)" in d).set_index("Item crafted")
+        self.assertAlmostEqual(t.at["Bar (Smelt Bar)", "Cost to craft, typical (g)"], 1.0)    # 2 ore at the 0.50g vendor price
+        self.assertEqual(st.query_params.get("vadd"), "Ore")
+
     def test_without_recipe_tables_the_tab_explains_and_the_page_still_runs(self):
         Any.calls.clear()
         st = run_app(tables(), houses_json=HOUSES_JSON, selected_row=None)
         self.assertTrue(any("No recipe tables found" in str(a[0]) for a, k in named("info")))
-        self.assertTrue(any("Sold/day best" in d for d, k in st.seen))                     # the Market tab is still there
+        self.assertTrue(any("Sold/day best" in d for d, k in st.seen))
 
     def test_every_earlier_tab_is_kept(self):
         with open(os.path.join(_app_dir, "app.py"), encoding="utf-8") as fh:

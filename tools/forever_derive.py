@@ -288,7 +288,7 @@ def run(args, store, now=None, base_reader=None, commit=FT.hf_commit, pack_reade
         + ("SAVE" if save else "REPORT ONLY (save = no)") + f"; mode {getattr(args, 'mode', 'full') or 'full'}")
     out(f"Forever settings (not calibrated): tracked if it could have sold {cfg.min_daily_high:g}+ a day; 'slow' under {cfg.slow_daily_est:g} a day; rates over the last {cfg.window_hours:g} h.")
     out("Sales are LOWER BOUNDS: a listing posted and sold inside one hour is in no snapshot.")
-    out(f"Assumed auction house cut (not checked on Forever), used for each house's flip shelves: Alliance and Horde {AH_CUTS['alliance']:.0%}, neutral {AH_CUTS['neutral']:.0%}.")
+    out(f"Auction house cut (checked in game Dec 1), used for each house's flip shelves: Alliance and Horde {AH_CUTS['alliance']:.0%}, neutral {AH_CUTS['neutral']:.0%}.")
     if not houses:
         out("Nothing to do: no house to read.")
         return dict(text="\n".join(lines), code=1, files={}, houses=[])

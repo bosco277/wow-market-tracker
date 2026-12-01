@@ -570,11 +570,11 @@ with tab_house:
         st.caption("Profit and margin already have the resell house's auction house cut taken off (the assumptions are in the note at the bottom of the page). "
                    "Sales per day are lower bounds, so 'days to sell' is cautious.")
 
-# ---------------------------------------------------------------- Crafting (v0.7.63: every recipe on this house, from price history; auction house or vendor)
+# ---------------------------------------------------------------- Crafting (v0.7.63; v0.7.64 per-craft columns, reagent breakdown, vendor list)
 with tab_craft:
-    st.write("What every recipe earns on this house, worked out from the last week of prices: reagents at their typical lowest price, and what the recipe makes sold "
-             "either on this auction house (after the cut) or to a vendor (no cut, sells at once), whichever pays more. One craft at the lowest prices: buying or selling "
-             "a big batch moves the price, which this does not model yet.")
+    st.write("What every recipe earns on this house, per craft, from the last week of prices. Reagents cost the average of their cheapest 20 units (vendor reagents "
+             "their vendor price); what the recipe makes sells at its lowest listing on this auction house (after the cut) or to a vendor (no cut), whichever pays more. "
+             "Click a recipe for its reagents, stock-up prices and the most you can pay.")
     cin = load_craft_inputs()
     if cin["error"]:
         st.warning(f"Could not load the crafting tables: {cin['error']}")
@@ -585,16 +585,34 @@ with tab_craft:
     else:
         cfaction = (HMAP.get(HOUSE) or {}).get("faction")
         ccut = HFL.FEES["neutral_cut"] if cfaction == "neutral" else HFL.FEES["faction_cut"]
+        # the vendor list: built in, plus the player's additions, less his removals (both kept in the page address so a bookmark remembers them)
+        known_vendor = [n for n in CR.VENDOR_REAGENTS if n.lower() in {v.lower() for v in CR.item_names(cin["items"]).values()}]
+        v1, v2 = st.columns(2)
+        vadd_text = v1.text_input("Also bought from a vendor (item names, separated by commas)", value=str(st.query_params.get("vadd", "")), key="craft_vadd",
+                                  help="Reagents a vendor stocks without limit that the built-in list misses. They are priced at Forever's vendor price.")
+        drop_default = [n for n in CR.parse_names(st.query_params.get("vdrop", "")) if n in known_vendor]
+        vdrop = v2.multiselect("Not bought from a vendor", known_vendor, default=drop_default, key="craft_vdrop",
+                               help="Remove an item from the built-in vendor list; it is then priced at the auction house.")
+        vadd = CR.parse_names(vadd_text)
+        try:
+            st.query_params["vadd"] = ", ".join(vadd)
+            st.query_params["vdrop"] = ", ".join(vdrop)
+        except Exception:
+            pass
+        bad_names = CR.unmatched_names(cin["items"], vadd)
+        if bad_names:
+            st.caption("No item with a vendor price matches: " + ", ".join(bad_names) + ". Check the spelling (it must match the item's name).")
+        cvend = CR.vendor_items(cin["items"], vadd, vdrop)
         chist, cdays = CR.history(cin["daily"], HOUSE)
-        cnow = CR.now_prices(cbook_now)
-        ct = CR.craft_table(cbook, cregs, cin["items"], chist, cdays, cnow, ccut)
+        ct = CR.craft_table(cbook, cregs, cin["items"], chist, cdays, cbook_now, ccut, cvend)
         if not cdays:
             st.info("No daily price history for this house yet (the 'Forever daily tables' workflow writes it), so only vendor-only recipes can be priced.")
         else:
             now_when = pd.Timestamp(cbook_now["ts"].max()).strftime("%a %b %d %H:%M") + " UTC" if len(cbook_now) and "ts" in cbook_now.columns else "unknown"
-            st.caption(f"Typical = the median over the last {len(cdays)} days with prices ({cdays[0]} to {cdays[-1]}, US Eastern days), each day priced with that day's "
-                       f"prices. 'Pays' = the share of those days the best outlet made money. 'Profit now' uses the hourly listings as of {now_when}. "
-                       f"Auction house cut on this house: {ccut:.0%} (assumed).")
+            st.caption(f"Typical = the middle value over the last {len(cdays)} days with prices ({cdays[0]} to {cdays[-1]}, US Eastern days; today is not in it yet). "
+                       f"'Profitable days' = on how many of those days the craft made money. 'Profit now' and 'Current Price Conditions' use the hourly listings as of "
+                       f"{now_when}: better or worse than usual means above or below most of the craft's own days. Auction house cut on this house: {ccut:.0%} "
+                       "(checked in game Dec 1).")
         c1, c2, c3 = st.columns([2, 2, 1])
         cprofs = sorted(p for p in cbook["profession"].dropna().unique().tolist() if p)
         prof_sel = c1.multiselect("Profession", cprofs, key="craft_prof", help="Leave empty for all professions.")
@@ -603,12 +621,10 @@ with tab_craft:
         min_profit = c3.number_input("Typical profit at least (g)", 0.0, 100000.0, 0.0, 0.1, key="craft_min_profit")
         d1, d2, d3 = st.columns(3)
         cquery = d1.text_input("Recipe or item contains", key="craft_query")
-        min_pays = d2.slider("Paid on at least this share of days (%)", 0, 100, 0, 10, key="craft_min_pays") / 100.0
+        min_pays = d2.slider("Profitable on at least this share of days (%)", 0, 100, 0, 10, key="craft_min_pays") / 100.0
         min_sold = d3.number_input("Auction house sales at least (units/day)", 0.0, 100000.0, 0.0, 1.0, key="craft_min_sold",
                                    help="Only for recipes sold on the auction house: a vendor buys everything.")
-        hide_vendor = st.checkbox("Hide recipes that need a vendor-bought reagent", value=False, key="craft_hide_vendor",
-                                  help="A reagent that never shows on this auction house is priced at its vendor price from the item data, which gives every item a "
-                                       "price, not only the ones vendors sell. Those recipes list the reagent under 'Check vendor'.")
+        hide_vendor = st.checkbox("Hide recipes that need a vendor-bought reagent", value=False, key="craft_hide_vendor")
         cview = CR.craft_view(ct, prof_sel, outlet, min_profit, min_pays, min_sold, vendor_reagents=not hide_vendor, query=cquery)
         priced = ct[ct["profit_typ"].notna()]
         m1, m2, m3 = st.columns(3)
@@ -619,17 +635,20 @@ with tab_craft:
             st.info("No recipe passes these filters.")
         else:
             csel = pick_row(cview, "craft_table")
-            vend_names = [n.strip() for v in cview["Check vendor"] for n in str(v).split(",") if n.strip()]
-            auctionator_export(pd.DataFrame({"Item": CR.reagents_of(cview["_id"].head(30), cregs, cin["items"], skip=vend_names)}), f"WMD Craft reagents {HOUSE}")
+            auctionator_export(pd.DataFrame({"Item": CR.reagents_of(cview["_id"].head(30), cregs, cin["items"], skip_ids=cvend.index)}), f"WMD Craft reagents {HOUSE}")
             if csel is not None:
                 r = cview[cview["_id"] == csel].iloc[0]
-                st.markdown(f"**{r['Recipe']}**: makes {r['Qty']:g} x {r['Makes']}")
-                bd = CR.breakdown(csel, cbook, cregs, cin["items"], chist, cdays, cnow, ccut)
-                st.dataframe(bd, hide_index=True, **WIDE, column_config=column_config(bd))
-                st.caption("For the selling rows the cost columns hold what you receive. A reagent priced at the vendor: check in game that a vendor sells it.")
+                st.markdown(f"**{r['Item crafted']}**, one craft")
+                bd = CR.breakdown(csel, cbook, cregs, cin["items"], chist, cdays, cbook_now, ccut, cvend, buy_targets)
+                st.caption(CR.headroom_text(bd["headroom"]))
+                st.dataframe(bd["reagents"], hide_index=True, **WIDE, column_config=column_config(bd["reagents"]))
+                st.caption("Prices are per unit. Stock-up price = this reagent's 'great' Buy target on this house: buy more than today's need at or below it; the chance says how "
+                           "often it showed up within 3 days. Max price = the most you can pay with every auction house reagent at the same markup over typical and still "
+                           "break even (the vendor reagents are paid first). A vendor reagent always costs its vendor price.")
+                st.dataframe(bd["selling"], hide_index=True, **WIDE, column_config=column_config(bd["selling"]))
         unp = CR.craft_view(ct, prof_sel, unpriced=True, query=cquery)
         with st.expander(f"Recipes that cannot be priced yet ({len(unp):,})"):
-            st.dataframe(unp[["Recipe", "Profession", "Makes", "Missing"]], hide_index=True, **WIDE)
+            st.dataframe(unp.drop(columns=["_id"]), hide_index=True, **WIDE)
     st.subheader("Vendor flips")
     vf = CR.vendor_flips(cbook_now, cin["items"])
     st.write("Items listed on this auction house for less than a vendor pays for them: buy the units under the vendor price and sell them to any vendor. No crafting, no cut. "
@@ -639,7 +658,7 @@ with tab_craft:
     else:
         st.dataframe(vf, hide_index=True, **WIDE, column_config=column_config(vf))
         auctionator_export(vf, f"WMD Vendor flips {HOUSE}")
-    st.caption("Vendor prices come from Blizzard's item data and have not yet been checked against Forever's vendors.")
+    st.caption("Vendor prices are Forever's own (from Blizzard's item data); compare one or two with a vendor in game.")
 
 # ---------------------------------------------------------------- Forecasts
 with tab_fc:
