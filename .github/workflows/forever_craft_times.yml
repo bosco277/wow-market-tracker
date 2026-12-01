@@ -1,0 +1,51 @@
+name: Forever craft times
+
+# WoW Forever only. Cast time and cooldown of every recipe, from Forever's own game client tables (script: tools/forever_craft_times.py, logic:
+# engine/forevercraft.py). Downloads six public client tables (CSV) for one Forever client build (1.60.x) from wago.tools; never uses Classic Era data.
+# Report only unless save = yes; then it stores tables/forever_craft_times.csv.gz and a small meta file in one commit. Nothing is deleted.
+# Run by hand; again only when Forever's client or static data changes. Secrets used: HF_TOKEN. Nothing in the report names an account or a character.
+
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "Forever client build, e.g. 1.60.1.71139 (blank = the newest listed on wago.tools)"
+        default: ""
+      save:
+        description: "yes = store the table (default: report only)"
+        default: "no"
+
+jobs:
+  craft_times:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install
+        run: pip install pandas numpy pyarrow requests huggingface_hub
+
+      - name: Forever craft times
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          BUILD: ${{ inputs.build }}
+          SAVE: ${{ inputs.save }}
+        run: |
+          set -o pipefail
+          mkdir -p out
+          FLAGS=""
+          if [ "$SAVE" = "yes" ]; then FLAGS="--save"; fi
+          python tools/forever_craft_times.py --build "$BUILD" $FLAGS --out out | tee out_craft.txt
+          { echo '```'; head -c 900000 out_craft.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: forever-craft-times
+          path: out/forever_craft_times.txt
+          if-no-files-found: ignore

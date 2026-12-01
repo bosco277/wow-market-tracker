@@ -1180,3 +1180,10 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   that shows that text while the cells stay numbers (sorting by value); column_config(..., gold_as_text=True) leaves gold columns without a Streamlit number format
   (the two do not combine). Used for the Crafting main table, the reagent and selling tables and Vendor flips; every other tab keeps %.4f until the player confirms
   sorting works in the browser. Also fixed lib.gsc for losses (-1.5g was shown as -2g 50s 0c).
+* v0.7.66: FOREVER CRAFT TIMES JOB (Dec 1; report first, save after the player checks it). Workflow 'Forever craft times' (tools/forever_craft_times.py, logic
+  engine/forevercraft.py). Source: Forever's own client tables from wago.tools (https://wago.tools/db2/<Table>/csv?build=<1.60.x.y>; the 1.60 build line is
+  Forever's, filed under a product name that does not say Forever). Never Classic Era: no Forever build listed, or a non-1.60 build typed in -> it stops.
+  Tables: SpellEffect (Effect 24 create item -> item, count), SpellReagents, SpellName, SpellMisc (CastingTimeIndex), SpellCastTimes (Base ms), SpellCooldowns
+  (max of RecoveryTime, CategoryRecoveryTime). Matching recipe -> spell: recipe id is a creating spell / the only creating spell / the one with the same reagents
+  and amounts / the one with the same name; otherwise unmatched and listed. Stored with save = yes: tables/forever_craft_times.csv.gz (recipe_id, recipe,
+  profession, spell_id, match, cast_s, cooldown_s, makes_client, build) + tables/forever_craft_times_meta.json. Not used by the app yet (the next crafting release).
