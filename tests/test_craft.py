@@ -185,7 +185,7 @@ class TestViews(unittest.TestCase):
         t, _ = build()
         v = C.craft_view(t.reset_index())
         self.assertEqual(list(v.columns), ["_id"] + C.VIEW_COLUMNS)
-        self.assertEqual(len(C.VIEW_COLUMNS), 15)                                   # v0.7.67: 12 + Cycles, Gold/hour, Days to sell
+        self.assertEqual(len(C.VIEW_COLUMNS), 17)                                   # v0.7.68: 12 + Cycles, Gold/hour, Batch, Batch profit, Days to sell
         self.assertEqual(list(v["_id"]), [11, 13, 10])
         tt = t.reset_index()
         self.assertEqual(list(C.craft_view(tt, outlet="vendor")["_id"]), [11])
@@ -326,6 +326,13 @@ class TestBuyOrCraft(unittest.TestCase):
         b = C.breakdown(11, w["book"], w["regs"], w["items"], w["hist"], w["days"], w["book_now"], CUT, w["vend"], None, TIMES, ("Mining",), batch=10)
         self.assertEqual(list(b["reagents"]["Reagent"]), ["Ore", "Coarse Thread"])
         self.assertEqual(b["reagents"].iloc[0]["Units for the batch"], 20.0)
+        self.assertAlmostEqual(b["reagents"].iloc[0]["Current price (g)"], 1.1)
+        self.assertAlmostEqual(b["reagents"].iloc[0]["Batch price now (g)"], 1.1)
+        self.assertEqual(b["batch"], 10)
+        s5 = C.breakdown(11, w["book"], w["regs"], w["items"], w["hist"], w["days"], w["book_now"], CUT, w["vend"], None, TIMES, ("Mining",), batch=None)
+        self.assertEqual(s5["batch"], 50)                                   # suggested: 100 ore listed, 2 per shirt
+        self.assertIn("Suggested batch: 50 crafts", C.batch_text(s5["batch"], s5["batch_profit"], True))
+        self.assertIn("none right now", C.batch_text(0, 0.0, True))
         self.assertEqual(list(b["reagents"].columns), C.REAGENT_COLUMNS)
         self.assertEqual(b["choices"], [(2, "Bar", C.CRAFT)])
         s = b["steps"].iloc[0]
@@ -340,14 +347,45 @@ class TestBuyOrCraft(unittest.TestCase):
         self.assertEqual(t.loc[11, "time_source"], "default")
         self.assertEqual(t.loc[11, "craft_s"], C.DEFAULT_CAST_S + 3.0)    # its own default 3 s + smelting the bar 3 s
 
-    def test_batch_walks_up_the_listings_and_days_to_sell(self):
+    def test_a_given_batch_walks_up_the_listings_and_days_to_sell(self):
         t, _ = build2(mine=(), batch=10)
         self.assertEqual(t.loc[10, "batch"], 10)
         self.assertAlmostEqual(t.loc[10, "days_to_sell"], 10 / 40)
-        self.assertAlmostEqual(t.loc[10, "cost_now"], 2 * 1.1)            # 20 ore, 100 listed at 1.10
-        t, _ = build2(mine=(), batch=60)                                   # 120 ore wanted, 100 listed: no price now
-        self.assertTrue(np.isnan(t.loc[10, "cost_now"]))
+        self.assertAlmostEqual(t.loc[10, "cost_now"], 2 * 1.1)            # profit now is always ONE craft
+        self.assertAlmostEqual(t.loc[10, "batch_profit_now"], 10 * (0.3 * 0.95) - 20 * 1.1)
+        t, _ = build2(mine=(), batch=60)                                   # 120 ore wanted, 100 listed: no batch total
+        self.assertAlmostEqual(t.loc[10, "cost_now"], 2 * 1.1)
+        self.assertTrue(np.isnan(t.loc[10, "batch_profit_now"]))
         self.assertTrue(np.isnan(t.loc[11, "days_to_sell"]))              # sold to a vendor: no wait
+
+    def test_money_losers_are_listed_unless_hidden(self):
+        items, recipes, reagents, daily, book_now = world()
+        daily.loc[(daily["house"] == 110) & (daily["item_id"] == 2), "price_day"] = 1.5     # a bar now sells for less than 2 ore cost
+        book, regs = C.recipe_book(recipes, reagents)
+        t = C.craft_table(book, regs, items, *C.history(daily, 110), book_now, CUT)
+        shown = C.craft_view(t)
+        self.assertIn(10, list(shown["_id"]))
+        self.assertEqual(list(shown["_id"])[-1], 10)                       # at the bottom
+        self.assertNotIn(10, list(C.craft_view(t, min_profit=0.0)["_id"]))
+
+    def test_the_suggested_batch(self):
+        t, _ = build2(mine=(), batch=None)                                 # None = suggested
+        self.assertEqual(t.loc[10, "batch"], 0)                           # a bar sells for 0.29 now, 2 ore cost 2.20: not now
+        self.assertEqual(t.loc[13, "batch"], 100)                         # arrows not listed now (typical price used); 100 ore listed
+        self.assertAlmostEqual(t.loc[13, "batch_profit_now"], 100 * (5 * 0.5 * 0.95 - 1.1))
+        self.assertEqual(t.loc[11, "batch"], 15)                          # 15 bars listed (10 at 0.30, 5 at 4.00): each still pays at the vendor
+        self.assertAlmostEqual(t.loc[11, "batch_profit_now"], 15 * (5.0 - 0.1) - (10 * 0.3 + 5 * 4.0))
+
+    def test_suggest_batch_stops_where_the_next_craft_would_lose(self):
+        nb = C.NowBook(pd.DataFrame({"item_id": [1, 1], "price_gold": [1.0, 2.0], "quantity": [10, 30]}))
+        none = pd.Series(dtype="float64")
+        self.assertEqual(C.suggest_batch({1: 1.0}, 1.8, none, nb), 20)     # up to 20 units the cheapest-20 average (1.50); the 21st costs 2.00 > 1.80
+        self.assertEqual(C.suggest_batch({1: 1.0}, 2.5, none, nb), 40)     # every unit pays: all 40 listed
+        self.assertEqual(C.suggest_batch({1: 1.0}, 1.4, none, nb), 0)      # even one craft loses
+        self.assertEqual(C.suggest_batch({9: 1.0}, 9.9, none, nb), 0)      # not listed
+        self.assertEqual(C.suggest_batch({}, 9.9, none, nb), 0)
+        self.assertEqual(C.suggest_batch({3: 1.0}, 0.5, pd.Series({3: 0.1}), nb), C.MAX_SUGGEST)   # vendor reagents only: no listings to run out of
+        self.assertAlmostEqual(C.batch_profit({1: 1.0}, 1.8, none, nb, 21), 21 * 1.8 - (10 * 1.0 + 11 * 2.0))
 
     def test_the_sales_cap_is_off_unless_asked(self):
         t, _ = build2(mine=(), batch=100)
@@ -357,7 +395,10 @@ class TestBuyOrCraft(unittest.TestCase):
         self.assertEqual(t.loc[11, "batch"], 100)                          # vendor: never capped
 
     def test_now_book(self):
-        nb = C.NowBook(pd.DataFrame({"item_id": [1, 1], "price_gold": [1.0, 2.0], "quantity": [10, 30]}))
+        nb = C.NowBook(pd.DataFrame({"item_id": [1, 1, 2, 2], "price_gold": [1.0, 2.0, 1.0, 4.0], "quantity": [10, 30, 10, 5]}))
+        self.assertAlmostEqual(nb.unit_price(2, 1), 1.0)                     # fewer than 20 listed: exactly the units bought
+        self.assertAlmostEqual(nb.unit_price(2, 12), (10 * 1 + 2 * 4) / 12)
+        self.assertTrue(np.isnan(nb.unit_price(2, 16)))
         self.assertAlmostEqual(nb.unit_price(1, 1), (10 * 1 + 10 * 2) / 20)
         self.assertAlmostEqual(nb.unit_price(1, 40), (10 * 1 + 30 * 2) / 40)
         self.assertTrue(np.isnan(nb.unit_price(1, 41)))

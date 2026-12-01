@@ -1206,3 +1206,16 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   - Breakdown: plan line (cycles, casting seconds, gold per hour), Auto / Buy / Craft per craftable item in the tree (session keys craft_ovr_<recipe>_<item>),
     steps table, the reagents bought (with 'Units for the batch'), selling rows. Auctionator list = the plans' bought reagents (vendor items left out).
   - engine/forevercraft.newest_build prefers the live 'wowf' product over beta products of the same build line.
+* v0.7.68: CRAFTING FIXES (Dec 1, from the player's first look at v0.7.67).
+  - Bug: 'Typical profit at least' could not go below 0 and started at 0, so every recipe that loses money on a typical day was hidden with no way to show it
+    (Free Action Potion was missing from both the table and the unpriced list). Now empty by default = every recipe, losers at the bottom; negatives allowed;
+    a 'Hide recipes that lose money' box.
+  - Confusion: Blackmouth Oil showed a loss in 'Profit now' (a batch of 1,000 = 2,000 Oily Blackmouth bought up the listings at 4s32c against 1s45c typical)
+    beside a positive gold per hour (typical profit 64c per 5 s craft). Now 'Profit now, one craft' (cheapest-20 rule, same footing as typical; Current Price
+    Conditions compare this), 'Gold/hour, typical', and separate 'Batch' + 'Batch profit now' (the whole batch at current listings). 17 columns.
+  - Suggested batch (the default; 'My number' still there; sales cap still optional and off): craft.suggest_batch keeps adding crafts while the next craft's
+    reagents cost less than one craft sells for at the current listings (binary search; total cost is convex), 0 = not now; vendor-only reagents: MAX_SUGGEST
+    1000. A product not listed now uses its typical price as the selling price. The selling side is not modelled (Days to sell).
+  - NowBook: with fewer than 20 listed, the average of exactly the units bought (more than listed = no price). Before, any purchase of up to 20 units took the
+    lowest price, which made batches look cheaper than the listings allow.
+  - Reagent table: 'Current price' (cheapest 20, one craft) and 'Batch price now' (the batch up the listings); conditions use the first.

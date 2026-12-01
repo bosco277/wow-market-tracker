@@ -69,7 +69,11 @@ def fake_streamlit(selected_row=0, found=None, version="1.51.0", only_for=None):
     st.text_input = lambda *a, **k: k.get("value", "") or ""
     st.multiselect = lambda label, options, default=None, key=None, **k: st.session_state.get(key, default or [])
     st.checkbox = lambda *a, **k: False
-    st.number_input = lambda *a, **k: 0.0
+    def number_input(label, *a, **k):                      # the given default value, like Streamlit's first run (None = an empty box)
+        if "value" in k:
+            return k["value"]
+        return a[2] if len(a) > 2 else (a[0] if a and "min_value" not in k and len(a) == 1 else 0.0)
+    st.number_input = number_input
     ev = types.SimpleNamespace(selection=types.SimpleNamespace(rows=[selected_row] if selected_row is not None else []))
     seen = []
 
@@ -548,30 +552,42 @@ class TestCraftingTab(unittest.TestCase):
 
     def test_my_professions_craft_the_reagents_and_are_kept_in_the_address(self):
         st = run_app(craft_data(), query={"prof": "Mining"}, houses_json=HOUSES_JSON, selected_row=None)
-        t = next(d for d, k in st.seen if "Gold/hour (g)" in d).set_index("Item crafted")
+        t = next(d for d, k in st.seen if "Gold/hour, typical (g)" in d).set_index("Item crafted")
         r = t.loc["Shirt (Sew Shirt)"]                                   # the bar is smelted from 2 ore (2.20) instead of bought (3.50)
         self.assertAlmostEqual(r["Cost to craft, typical (g)"], 2.3)
         self.assertEqual(r["Cycles"], 2.0)
-        self.assertAlmostEqual(r["Gold/hour (g)"], 2.7 / (48 / 3600))
+        self.assertAlmostEqual(r["Gold/hour, typical (g)"], 2.7 / (48 / 3600))
         self.assertEqual(st.query_params.get("prof"), "Mining")
 
     def test_the_breakdown_shows_the_plan_and_takes_buy_or_craft_choices(self):
         Any.calls.clear()
-        st = run_app(craft_data(), query={"prof": "Mining"}, houses_json=HOUSES_JSON, selected_row=0, only_for="Gold/hour (g)")
+        st = run_app(craft_data(), query={"prof": "Mining"}, houses_json=HOUSES_JSON, selected_row=0, only_for="Gold/hour, typical (g)")
         steps = next(d for d, k in st.seen if "Crafted along the way" in d)
         self.assertEqual(list(steps["Crafted along the way"]), ["Bar (Smelt Bar)"])
         rg = next(d for d, k in st.seen if "Stock-up price (g)" in d)
         self.assertEqual(list(rg["Reagent"]), ["Ore", "Coarse Thread"])
         self.assertTrue(any("2 crafting cycles" in str(a[0]) for n, a, k in Any.calls if n == "caption" and a))
-        st = run_app(craft_data(), query={"prof": "Mining"}, session={"craft_ovr_11_2": "Buy"}, houses_json=HOUSES_JSON, selected_row=0, only_for="Gold/hour (g)")
+        st = run_app(craft_data(), query={"prof": "Mining"}, session={"craft_ovr_11_2": "Buy"}, houses_json=HOUSES_JSON, selected_row=0, only_for="Gold/hour, typical (g)")
         rg = next(d for d, k in st.seen if "Stock-up price (g)" in d)
         self.assertEqual(list(rg["Reagent"]), ["Bar", "Coarse Thread"])
         self.assertFalse(any("Crafted along the way" in d for d, k in st.seen))
 
+    def test_suggested_batch_by_default_and_losers_are_shown(self):
+        # v0.7.68: the batch is suggested per recipe; a recipe that loses money is listed (at the bottom), not hidden
+        Any.calls.clear()
+        st = run_app(craft_data(), houses_json=HOUSES_JSON, selected_row=None)
+        t = next(d for d, k in st.seen if "Batch profit now (g)" in d).set_index("Item crafted")
+        self.assertEqual(t.at["Shirt (Sew Shirt)", "Batch"], 15)
+        self.assertEqual(t.at["Arrow x5 (Make Arrows)", "Batch"], 100)
+        self.assertEqual(list(t.columns), __import__("craft").VIEW_COLUMNS[1:])
+        losing = run_app(craft_data(), houses_json=HOUSES_JSON, selected_row=None, session={})
+        prices = next(d for d, k in losing.seen if "Profit, typical (g)" in d)
+        self.assertTrue((prices["Profit, typical (g)"].diff().dropna() <= 0).all())     # best first, losers last
+
     def test_craft_times_are_used_when_stored(self):
         st = run_app(craft_data(times=True), houses_json=HOUSES_JSON, selected_row=None)
-        t = next(d for d, k in st.seen if "Gold/hour (g)" in d).set_index("Item crafted")
-        self.assertAlmostEqual(t.at["Shirt (Sew Shirt)", "Gold/hour (g)"], (5.0 - 3.6) / (45 / 3600))
+        t = next(d for d, k in st.seen if "Gold/hour, typical (g)" in d).set_index("Item crafted")
+        self.assertAlmostEqual(t.at["Shirt (Sew Shirt)", "Gold/hour, typical (g)"], (5.0 - 3.6) / (45 / 3600))
 
 
 if __name__ == "__main__":

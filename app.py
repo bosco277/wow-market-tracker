@@ -634,14 +634,18 @@ with tab_craft:
         if bad_names:
             st.caption("No item with a vendor price matches: " + ", ".join(bad_names) + ". Check the spelling (it must match the item's name).")
         cvend = CR.vendor_items(cin["items"], vadd, vdrop)
-        b1, b2, b3 = st.columns([2, 1, 2])
+        b1, b2, b3 = st.columns([2, 2, 2])
         cmode = b1.radio("Buy or craft each reagent to get", [CR.PROFIT, CR.GPH], horizontal=True, key="craft_mode",
                          format_func=lambda m: {CR.PROFIT: "Most profit per craft", CR.GPH: "Most gold per hour"}[m],
                          help="Most profit: every reagent you can craft more cheaply than you can buy is crafted. Most gold per hour: crafting a reagent saves "
                               "gold but takes casting time; the choice that earns the most per hour of casting wins.")
-        cbatch = max(int(b2.number_input("Batch (crafts at a time)", 1, 100000, 1, 1, key="craft_batch",
-                                         help="Buying the reagents for this many crafts walks up the listings, so 'Profit now' is per craft at that depth. "
-                                              "'Days to sell' = the batch's output / units seen sold a day.") or 1), 1)
+        bmode = b2.radio("Batch size", ["suggested", "mine"], horizontal=True, key="craft_batch_mode",
+                         format_func=lambda m: {"suggested": "Suggested", "mine": "My number"}[m],
+                         help="Suggested: per recipe, the batch that makes the most total profit at the current listings (it stops where the next craft's "
+                              "reagents would cost more than one craft sells for). It does not know how fast you can sell: see 'Days to sell'.")
+        cbatch = None
+        if bmode == "mine":
+            cbatch = max(int(b2.number_input("Crafts at a time", 1, 100000, 1, 1, key="craft_batch") or 1), 1)
         use_cap = b3.checkbox("Cap the batch at observed sales", value=False, key="craft_cap",
                               help="Off by default: sales we see are a lower bound (a listing posted and sold inside one hour is in no snapshot), so a cap "
                                    "built on them cuts good crafts. On: an auction-house batch is cut to sales/day x multiplier x days.")
@@ -658,8 +662,9 @@ with tab_craft:
             now_when = pd.Timestamp(cbook_now["ts"].max()).strftime("%a %b %d %H:%M") + " UTC" if len(cbook_now) and "ts" in cbook_now.columns else "unknown"
             st.caption(f"Typical = the middle value over the last {len(cdays)} days with prices ({cdays[0]} to {cdays[-1]}, US Eastern days; today is not in it yet). "
                        f"'Profitable days' = on how many of those days the craft made money. 'Profit now' and 'Current Price Conditions' use the hourly listings as of "
-                       f"{now_when}. 'Cycles' = presses of Create per craft, the reagents you craft included; 'Gold/hour' = typical profit per hour of casting "
-                       f"(Forever's own cast times; buying, mailing and posting not counted). Auction house cut on this house: {ccut:.0%} (checked in game Dec 1).")
+                       f"{now_when}, for ONE craft (the reagents' cheapest 20 units). 'Batch profit now' = the whole batch at the current listings, buying up the "
+                       f"listings. 'Cycles' = presses of Create per craft, the reagents you craft included; 'Gold/hour, typical' = typical profit per hour of "
+                       f"casting (Forever's own cast times; buying, mailing and posting not counted). Auction house cut on this house: {ccut:.0%} (checked in game Dec 1).")
         if cin["times"].empty:
             st.caption("No craft times stored yet (the 'Forever craft times' workflow writes them): every recipe uses its profession's typical time or 3 seconds.")
         c1, c2, c3 = st.columns([2, 2, 1])
@@ -667,7 +672,11 @@ with tab_craft:
         prof_sel = c1.multiselect("Profession", cprofs, key="craft_prof", help="Leave empty for all professions.")
         outlet = c2.radio("Sell to", ["any", "ah", "vendor"], horizontal=True, key="craft_outlet",
                           format_func=lambda o: {"any": "Best of both", "ah": "Auction house", "vendor": "Vendor"}[o])
-        min_profit = c3.number_input("Typical profit at least (g)", 0.0, 100000.0, 0.0, 0.1, key="craft_min_profit")
+        min_profit = c3.number_input("Typical profit at least (g)", -100000.0, 100000.0, None, 0.1, key="craft_min_profit", placeholder="any",
+                                     help="Empty = every recipe, the ones that lose money included (they sort to the bottom).")
+        hide_losers = c3.checkbox("Hide recipes that lose money", value=False, key="craft_hide_losers")
+        if hide_losers:
+            min_profit = max(float(min_profit), 0.0) if min_profit is not None else 0.0
         d1, d2, d3 = st.columns(3)
         cquery = d1.text_input("Recipe or item contains", key="craft_query")
         min_pays = d2.slider("Profitable on at least this share of days (%)", 0, 100, 0, 10, key="craft_min_pays") / 100.0
@@ -678,7 +687,7 @@ with tab_craft:
         if only_mine and not profs_shown:
             st.info("Tick your professions under 'My professions' to use 'Only recipes I can craft'.")
         cview = CR.craft_view(ct, profs_shown if not (only_mine and not profs_shown) else ["-"], outlet, min_profit, min_pays, min_sold,
-                              vendor_reagents=not hide_vendor, query=cquery, show_batch=use_cap)
+                              vendor_reagents=not hide_vendor, query=cquery)
         priced = ct[ct["profit_typ"].notna()]
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("Recipes priced", f"{len(priced):,} of {len(ct):,}")
@@ -701,9 +710,12 @@ with tab_craft:
                             ovr[int(str(k)[len(prefix):])] = v
                         except ValueError:
                             pass
-                bd = CR.breakdown(csel, cbook, cregs, cin["items"], chist, cdays, cbook_now, ccut, cvend, buy_targets, cin["times"], mine, cmode, ovr, cbatch)
-                st.markdown(f"**{r['Item crafted']}**, one craft" + (f" (batch of {cbatch})" if cbatch > 1 else ""))
+                row_batch = int(r["Batch"]) if pd.notna(r["Batch"]) else 1
+                bd = CR.breakdown(csel, cbook, cregs, cin["items"], chist, cdays, cbook_now, ccut, cvend, buy_targets, cin["times"], mine, cmode, ovr,
+                                  max(row_batch, 1) if (cbatch is not None or ccap) else None)
+                st.markdown(f"**{r['Item crafted']}**")
                 st.caption(CR.plan_text(bd["cycles"], bd["craft_s"], bd["gph"]))
+                st.caption(CR.batch_text(bd["batch"], bd["batch_profit"], cbatch is None and not ccap))
                 if bd["choices"]:
                     st.markdown("**Buy or craft** (Auto follows the mode above; your choice applies wherever the item appears in this recipe)")
                     cols = st.columns(min(len(bd["choices"]), 4))
@@ -713,7 +725,8 @@ with tab_craft:
                     st.dataframe(gold_text(bd["steps"]), hide_index=True, **WIDE, column_config=column_config(bd["steps"]))
                 st.caption(CR.headroom_text(bd["headroom"]))
                 st.dataframe(gold_text(bd["reagents"]), hide_index=True, **WIDE, column_config=column_config(bd["reagents"]))
-                st.caption("What you buy. Prices are per unit. Stock-up price = this reagent's 'great' Buy target on this house: buy more than today's need at or below "
+                st.caption("What you buy. Prices are per unit; 'Current price' = the cheapest 20 units now (one craft), 'Batch price now' = the average when "
+                           "buying the whole batch up the listings. Stock-up price = this reagent's 'great' Buy target on this house: buy more than today's need at or below "
                            "it; the chance says how often it showed up within 3 days. Max price = the most you can pay with every auction house reagent at the same "
                            "markup over typical and still break even (the vendor reagents are paid first). A vendor reagent always costs its vendor price.")
                 st.dataframe(gold_text(bd["selling"]), hide_index=True, **WIDE, column_config=column_config(bd["selling"]))
