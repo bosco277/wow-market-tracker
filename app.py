@@ -177,11 +177,25 @@ def auctionator_export(table: pd.DataFrame, list_name: str):
                    "deals still stand. Items are in the table's order, best first; items without a known name are left out.")
 
 
-def column_config(df: pd.DataFrame) -> dict:
-    """Numbers stay numbers (so the column sorts properly) and are only formatted for display. Gold shows 4 decimals (one copper): Forever prices are small."""
+def gold_columns(df: pd.DataFrame) -> list:
+    return [c for c in df.columns if c.endswith("(g)") and pd.api.types.is_numeric_dtype(df[c])]
+
+
+def gold_text(df: pd.DataFrame):
+    """The table with its gold columns shown as 12g 05s 06c (v0.7.65 pilot, Crafting tab). A pandas Styler keeps the real number under the text, so clicking a
+    header still sorts by value. Those columns get no Streamlit number format (column_config(..., gold_as_text=True) leaves them out)."""
+    cols = gold_columns(df)
+    return df.style.format({c: lib.gsc_cell for c in cols}) if cols else df
+
+
+def column_config(df: pd.DataFrame, gold_as_text: bool = False) -> dict:
+    """Numbers stay numbers (so the column sorts properly) and are only formatted for display. Gold shows 4 decimals (one copper): Forever prices are small.
+    gold_as_text=True: gold columns are left out, because gold_text() formats them."""
     cfg = {}
     for c in df.columns:
         if c == "_id" or not pd.api.types.is_numeric_dtype(df[c]) or pd.api.types.is_bool_dtype(df[c]):
+            continue
+        if gold_as_text and c.endswith("(g)"):
             continue
         if c in ("Item ID", "Days priced"):
             cfg[c] = st.column_config.NumberColumn(c, format="%d")
@@ -209,10 +223,11 @@ def score_config(df: pd.DataFrame) -> dict:
     return cfg
 
 
-def pick_row(df: pd.DataFrame, key: str, height: int = 520):
-    """Show a table where one row can be clicked. Returns the item_id of the clicked row, or None."""
-    ev = st.dataframe(df.drop(columns=["_id"]), **WIDE, hide_index=True, height=height, key=key,
-                      column_config=column_config(df), on_select="rerun", selection_mode="single-row")
+def pick_row(df: pd.DataFrame, key: str, height: int = 520, gold_as_text: bool = False):
+    """Show a table where one row can be clicked. Returns the item_id of the clicked row, or None. gold_as_text: gold columns as 12g 05s 06c."""
+    shown = df.drop(columns=["_id"])
+    ev = st.dataframe(gold_text(shown) if gold_as_text else shown, **WIDE, hide_index=True, height=height, key=key,
+                      column_config=column_config(df, gold_as_text), on_select="rerun", selection_mode="single-row")
     rows = ev.selection.rows if ev is not None and hasattr(ev, "selection") else []
     return int(df["_id"].iloc[rows[0]]) if rows else None
 
@@ -634,18 +649,18 @@ with tab_craft:
         if cview.empty:
             st.info("No recipe passes these filters.")
         else:
-            csel = pick_row(cview, "craft_table")
+            csel = pick_row(cview, "craft_table", gold_as_text=True)
             auctionator_export(pd.DataFrame({"Item": CR.reagents_of(cview["_id"].head(30), cregs, cin["items"], skip_ids=cvend.index)}), f"WMD Craft reagents {HOUSE}")
             if csel is not None:
                 r = cview[cview["_id"] == csel].iloc[0]
                 st.markdown(f"**{r['Item crafted']}**, one craft")
                 bd = CR.breakdown(csel, cbook, cregs, cin["items"], chist, cdays, cbook_now, ccut, cvend, buy_targets)
                 st.caption(CR.headroom_text(bd["headroom"]))
-                st.dataframe(bd["reagents"], hide_index=True, **WIDE, column_config=column_config(bd["reagents"]))
+                st.dataframe(gold_text(bd["reagents"]), hide_index=True, **WIDE, column_config=column_config(bd["reagents"], True))
                 st.caption("Prices are per unit. Stock-up price = this reagent's 'great' Buy target on this house: buy more than today's need at or below it; the chance says how "
                            "often it showed up within 3 days. Max price = the most you can pay with every auction house reagent at the same markup over typical and still "
                            "break even (the vendor reagents are paid first). A vendor reagent always costs its vendor price.")
-                st.dataframe(bd["selling"], hide_index=True, **WIDE, column_config=column_config(bd["selling"]))
+                st.dataframe(gold_text(bd["selling"]), hide_index=True, **WIDE, column_config=column_config(bd["selling"], True))
         unp = CR.craft_view(ct, prof_sel, unpriced=True, query=cquery)
         with st.expander(f"Recipes that cannot be priced yet ({len(unp):,})"):
             st.dataframe(unp.drop(columns=["_id"]), hide_index=True, **WIDE)
@@ -656,7 +671,7 @@ with tab_craft:
     if vf.empty:
         st.info("Nothing is listed under its vendor price right now.")
     else:
-        st.dataframe(vf, hide_index=True, **WIDE, column_config=column_config(vf))
+        st.dataframe(gold_text(vf), hide_index=True, **WIDE, column_config=column_config(vf, True))
         auctionator_export(vf, f"WMD Vendor flips {HOUSE}")
     st.caption("Vendor prices are Forever's own (from Blizzard's item data); compare one or two with a vendor in game.")
 

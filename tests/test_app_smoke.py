@@ -76,6 +76,9 @@ def fake_streamlit(selected_row=0, found=None, version="1.51.0", only_for=None):
     nothing = types.SimpleNamespace(selection=types.SimpleNamespace(rows=[]))
 
     def dataframe(df, **k):
+        if type(df).__name__ == "Styler":          # v0.7.65: gold shown as text through a Styler; record the numbers underneath and the styler
+            k = dict(k, styler=df)
+            df = df.data
         seen.append((df, k))
         return ev if only_for is None or only_for in df.columns else nothing
     st.dataframe = dataframe
@@ -515,6 +518,24 @@ class TestCraftingTab(unittest.TestCase):
         with open(os.path.join(_app_dir, "app.py"), encoding="utf-8") as fh:
             src = fh.read()
         self.assertIn('st.tabs(["Market", "Buy targets", "Flips", "House flips", "Crafting", "Forecasts", "Confidence"])', src)
+
+    def test_crafting_gold_shows_as_gold_silver_copper_and_stays_numeric(self):
+        # v0.7.65 pilot: the text on screen is 12g 05s 06c, the cell underneath is still a number (so the column sorts by value)
+        st = run_app(craft_data(), houses_json=HOUSES_JSON, selected_row=0, only_for="Profit, typical (g)")
+        main = next((d, k) for d, k in st.seen if "Profit, typical (g)" in d)
+        df, k = main
+        self.assertIn("styler", k)
+        self.assertTrue(pd.api.types.is_float_dtype(df["Profit, typical (g)"]))
+        html = k["styler"].to_html()
+        self.assertIn("65s 00c", html)                                                       # Bar (Smelt Bar): 0.65g
+        self.assertNotIn("Profit, typical (g)", k.get("column_config", {}) or {})         # no Streamlit number format on top of the text
+        for col in ("Stock-up price (g)", "Per craft after cut, typical (g)", "Profit (g)"):
+            self.assertTrue(any(col in d and "styler" in kk for d, kk in st.seen), col)
+
+    def test_other_tabs_keep_their_number_format_for_now(self):
+        st = run_app(craft_data(), houses_json=HOUSES_JSON, selected_row=None)
+        market = next((d, k) for d, k in st.seen if "Sold/day best" in d)
+        self.assertNotIn("styler", market[1])
 
 
 if __name__ == "__main__":

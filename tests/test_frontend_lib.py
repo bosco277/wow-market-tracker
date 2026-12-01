@@ -27,6 +27,17 @@ class TestLib(unittest.TestCase):
         self.assertEqual(lib.gsc(12.3456), "12g 34s 56c")
         self.assertEqual(lib.gsc(0.0099), "99c")
         self.assertEqual(lib.gsc(float("nan")), "-")
+        self.assertEqual(lib.gsc(-1.5), "-1g 50s 0c")                  # v0.7.65: a loss was shown as -2g 50s 0c
+
+    def test_gsc_cell_pads_for_columns(self):
+        self.assertEqual(lib.gsc_cell(12.0506), "12g 05s 06c")
+        self.assertEqual(lib.gsc_cell(1500.0), "1,500g 00s 00c")
+        self.assertEqual(lib.gsc_cell(0.0403), "4s 03c")
+        self.assertEqual(lib.gsc_cell(0.0007), "7c")
+        self.assertEqual(lib.gsc_cell(-1.5), "-1g 50s 00c")
+        self.assertEqual(lib.gsc_cell(-0.0012), "-12c")
+        self.assertEqual(lib.gsc_cell(float("nan")), "")
+        self.assertEqual(lib.gsc_cell(None), "")
 
     def test_rng_and_short_num(self):
         self.assertEqual(lib.rng(900, 1500, 2100000), "900 - 1.5k - 2.1M")

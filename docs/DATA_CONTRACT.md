@@ -1176,3 +1176,7 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
     Pricey against the reagent's own days, Stock-up price = the house's 'great' Buy target with its 3-day chance, Max price, Cost per craft); then the selling rows
     (auction house and vendor, per unit and per craft after the cut, typical and now). Max price: budget = typical sells-for (better outlet) - vendor reagents;
     headroom = budget / the AH reagents' typical cost; each AH reagent's max = typical x headroom (all bought at max = break even).
+* v0.7.65: GOLD AS 12g 05s 06c, PILOT ON THE CRAFTING TAB (Dec 1). lib.gsc_cell pads silver and copper so digits line up; app.gold_text wraps a table in a pandas Styler
+  that shows that text while the cells stay numbers (sorting by value); column_config(..., gold_as_text=True) leaves gold columns without a Streamlit number format
+  (the two do not combine). Used for the Crafting main table, the reagent and selling tables and Vendor flips; every other tab keeps %.4f until the player confirms
+  sorting works in the browser. Also fixed lib.gsc for losses (-1.5g was shown as -2g 50s 0c).

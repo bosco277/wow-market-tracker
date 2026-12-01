@@ -22,10 +22,11 @@ def flag_mask(df: pd.DataFrame, col: str) -> np.ndarray:
 
 
 def gsc(gold) -> str:
-    """Gold as 12g 34s 56c."""
+    """Gold as 12g 34s 56c (a loss as -1g 50s 0c)."""
     if gold is None or gold != gold:
         return "-"
     c = int(round(float(gold) * 10000))
+    sign, c = ("-" if c < 0 else ""), abs(c)
     g, s, cc = c // 10000, (c % 10000) // 100, c % 100
     parts = []
     if g:
@@ -33,7 +34,22 @@ def gsc(gold) -> str:
     if s or g:
         parts.append(f"{s}s")
     parts.append(f"{cc}c")
-    return " ".join(parts)
+    return sign + " ".join(parts)
+
+
+def gsc_cell(gold) -> str:
+    """Gold for a table cell, padded so the digits line up down a column: 12g 05s 06c, 4s 03c, 7c, a loss -1g 50s 00c, blank as '' (v0.7.65). Only the text on screen:
+    the cell keeps its number underneath, so the column still sorts by value."""
+    if gold is None or gold != gold:
+        return ""
+    c = int(round(float(gold) * 10000))
+    sign, c = ("-" if c < 0 else ""), abs(c)
+    g, s, cc = c // 10000, (c % 10000) // 100, c % 100
+    if g:
+        return f"{sign}{g:,}g {s:02d}s {cc:02d}c"
+    if s:
+        return f"{sign}{s}s {cc:02d}c"
+    return f"{sign}{cc}c"
 
 
 def short_num(x) -> str:
