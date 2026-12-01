@@ -681,13 +681,15 @@ with tab_craft:
         cquery = d1.text_input("Recipe or item contains", key="craft_query")
         min_pays = d2.slider("Profitable on at least this share of days (%)", 0, 100, 0, 10, key="craft_min_pays") / 100.0
         min_sold = d3.number_input("Auction house sales at least (units/day)", 0.0, 100000.0, 0.0, 1.0, key="craft_min_sold",
-                                   help="Only for recipes sold on the auction house: a vendor buys everything.")
+                                   help="Removes every recipe whose crafted item sells fewer units a day on this auction house (no sales seen = none).")
+        vendor_pass = d3.checkbox("Keep crafts sold to a vendor", value=False, key="craft_vendor_pass",
+                                  help="A vendor buys everything, so a vendor craft needs no auction house sales; tick to keep them when filtering by sales.")
         hide_vendor = st.checkbox("Hide recipes that need a vendor-bought reagent", value=False, key="craft_hide_vendor")
         profs_shown = [p for p in (prof_sel or cprofs) if p in mine] if only_mine else prof_sel
         if only_mine and not profs_shown:
             st.info("Tick your professions under 'My professions' to use 'Only recipes I can craft'.")
         cview = CR.craft_view(ct, profs_shown if not (only_mine and not profs_shown) else ["-"], outlet, min_profit, min_pays, min_sold,
-                              vendor_reagents=not hide_vendor, query=cquery)
+                              vendor_reagents=not hide_vendor, query=cquery, vendor_pass=vendor_pass)
         priced = ct[ct["profit_typ"].notna()]
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("Recipes priced", f"{len(priced):,} of {len(ct):,}")

@@ -619,10 +619,11 @@ VIEW_COLUMNS = ["Item crafted", "Profession", "Sell to", "Sells for, typical (g)
 
 
 def craft_view(t: pd.DataFrame, professions: Optional[Iterable[str]] = None, outlet: str = "any", min_profit: Optional[float] = None, min_pays: float = 0.0,
-               min_sold: float = 0.0, vendor_reagents: bool = True, unpriced: bool = False, query: str = "") -> pd.DataFrame:
+               min_sold: float = 0.0, vendor_reagents: bool = True, unpriced: bool = False, query: str = "", vendor_pass: bool = False) -> pd.DataFrame:
     """The Crafting table as shown: `_id` holds the recipe id for clicks; rows keep the table's order (typical profit, or gold per hour in that mode), so
     money-losers sit at the bottom. min_profit None = every priced recipe, losers included (v0.7.68; it could not go below 0 before, which hid them).
-    outlet: 'any', 'ah' or 'vendor'. min_sold only applies to recipes sold on the auction house.
+    outlet: 'any', 'ah' or 'vendor'. min_sold removes every row with fewer units seen sold a day, a blank counting as none (v0.7.68: vendor crafts
+    passed it before, which left rows with no sales after 'sales > 1'); vendor_pass=True lets crafts sold to a vendor through (a vendor buys everything).
     unpriced=True: only the recipes that cannot be priced: Item crafted, Profession, Missing."""
     if unpriced:
         if t is None or t.empty:
@@ -641,7 +642,8 @@ def craft_view(t: pd.DataFrame, professions: Optional[Iterable[str]] = None, out
         if min_pays > 0:
             v = v[v["pays"].fillna(0) >= float(min_pays)]
         if min_sold > 0:
-            v = v[(v["best"] == VENDOR) | (v["sold_day"].fillna(0) >= float(min_sold))]
+            keep = v["sold_day"].fillna(0) >= float(min_sold)
+            v = v[(keep | (v["best"] == VENDOR)) if vendor_pass else keep]
         if not vendor_reagents:
             v = v[v["vendor_reagents"] == ""]
     if professions:

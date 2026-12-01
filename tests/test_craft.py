@@ -190,7 +190,8 @@ class TestViews(unittest.TestCase):
         tt = t.reset_index()
         self.assertEqual(list(C.craft_view(tt, outlet="vendor")["_id"]), [11])
         self.assertEqual(list(C.craft_view(tt, vendor_reagents=False)["_id"]), [13, 10])
-        self.assertEqual(list(C.craft_view(tt, min_sold=100)["_id"]), [11, 13])
+        self.assertEqual(list(C.craft_view(tt, min_sold=100)["_id"]), [13])               # the vendor-sold shirt has no AH sales: out
+        self.assertEqual(list(C.craft_view(tt, min_sold=100, vendor_pass=True)["_id"]), [11, 13])
         self.assertEqual(list(C.craft_view(tt, professions=["Mining"])["_id"]), [10])
         self.assertEqual(list(C.craft_view(tt, query="arrow")["_id"]), [13])
         u = C.craft_view(tt, unpriced=True)

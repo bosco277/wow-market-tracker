@@ -1219,3 +1219,6 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   - NowBook: with fewer than 20 listed, the average of exactly the units bought (more than listed = no price). Before, any purchase of up to 20 units took the
     lowest price, which made batches look cheaper than the listings allow.
   - Reagent table: 'Current price' (cheapest 20, one craft) and 'Batch price now' (the batch up the listings); conditions use the first.
+* v0.7.69 (Dec 1): the 'Auction house sales at least' filter now removes every row below it, a blank Sold/day counting as none. Vendor-outlet crafts passed it
+  before (a vendor buys everything), which left rows showing None after 'sales > 1'; a 'Keep crafts sold to a vendor' box restores that. Player confirmed Free
+  Action Potion shows again and only pays when Blackmouth Oil is crafted (Alchemy ticked), as expected.
