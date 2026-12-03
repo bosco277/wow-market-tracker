@@ -1222,3 +1222,8 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
 * v0.7.69 (Dec 1): the 'Auction house sales at least' filter now removes every row below it, a blank Sold/day counting as none. Vendor-outlet crafts passed it
   before (a vendor buys everything), which left rows showing None after 'sales > 1'; a 'Keep crafts sold to a vendor' box restores that. Player confirmed Free
   Action Potion shows again and only pays when Blackmouth Oil is crafted (Alchemy ticked), as expected.
+* v0.7.70 (Dec 3): Buy targets per unit and speed (player's request). lib.buy_view gains 'Saving per unit (g)' = median - target, 'Resale profit per unit (g)' =
+  median x (1 - house cut) - target, 'Sold/day (units)' (the market table's daily_est) and 'Days to sell near floor' = units near floor / sold a day (blank when
+  nothing is seen sold). Worth (the total) is unchanged and still sorts the list. 16 columns.
+* v0.7.71 (Dec 3; replaces v0.7.70, which was not pushed): Buy targets also get an Auctionator shopping list of the filtered table in its order
+  ('WMD Buy <good|great|steal> <house> <time>'; items without a name left out).

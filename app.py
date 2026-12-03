@@ -449,7 +449,12 @@ with tab_buy:
         min_prob = d2.slider("At least this chance within 3 days (%)", 0, 100, 50, 5, key="buy_min_prob") / 100.0
         min_depth = d3.slider("At least this far under the median (%)", 0, 30, 3, 1, key="buy_min_depth") / 100.0
         min_units = d4.number_input("At least this many units near the floor", min_value=0, value=0, step=10, key="buy_min_units")
-        view_args = dict(tier=tier_key, price_tiers=price_tiers, groups=groups_sel, query=query, min_depth=min_depth, min_prob=min_prob, prob_days=3, min_units=float(min_units))
+        bfaction = (HMAP.get(HOUSE) or {}).get("faction")
+        bcut = HFL.FEES["neutral_cut"] if bfaction == "neutral" else HFL.FEES["faction_cut"]
+        bsold = items.drop_duplicates("item_id").set_index(items.drop_duplicates("item_id")["item_id"].astype(int))["daily_est"] \
+            if len(items) and "daily_est" in items.columns else None
+        view_args = dict(tier=tier_key, price_tiers=price_tiers, groups=groups_sel, query=query, min_depth=min_depth, min_prob=min_prob, prob_days=3, min_units=float(min_units),
+                         cut=bcut, sold_day=bsold)
         view = lib.buy_view(bt, max_depth=None if show_extreme else lib.BUY_EXTREME, **view_args)
         hidden = 0 if show_extreme else len(lib.buy_view(bt, max_depth=None, **view_args)) - len(view)
         a1, a2, a3 = st.columns(3)
@@ -459,6 +464,10 @@ with tab_buy:
                        "item's whole usual pile, so read it as a size gauge, not a total you could realistically save. It is a saving against paying the median, not a profit.")
         rhythm = lib.buy_when_verdict(lib.buy_when_row(buy_when, "everything", tier_key))[1] == "rhythm"
         a3.metric("Best hours (US Eastern)", "see below" if rhythm else "no reliable hour", help="Whether some hours of the day reliably have more low prices. Details at the bottom of this tab.")
+        st.caption(f"Per unit: 'Saving per unit' = the 7-day median minus the target (Worth is that times the units near the floor); 'Resale profit per unit' = "
+                   f"what one unit bought at the target makes if you resell it at the median after this house's {bcut:.0%} cut (negative for a shallow target: "
+                   "those only pay as inventory). 'Days to sell near floor' = the units sitting near the floor divided by units seen sold a day; sales we see are "
+                   "a lower bound, so the real figure is shorter.")
         if hidden:
             st.caption(f"{hidden:,} more item{'s' if hidden != 1 else ''} would pass these filters but {'has' if hidden == 1 else 'have'} a target more than 50% under {'its' if hidden == 1 else 'their'} median, "
                        "so they are left out. Tick the box above to see them.")
@@ -466,6 +475,7 @@ with tab_buy:
             st.info("No item passes these filters. Loosen the chance or depth sliders.")
         else:
             sel = pick_row(view, "buy_table", height=520)
+            auctionator_export(view, f"WMD Buy {tier_key} {HOUSE}")
             with st.expander("Copy the list for your in-game notes (best first)"):
                 st.code(lib.buy_copy_text(view, 40), language=None)
                 st.download_button("Download the whole filtered list (CSV)", view.drop(columns=["_id"]).to_csv(index=False, float_format="%.4f"),

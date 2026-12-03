@@ -234,10 +234,22 @@ class TestBuyTargetsTab(unittest.TestCase):
         d.update(buy_tables(**kw))
         return d
 
+    def test_the_list_goes_to_auctionator_in_the_tables_order(self):
+        # v0.7.71: the Buy targets table, as filtered and in its order, as an Auctionator shopping list
+        Any.calls.clear()
+        st = run_app(self.data(), selected_row=None)
+        shown = next(d for d, k in st.seen if "Buy below (g)" in d)
+        codes = [str(a[0]) for n, a, k in Any.calls if n == "code" and a]
+        lst = next(c for c in codes if c.startswith("WMD Buy great "))
+        names = [n.strip('"') for n in lst.split("^")[1:]]
+        want = [n for n in shown["Item"] if not (n.lower().startswith("item ") and n[5:].isdigit())]
+        self.assertEqual(names, want)
+
     def test_tab_runs_and_the_table_holds_numbers(self):
         st = run_app(self.data(), selected_row=0)
         shown = next(d for d, k in st.seen if "Buy below (g)" in d)
-        for c in ("Buy below (g)", "7-day median (g)", "Chance in 3 days (%)", "Worth (g)", "Depth under median (%)"):
+        for c in ("Buy below (g)", "7-day median (g)", "Chance in 3 days (%)", "Worth (g)", "Depth under median (%)", "Saving per unit (g)",
+                  "Resale profit per unit (g)", "Sold/day (units)", "Days to sell near floor"):
             self.assertTrue(pd.api.types.is_numeric_dtype(shown[c]), c)
         self.assertNotIn("_id", shown.columns)
         self.assertTrue((shown["Worth (g)"].diff().dropna() <= 1e-9).all())             # best first

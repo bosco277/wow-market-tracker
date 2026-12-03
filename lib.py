@@ -643,13 +643,18 @@ def buy_note(depth: float) -> str:
 
 
 def buy_view(t: pd.DataFrame, tier: str = "great", price_tiers=None, groups=None, query: str = "", min_depth: float = 0.0, min_prob: float = 0.0,
-             prob_days: int = 3, min_units: float = 0.0, max_depth: Optional[float] = BUY_EXTREME) -> pd.DataFrame:
+             prob_days: int = 3, min_units: float = 0.0, max_depth: Optional[float] = BUY_EXTREME, cut: float = 0.05,
+             sold_day: Optional[pd.Series] = None) -> pd.DataFrame:
     """The shopping list for one kind of target (good / great / steal), filtered, best first. Depth and chances are fractions in the table, percents in the view.
     `Worth (g)` = the units usually near the floor at that price x (the 7-day median - the target): the gold saved against paying the median for those units.
     An item with no calibrated chance (nothing graded at its depth yet) passes a chance filter of 0 and fails any higher one.
-    `max_depth`: targets deeper than this fraction under the median are left out (default BUY_EXTREME = 50%; None keeps everything). The `Note` column marks very deep and extreme targets."""
+    `max_depth`: targets deeper than this fraction under the median are left out (default BUY_EXTREME = 50%; None keeps everything). The `Note` column marks very deep and extreme targets.
+    v0.7.70: per unit, `Saving per unit (g)` = median - target (Worth divided by the units) and `Resale profit per unit (g)` = median x (1 - the house's cut) - target
+    (what one unit bought at the target makes if resold at the median; negative for a shallow target, which only pays as inventory). `sold_day` (item id -> units
+    seen sold a day, the market table's best estimate) gives `Sold/day (units)` and `Days to sell near floor` = units near floor / sold a day: how long the pile
+    sitting near the floor takes to clear. Sales are lower bounds, so the days are on the long side."""
     cols = ["_id", "Item", "Group", "7-day median (g)", "Buy below (g)", "Depth under median (%)", "Chance in 1 day (%)", "Chance in 3 days (%)", "Chance in 7 days (%)",
-            "Units near floor (units)", "Worth (g)", "Note"]
+            "Units near floor (units)", "Saving per unit (g)", "Resale profit per unit (g)", "Worth (g)", "Sold/day (units)", "Days to sell near floor", "Note"]
     if t is None or t.empty:
         return pd.DataFrame(columns=cols)
     need = ["item_id", "med7_g", f"{tier}_g", f"{tier}_depth", f"{tier}_units"] + [f"{tier}_p{d}d" for d in (1, 3, 7)]
@@ -672,13 +677,18 @@ def buy_view(t: pd.DataFrame, tier: str = "great", price_tiers=None, groups=None
     if q:
         keep &= name.str.lower().str.contains(q, regex=False) | v["item_id"].astype(str).str.contains(q, regex=False)
     v, name, group = v[keep], name[keep], group[keep]
+    sd = v["item_id"].astype(int).map(sold_day).astype(float) if sold_day is not None else pd.Series(np.nan, index=v.index)
     out = pd.DataFrame({"_id": v["item_id"].astype(int).to_numpy(),
                         "Item": [n if n else f"item {int(i)}" for n, i in zip(name, v["item_id"])],
                         "Group": group.to_numpy(), "7-day median (g)": v["med7_g"].to_numpy(), "Buy below (g)": v[f"{tier}_g"].to_numpy(),
                         "Depth under median (%)": v[f"{tier}_depth"].to_numpy() * 100.0,
                         "Chance in 1 day (%)": v[f"{tier}_p1d"].to_numpy() * 100.0, "Chance in 3 days (%)": v[f"{tier}_p3d"].to_numpy() * 100.0,
                         "Chance in 7 days (%)": v[f"{tier}_p7d"].to_numpy() * 100.0, "Units near floor (units)": v[f"{tier}_units"].to_numpy(),
-                        "Worth (g)": v["worth"].to_numpy(), "Note": [buy_note(d) for d in v[f"{tier}_depth"]]})
+                        "Saving per unit (g)": (v["med7_g"] - v[f"{tier}_g"]).to_numpy(),
+                        "Resale profit per unit (g)": (v["med7_g"] * (1.0 - float(cut)) - v[f"{tier}_g"]).to_numpy(),
+                        "Worth (g)": v["worth"].to_numpy(), "Sold/day (units)": sd.to_numpy(),
+                        "Days to sell near floor": (v[f"{tier}_units"] / sd.where(sd > 0)).to_numpy(),
+                        "Note": [buy_note(d) for d in v[f"{tier}_depth"]]})
     return out.sort_values("Worth (g)", ascending=False).reset_index(drop=True)
 
 

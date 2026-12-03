@@ -434,10 +434,20 @@ class TestBuyTargets(unittest.TestCase):
         by = v.set_index("_id")
         self.assertAlmostEqual(by.loc[1, "Worth (g)"], 300 * (1.0 - 0.90))                # 300 units x 0.10g under the median
         self.assertAlmostEqual(by.loc[2, "Worth (g)"], 30 * (100.0 - 96.0))
+        self.assertAlmostEqual(by.loc[2, "Saving per unit (g)"], 100.0 - 96.0)                # v0.7.70: per unit
+        self.assertAlmostEqual(by.loc[2, "Resale profit per unit (g)"], 100.0 * 0.95 - 96.0)  # resold at the median after a 5% cut: a loss
+        self.assertTrue(np.isnan(by.loc[2, "Days to sell near floor"]))                       # no sales given
         self.assertAlmostEqual(by.loc[1, "Depth under median (%)"], 10.0)                 # percent in the view, a fraction in the table
         self.assertAlmostEqual(by.loc[1, "Chance in 3 days (%)"], 85.0)
         self.assertEqual(by.loc[3, "Item"], "item 3")                                     # a blank name falls back to the id
         self.assertTrue(v["Worth (g)"].is_monotonic_decreasing)
+
+    def test_buy_view_days_to_sell_near_floor(self):
+        v = lib.buy_view(buy_targets_table(), "great", cut=0.15, sold_day=pd.Series({1: 150.0, 2: 0.0})).set_index("_id")
+        self.assertAlmostEqual(v.loc[1, "Sold/day (units)"], 150.0)
+        self.assertAlmostEqual(v.loc[1, "Days to sell near floor"], 300 / 150.0)            # 300 units near the floor, 150 sold a day
+        self.assertTrue(np.isnan(v.loc[2, "Days to sell near floor"]))                       # nothing seen sold: blank, not infinite
+        self.assertAlmostEqual(v.loc[1, "Resale profit per unit (g)"], 1.0 * 0.85 - 0.90)
 
     def test_extreme_targets_are_left_out_by_default_and_every_deep_one_has_a_note(self):
         t = buy_targets_table()
