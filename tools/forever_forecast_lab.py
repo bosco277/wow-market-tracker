@@ -50,7 +50,10 @@ def read_daily(store, days):
 def run(args, store, now=None, cfg=None):
     now, t0 = now or datetime.now(timezone.utc), time.time()
     lines = []
-    out = lines.append
+
+    def out(x):                                          # shown as it goes, so a run that fails still says how far it got
+        lines.append(x)
+        print(x, flush=True)
     hs = tuple(sorted({int(x) for x in str(getattr(args, "horizons", "1,3,7")).split(",") if x.strip()}))
     cfg = cfg or L.LabCfg(horizons=hs)
     avail = [h for h in FV.houses_in_store(store) if h not in T.EMPTY_HOUSES]
@@ -94,9 +97,10 @@ def main(argv=None):
     try:
         r = run(args, FV.RetryStore(HFStore(FV.hf_repo(), tok)))
     except Exception as e:
-        print(f"forever_forecast_lab failed: {FV.scrub(e)}")
+        import traceback
+        where = " < ".join(f"{os.path.basename(f.filename)}:{f.lineno}" for f in reversed(traceback.extract_tb(e.__traceback__)))
+        print(f"forever_forecast_lab failed: {FV.scrub(e)}\n  at {FV.scrub(where)}")
         return 1
-    print(r["text"])
     os.makedirs(args.out, exist_ok=True)
     with open(os.path.join(args.out, "forever_forecast_lab.txt"), "w", encoding="utf-8") as f:
         f.write(r["text"] + "\n")

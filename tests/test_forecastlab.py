@@ -76,6 +76,11 @@ class TestWhatItFinds(unittest.TestCase):
         self.assertLess(g.at["model", "vs_stay"], 0.6)
         self.assertGreater(L.grade_price(r[r["house"] == 110]).set_index("method").at["model", "vs_stay"], 0.9)
 
+    def test_a_blank_or_constant_signal_is_left_out_not_fatal(self):
+        # the first run on real data died here: a signal with no value in the whole training window
+        t = pd.DataFrame({"x_a": [1.0, 2.0, np.nan], "x_blank": [np.nan] * 3, "x_same": [4.0, 4.0, np.nan]})
+        self.assertEqual(L._usable(t, ["x_a", "x_blank", "x_same"]), ["x_a"])
+
     def test_luck_on_the_whole_market_is_not_proof(self):
         # every item rises on the same lucky days and the model "knew" the days but cannot tell items apart: skill, but not proven
         rng = np.random.default_rng(0)

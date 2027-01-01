@@ -207,6 +207,11 @@ def _sample(n: int, cap: int, seed: int) -> np.ndarray:
     return np.arange(n) if n <= cap else np.sort(np.random.default_rng(seed).choice(n, cap, replace=False))
 
 
+def _usable(t: pd.DataFrame, names: List[str]) -> List[str]:
+    """The signals that say anything in these training rows. One that is blank or the same everywhere teaches nothing, and scikit-learn before 1.10 crashes on it."""
+    return [n for n in names if t[n].nunique(dropna=True) > 1]
+
+
 def _gbm(kind: str, cfg: LabCfg, q: float = 0.5):
     from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
     kw = dict(max_iter=cfg.trees, learning_rate=0.06, max_leaf_nodes=15, min_samples_leaf=100, l2_regularization=5.0, random_state=cfg.seed)
@@ -268,7 +273,8 @@ def walk_forward(panel: pd.DataFrame, names: List[str], cfg: LabCfg = LabCfg(), 
             if test.empty or len(train) < cfg.min_train or len(cal) < 200:
                 continue
             tr = train.iloc[_sample(len(train), cfg.max_rows, cfg.seed)]
-            X, Xc, Xt = tr[names].to_numpy(float), cal[names].to_numpy(float), test[names].to_numpy(float)
+            use = _usable(tr, names)
+            X, Xc, Xt = tr[use].to_numpy(float), cal[use].to_numpy(float), test[use].to_numpy(float)
             y, yc = np.clip(tr[f"y{H}"].to_numpy(), -2, 2), cal[f"y{H}"].to_numpy()
             r = test[["house", "item_id", "day", "price", "x_vol", "x_dev25"]].copy()
             r["week"] = b0
@@ -295,7 +301,8 @@ def walk_forward(panel: pd.DataFrame, names: List[str], cfg: LabCfg = LabCfg(), 
                 r["b_" + ev] = _Like(tr, a)(test)
                 r["p_" + ev] = _gbm("chance", cfg).fit(X, a).predict_proba(Xt)[:, 1] if 0 < a.mean() < 1 else a.mean()
             got.append(r)
-            log(f"  {H}-day: trained on {len(tr):,} cases up to {train['day'].max():%b %d}, tested on {len(test):,} from {b0:%b %d}")
+            log(f"  {H}-day: trained on {len(tr):,} cases up to {train['day'].max():%b %d}, tested on {len(test):,} from {b0:%b %d}"
+                + (f"; blank in training: {', '.join(n[2:] for n in names if n not in use)}" if len(use) < len(names) else ""))
         if got:
             out[H] = pd.concat(got, ignore_index=True)
     return out
@@ -396,6 +403,7 @@ def importance(panel: pd.DataFrame, names: List[str], H: int, cfg: LabCfg = LabC
     if len(tr) < cfg.min_train or te.empty:
         return pd.DataFrame(columns=["signal", "worse"])
     tr, te = tr.iloc[_sample(len(tr), cfg.max_rows, cfg.seed)], te.iloc[_sample(len(te), 30_000, cfg.seed)]
+    names = _usable(tr, names)
     m = _gbm("price", cfg).fit(tr[names].to_numpy(float), np.clip(tr[f"y{H}"], -2, 2))
     X, y, rng = te[names].to_numpy(float), te[f"y{H}"].to_numpy(), np.random.default_rng(cfg.seed)
     base = np.abs(y - m.predict(X)).mean()
