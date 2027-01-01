@@ -454,7 +454,7 @@ def disenchanting(items: Optional[pd.DataFrame], bonus: float = 0.0, compete: bo
     """What craft_table and breakdown need to price disenchanting: the outcomes of every item (disenchant.py), whether the player can disenchant (compete: it may then be the best sale), and
     whether an Arcane Salvager is bought for the batch. bonus = its extra output, 0.1 = 10% more materials."""
     gear, ids = DE.gear_table(items), DE.material_ids(items)
-    return dict(units=DE.units(gear, ids, bonus if salvager else 0.0), note=gear["note"], ids=ids, compete=bool(compete), salvager=bool(salvager))
+    return dict(units=DE.units(gear, ids, bonus if salvager else 0.0), note=gear["note"], listed_note=DE.seen_listed(gear["note"], gear["quality"]), ids=ids, compete=bool(compete), salvager=bool(salvager))
 
 
 def _disenchant_values(de: Optional[dict], prod: pd.Series, qty: pd.Series, low: pd.DataFrame, nowb: "NowBook", sold: pd.Series, cut: float) -> dict:
@@ -473,7 +473,8 @@ def _disenchant_values(de: Optional[dict], prod: pd.Series, qty: pd.Series, low:
     typ = low.reindex(u.columns).median(axis=1, skipna=True).astype("float64") if len(low.columns) else pd.Series(np.nan, index=u.columns)
     main = (u * typ.fillna(0.0)).idxmax(axis=1)
     out["sold"] = pd.Series([sold.get(m, np.nan) / u.at[r, m] if u.at[r, m] > 0 else np.nan for r, m in main.items()], index=main.index, dtype="float64").reindex(prod.index)
-    out["note"] = made.map(de["note"]).reindex(prod.index).fillna("")
+    seen = made.isin(low.index[low.notna().any(axis=1)]) | made.map(nowb.lowest).notna()
+    out["note"] = made.map(de["listed_note"]).where(seen, made.map(de["note"])).reindex(prod.index).fillna("")
     if de["salvager"]:
         cost = DE.salvager_cost(de["ids"], now.combine_first(typ))
         out["salvager"] = cost if np.isfinite(cost) else 0.0
@@ -535,7 +536,7 @@ def craft_table(book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataF
     Gear (hist rows with sold_high_day, see with_gear): sold_day is the low sales count and sold_high the high one; a suggested batch is held to batch_most = what the low count says sells in
     a day, at least 1, because every piece needs its own buyer.
     Disenchanting (de, see disenchanting()): de_value_typ / de_profit_typ / de_profit_now are filled for everything that can be disenchanted. It becomes the best sale only when the player can
-    disenchant (de['compete']), it pays more than the auction house and the vendor, and the game files confirm the item can be disenchanted. sold_day is then how many of the item a day the main
+    disenchant (de['compete']), it pays more than the auction house and the vendor, and the item is in the game files or has been seen listed (see disenchant.py). sold_day is then how many of the item a day the main
     material's sales would take, and batch_profit_now has one Arcane Salvager taken off when one is used."""
     cols = ["recipe_id", "recipe", "profession", "crafted_item_id", "crafted_item", "qty", "label", "best", "sells_typ", "cost_typ", "profit_typ", "margin",
             "ah_value_typ", "vendor_value", "pays", "days_priced", "profitable_days", "sells_now", "cost_now", "profit_now", "conditions", "sold_day", "sold_high", "batch_most", "units_day",

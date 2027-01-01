@@ -759,6 +759,7 @@ with tab_craft:
                 st.caption("'Disenchant profit' = what the craft's dust, essences, shards or crystals sell for after the cut, less the cost to craft. The odds are published ones that nobody has confirmed "
                            "on Forever, so it is an estimate; epics count as one Nexus Crystal. " +
                            (f"An Arcane Salvager is counted with {de_bonus:.0%} extra materials; one is taken off each batch that is sold disenchanted. " if de_salv else "No Arcane Salvager is counted (set it on the Disenchant tab). ") +
+                           "'Not checked' = the item is not in the game files and was never seen listed here, so try one before making more; such a craft is never picked as 'Disenchant' by itself. "
                            "When disenchanting is the best sale, 'Sold/day' = how many of the item a day the sales of its main material would take.")
         if cin["times"].empty:
             st.caption("No craft times stored yet (the 'Forever craft times' workflow writes them): every recipe uses its profession's typical time or 3 seconds.")
@@ -863,7 +864,7 @@ with tab_de:
         pass
     de_qual = e1.multiselect("Quality", [DE.UNCOMMON, DE.RARE, DE.EPIC], key="de_quality", help="Leave empty for all.")
     de_query = e2.text_input("Item contains", key="de_query")
-    de_sure = e3.checkbox("Hide what is not confirmed", value=False, key="de_sure", help="Epics (nobody has confirmed how many crystals) and items the game files do not hold.")
+    de_sure = e3.checkbox("Hide what is not confirmed", value=False, key="de_sure", help="Epics: nobody has confirmed how many crystals they give.")
     dcut = HFL.FEES["neutral_cut"] if (HMAP.get(HOUSE) or {}).get("faction") == "neutral" else HFL.FEES["faction_cut"]
     dhist, _ = CR.history(cin["daily"], HOUSE)
     de_typ = dhist.groupby("item_id")["price_day"].median() if len(dhist) else pd.Series(dtype="float64")
@@ -895,7 +896,7 @@ with tab_de:
         with st.expander("What gear turns into, and what that is worth here"):
             ot = DE.odds_table(de_ids, de_price, dcut, used)
             st.dataframe(gold_text(ot), hide_index=True, **WIDE, column_config=column_config(ot))
-            st.caption("By item level, not the level needed to wear it. About a third of green to epic gear cannot be disenchanted (enchanter-made wands, most PvP rewards); the game files say which, and those are left out.")
+            st.caption("By item level, not the level needed to wear it. Gear the game files mark as not disenchantable (enchanter-made wands, most PvP rewards) is left out everywhere.")
 
 # ---------------------------------------------------------------- Watch list (v0.7.72, Phase 1: kept in the page address; Phase 2 adds saved lists and alerts)
 with tab_watch:

@@ -104,6 +104,10 @@ class TestDisenchant(unittest.TestCase):
         self.assertTrue(ref["de_profit_typ"].isna().all())
         self.assertTrue(t.drop(index=11)["de_value_typ"].isna().all())
 
+    def test_an_unknown_item_counts_once_it_was_seen_on_the_auction_house(self):
+        r = self.go(known=False, gear_rows=gear(price=5.1))[0].loc[11]
+        self.assertEqual((r["best"], r["de_note"]), (C.DISENCHANT, ""))
+
     def test_an_item_the_game_files_do_not_hold_never_becomes_the_best_sale(self):
         r = self.go(known=False)[0].loc[11]
         self.assertEqual((r["best"], r["de_note"]), (C.VENDOR, C.DE.UNCHECKED))

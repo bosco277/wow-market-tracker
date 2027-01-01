@@ -111,9 +111,10 @@ def disenchantable(store) -> tuple:
     return (u if len(u) else None), ids
 
 
-def disenchant_now(f: tuple, u: pd.DataFrame, book: pd.DataFrame) -> pd.DataFrame:
-    """de_now from the newest hourly file: listings up to DE.KEEP_UP_TO x what the item is worth at the newest material prices (before the cut)."""
-    low = book.groupby("item_id")["price_gold"].min()
+def disenchant_now(f: tuple, u: pd.DataFrame, book: pd.DataFrame, usual: pd.Series) -> pd.DataFrame:
+    """de_now from the newest hourly file: listings up to DE.KEEP_UP_TO x what the item is worth at the newest material prices (before the cut). A material that is not listed right now, common on
+    the small neutral houses, counts at its usual price."""
+    low = book.groupby("item_id")["price_gold"].min().combine_first(usual)
     ceiling = DE.worth(u, low, 0.0).dropna()
     df = G.read_hour(f[0], set(ceiling.index), [c for c in G.HOURLY_COLUMNS if c not in ("item", "variant_key", "time_left")])
     return DE.levels(df, G.hour_time(df, f[1]), ceiling)
@@ -422,7 +423,7 @@ def run(args, store, now=None, base_reader=None, commit=FT.hf_commit, pack_reade
                     if len(gn):
                         mine[key_for(h, "gear_now")] = to_bytes(gn)
                     if newest and de_units is not None:          # stored even when empty, so bargains that are gone do not stay on the Disenchant tab
-                        mine[key_for(h, "de_now")] = to_bytes(disenchant_now(newest, de_units, res["book_now"]))
+                        mine[key_for(h, "de_now")] = to_bytes(disenchant_now(newest, de_units, res["book_now"], it.drop_duplicates("item_id").set_index("item_id")["band_p50"]))
                 except Exception as e:
                     code = 1
                     out(f"        gear listings: FAILED, the stored ones stay: {cause(e)}")

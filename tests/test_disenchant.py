@@ -54,6 +54,12 @@ class TestGear(unittest.TestCase):
         self.assertEqual(sorted(g.index), [1, 2, 3, 6])                                            # no wand, no poor quality, no potion
         self.assertEqual(g["note"].to_dict(), {1: "", 2: "", 3: DE.EPIC_NOTE, 6: DE.UNCHECKED})
 
+    def test_gear_seen_on_the_auction_house_counts_as_checked(self):
+        n = DE.seen_listed(pd.Series([DE.UNCHECKED, DE.UNCHECKED, "", DE.EPIC_NOTE]), pd.Series(["Rare", "Epic", "Uncommon", "Epic"]))
+        self.assertEqual(n.tolist(), ["", DE.EPIC_NOTE, "", DE.EPIC_NOTE])
+        now = pd.DataFrame({"item_id": [6], "price_gold": [1.0], "quantity": [1]})
+        self.assertEqual(DE.bargains(now, DE.gear_table(GEAR, CAN), pd.Series({6: 2.0}), 0.15)["Note"].tolist(), [""])
+
     def test_the_stored_flags(self):
         f = DE.flags()
         self.assertGreater(len(f), 5000)

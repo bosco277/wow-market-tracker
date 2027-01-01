@@ -4,7 +4,9 @@ tools/forever_disenchant_report.py. Only needs numpy and pandas.
 Groups: by ITEM level, quality and weapon / armor, as in Forever's client (table ItemDisenchantLoot, build 1.60.1.71619; no enchanting skill is required for any group). The client does not hold
 what comes out: that is decided on the server. The materials, amounts and chances below are published ones (rankedboost's Forever page, same item level groups; it does not say whether they were
 measured on Forever); blue, epic and level 61+ follow the older games. So every value is an ESTIMATE until it is checked against real disenchants. Epics of level 56+ count as ONE Nexus Crystal.
-Which items can be disenchanted: the client's "no disenchant" flag (ItemSparse Flags_0, bit 0x8000), kept in engine/forever_disenchant_flags.csv. Gear the client's table does not hold is NOT CHECKED.
+Which items can be disenchanted: the client's "no disenchant" flag (ItemSparse Flags_0, bit 0x8000), kept in engine/forever_disenchant_flags.csv. Most old gear is not in the client's table. Of the
+1,145 tradeable (bind on equip) pieces that are, 11 cannot be disenchanted (enchanter-made wands and a few odd ones), so gear seen on the auction house counts as fine; gear that is neither in the
+table nor ever seen listed is NOT CHECKED.
 The camp item Arcane Salvager gives "Boosted Disenchanting": "chance of bonus disenchanting output is increased". Nobody has published how much, so it enters as a player-set bonus, 0 by default.
 """
 from __future__ import annotations
@@ -36,7 +38,7 @@ PURPLE = [(45, "Small Radiant Shard", 3.0), (50, "Large Radiant Shard", 3.0), (5
 MATERIALS = sorted({x for g in GREEN for x in (g[1], g[3], g[5]) if x} | {b[1] for b in BLUE} | {p[1] for p in PURPLE})
 SALVAGER = {"Vision Dust": 2, "Lesser Nether Essence": 1}        # what one Arcane Salvager is made of (Enchanting 140); its buff lasts an hour
 MINOR = 0.01                                                     # a material expected less often than this may be without a price
-EPIC_NOTE, UNCHECKED = "Epic: amount unconfirmed", "Not in the game files: may not be disenchantable"
+EPIC_NOTE, UNCHECKED = "Epic: amount unconfirmed", "Not checked: may not be disenchantable"
 FLAG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "engine", "forever_disenchant_flags.csv")
 NOW_COLUMNS = ["item_id", "price_gold", "quantity", "listings", "ts"]
 KEEP_UP_TO = 2.5                                                 # listings dearer than this many times the value are not stored
@@ -99,6 +101,11 @@ def gear_table(items: Optional[pd.DataFrame], can: Optional[Dict[int, bool]] = N
     t = t[np.array([bool(outcome(q, c, l)) and can.get(i, True) for i, q, c, l in zip(t["item_id"], t["quality"], t["item_class"], t["item_level"])], dtype=bool)]
     note = [UNCHECKED if i not in can else (EPIC_NOTE if q == EPIC else "") for i, q in zip(t["item_id"], t["quality"])]
     return t.assign(note=note).set_index("item_id")[cols]
+
+
+def seen_listed(note: pd.Series, quality: pd.Series) -> pd.Series:
+    """The notes of items that are (or were) on the auction house: 'not checked' falls away, the one about epics stays."""
+    return note.mask(note == UNCHECKED, "").mask(quality == EPIC, EPIC_NOTE)
 
 
 def units(gear: pd.DataFrame, ids: Dict[str, int], bonus: float = 0.0) -> pd.DataFrame:
@@ -175,5 +182,5 @@ def bargains(now: Optional[pd.DataFrame], gear: pd.DataFrame, values: pd.Series,
     g = d.groupby("item_id").agg(low=("price_gold", "min"), v=("v", "first"), most=("most", "first"), units=("quantity", "sum"), cost=("cost", "sum"), gain=("gain", "sum"))
     x = gear.loc[g.index]
     out = pd.DataFrame([g.index.astype(int), x["name"], x["quality"], x["item_level"], [turns_into(q, c, l) for q, c, l in zip(x["quality"], x["item_class"], x["item_level"])],
-                        g["low"], g["v"], g["most"], g["units"], g["cost"], g["gain"], x["note"]], index=none.columns).T.infer_objects()
+                        g["low"], g["v"], g["most"], g["units"], g["cost"], g["gain"], seen_listed(x["note"], x["quality"])], index=none.columns).T.infer_objects()
     return out.sort_values("Profit (g)", ascending=False, kind="mergesort").reset_index(drop=True)

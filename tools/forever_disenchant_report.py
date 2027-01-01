@@ -73,7 +73,7 @@ def run(args, store, now=None):
         raw = store.read_range(o.key, 0, o.size)
         r, _ = G.hour_runs(G.read_hour(raw, set(val)), ts)
         r = r[r["price"].notna()].assign(v=lambda d: d["item_id"].map(val), q=lambda d: d["item_id"].map(gear["quality"]))
-        t1, dn = time.time(), disenchant_now((raw, ts), U, bn)
+        t1, dn = time.time(), disenchant_now((raw, ts), U, bn, typ)
         out(f"  de_now: {len(dn):,} price levels of {dn['item_id'].nunique():,} items, {len(to_bytes(dn)) / 1024:.0f} KB, {time.time() - t1:.1f} s")
         tab = DE.bargains(dn, gear, pd.Series(val), 0.15)
         out(f"  Disenchant tab at 15%: {len(tab):,} items, {int(tab['Listed at that price or less (units)'].sum()):,} units, cost {money(tab['Cost (g)'].sum())}g, profit {money(tab['Profit (g)'].sum())}g; "

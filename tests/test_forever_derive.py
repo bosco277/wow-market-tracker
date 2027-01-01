@@ -146,6 +146,14 @@ class TestForeverDerive(DeriveFixture):
             self.go(save=True)
             self.assertTrue(self.table(110, "de_now").empty)
 
+    def test_a_material_that_is_not_listed_now_counts_at_its_usual_price(self):
+        u = pd.DataFrame({1: [1.0]}, index=[50])
+        hour = pd.DataFrame({"id": [1], "item_id": [50], "buyout": [10_000], "quantity": [1]})
+        book = pd.DataFrame({"item_id": [2], "price_gold": [9.0]})
+        with mock.patch.object(FDV.G, "read_hour", lambda data, ids, columns=None: hour[hour["item_id"].isin(ids)]):
+            self.assertEqual(len(FDV.disenchant_now((b"", "2027-01-01"), u, book, pd.Series({1: 3.0}))), 1)
+            self.assertEqual(len(FDV.disenchant_now((b"", "2027-01-01"), u, book, pd.Series(dtype="float64"))), 0)
+
     def test_a_gear_problem_is_reported_and_costs_nothing_else(self):
         self.with_recipes()
         with mock.patch.object(FDV.G, "newest_file", side_effect=OSError("no answer")):
