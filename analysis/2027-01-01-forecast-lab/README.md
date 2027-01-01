@@ -7,8 +7,8 @@ Every forecast was made from data up to that hour and graded on days the model h
 | Question | 1 day | 3 days | 7 days |
 |---|---|---|---|
 | How much smaller is the average miss than assuming no change? | 12-16% | 21-22% | 19-20% |
-| If you need the item and the model says wait, what do you pay compared with buying now? | 7% less | 5-6% less | 5-6% less |
-| If it does not say wait and you wait anyway? | 5-6% more | 13% more | 13-14% more |
+| You need the item and the model says wait (80%+ chance of 10% off): what do you pay compared with buying now? | 9% less | 7% less | 6% less |
+| It says buy now (under 50%) and you wait anyway? | 7-9% more | 17% more | 14% more |
 
 - When it says 75%, it happens about 75% of the time.
 - Buying its best picks at once and reselling after 3 days made about 17% on the typical trade. Six hours later, the same picks lost money on the typical trade.

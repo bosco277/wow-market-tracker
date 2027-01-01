@@ -53,7 +53,8 @@ class LabCfg:
     days_won: float = 0.70         # ... and win on this share of the test days
     min_test_days: int = 10        # fewer test days prove nothing
     pick_share: float = 0.05       # the gold test buys the top 5% of each day's cases
-    wait_at: float = 0.70          # "wait" is said from this chance of 10% cheaper
+    wait_at: float = 0.80          # "wait" is said from this chance of 10% cheaper ...
+    buy_below: float = 0.50        # ... and "buy now" under this one; in between waiting about breaks even (measured Jan 1 2027, by band)
     min_price: float = 0.05        # ... among items worth at least 5 silver
     min_sold: float = 20.0         # ... that were seen selling 20+ units the day before, so a stack can be sold again
     seed: int = 7
@@ -413,14 +414,14 @@ def grade_gold(r: pd.DataFrame, cfg: LabCfg = LabCfg(), when: str = "ret") -> pd
 
 def grade_wait(r: pd.DataFrame, cfg: LabCfg = LabCfg()) -> pd.DataFrame:
     """Somebody who needs the item anyway: buy now, or bid 10% under the price now and, if that never comes, pay the middle price h days ahead? What waiting changed about the price paid
-    (negative = cheaper), when the model said wait, when it did not, and for the same number of items a day picked by the plain past rate."""
+    (negative = cheaper), when the model said wait, when it said buy now, in between, for as many items a day as it said wait for but picked by the plain past rate, and by how sure it was."""
     paid = pd.Series(np.where(r["drop"] == 1, np.log(1 - cfg.move), r["y"]), index=r.index)
     say = r["p_drop"] >= cfg.wait_at
     n = say.groupby(r["day"]).transform("sum")
     plain = r["b_drop"].groupby(r["day"]).rank(method="first", ascending=False) <= n
     rows = []
     bands = [(f"  it says {lo:.0%} to {hi:.0%}", (r["p_drop"] >= lo) & (r["p_drop"] < hi + (hi == 1))) for lo, hi in ((0, .3), (.3, .5), (.5, .6), (.6, .7), (.7, .8), (.8, .9), (.9, 1))]
-    for who, m in [("the model says wait", say), ("it does not", ~say), ("as many, by past rate", plain)] + bands:
+    for who, m in [("the model says wait", say), ("as many, by past rate", plain), ("it says buy now", r["p_drop"] < cfg.buy_below), ("in between", ~say & (r["p_drop"] >= cfg.buy_below))] + bands:
         x = paid[m]
         d = x.groupby(r.loc[m, "day"]).mean()
         rows.append(dict(who=who, cases=int(m.sum()), share=float(m.mean()), average=_pct(x.mean()) if len(x) else 0.0, typical=_pct(x.median()) if len(x) else 0.0,
@@ -509,7 +510,7 @@ def report(panel: pd.DataFrame, names: List[str], res: Dict[int, pd.DataFrame], 
             c = grade_chance(r, ev)
             out(f"  {text}: happened {c['rate']:.0%}; skill {c['skill']:+.1%}; the model's top tenth {c['top_rate']:.0%}")
             out("    said -> came true: " + ", ".join(f"{x.said:.0%} -> {x.came:.0%}" for x in c["table"].itertuples()))
-        out(f"  needing the item anyway: waiting up to {H} day(s) for 10% off instead of buying now changed the price paid by ('wait' is said from a {cfg.wait_at:.0%} chance)")
+        out(f"  needing the item anyway: waiting up to {H} day(s) for 10% off instead of buying now changed the price paid by ('wait' is said from a {cfg.wait_at:.0%} chance, 'buy now' under {cfg.buy_below:.0%})")
         for g in grade_wait(r, cfg).itertuples():
             out(f"    {g.who:<29} {g.cases:>8,} cases ({g.share:.0%}): average {g.average:+6.1f}%, typical {g.typical:+6.1f}%, cheaper {g.cheaper:.0%}, good days {g.days_won:.0%}")
         for when, text in (("ret", "at once"), ("soon", "2 to 6 hours later"), ("later", "6 to 12 hours later")):
