@@ -649,8 +649,15 @@ def craft_table(book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataF
     out["bom"], out["steps"] = boms, stps
     out.loc[out["cost_typ"].isna(), ["profit_typ", "margin", "gph"]] = np.nan
     out = out.reset_index().rename(columns={"index": "recipe_id"})
-    sort = "gph" if mode == GPH else "profit_typ"
-    return out[cols].sort_values(sort, ascending=False, na_position="last").reset_index(drop=True)
+    return ranked(out[cols], "gph" if mode == GPH else "profit_typ")
+
+
+def ranked(t: pd.DataFrame, by: str) -> pd.DataFrame:
+    """Best first by `by`; recipes without a price last. Gear that sells on the auction house in theory only (0 sold on a typical day even at the high count) comes after every profitable
+    recipe that does sell, and before the ones that lose money: its profit is an asking price (v0.7.82, the owner's choice)."""
+    unsold = (t["best"] == AH) & (_num(t["sold_high"]) == 0) & (_num(t[by]) > 0)
+    group = np.where(_num(t[by]).isna(), 3, np.where(unsold, 1, np.where(_num(t[by]) > 0, 0, 2)))
+    return t.assign(_g=group).sort_values(["_g", by], ascending=[True, False], na_position="last", kind="mergesort").drop(columns="_g").reset_index(drop=True)
 
 
 VIEW_COLUMNS = ["Item crafted", "Profession", "Sell to", "Sells for, typical (g)", "Cost to craft, typical (g)", "Profit, typical (g)", "Margin, typical (%)",

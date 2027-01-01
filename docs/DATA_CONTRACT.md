@@ -1353,3 +1353,5 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
     player's own batch number is not touched.
   - Effect on all 12 houses: analysis/2027-01-01-gear-prices. In the big houses 490 to 537 gear recipes make a typical profit; 298 to 326 of those sell 1+ a day at the low count.
   - Not in it: gear with a random suffix (Watch list, later), vendor flips of gear (worth 1 to 4 gold per house), gear on the Market and Buy targets tabs.
+* v0.7.82 (Jan 1 2027): GEAR WITHOUT SALES RANKS LOWER (Crafting tab, the owner's choice). Gear whose best sale is the auction house, with 0 sold on a typical day even at the high count, is listed after
+  every profitable recipe that does sell and before the recipes that lose money (craft.ranked). Only the order changes, in both modes (profit per craft, gold per hour); no price, profit or sales number does.
