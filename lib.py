@@ -421,9 +421,9 @@ def past_events_table(f: pd.DataFrame, tz: str = "America/New_York") -> pd.DataF
 # Everything here is plain pandas so it can be tested without a browser. `ledger_scoreboard` repeats the engine's scoreboard rules (tests compare the two).
 
 LEDGER_COLUMNS = ["made_day", "item_id", "horizon", "method", "guess", "lo50", "hi50", "lo80", "hi80", "origin", "jump_bin", "target_day", "actual", "made_at", "engine_version"]
-METHODS = ("naive", "ema25", "kinked")
-METHOD_NAME = {"naive": "Stays put", "ema25": "Recent average", "kinked": "Pullback model"}
-METHOD_COLOR = {"naive": "#8A9BA3", "ema25": "#C28A1B", "kinked": "#2B4C59"}
+METHODS = ("naive", "model", "ema25", "kinked")
+METHOD_NAME = {"now": "Newest forecast", "naive": "Stays put", "model": "Forecast model", "ema25": "Recent average", "kinked": "Pullback model"}
+METHOD_COLOR = {"naive": "#8A9BA3", "model": "#3A6EA5", "ema25": "#C28A1B", "kinked": "#2B4C59"}
 HORIZON_NAME = {1: "1 day", 3: "3 days", 7: "7 days"}
 LEVELS = ("under 1g", "1g to 10g", "10g to 100g", "100g and up")
 FORECAST_COLOR = "#3A6EA5"
@@ -606,6 +606,73 @@ def item_history_table(led: pd.DataFrame, item_id: int, limit: int = 90) -> pd.D
         "50% range low (g)": d["lo50"].to_numpy(), "50% range high (g)": d["hi50"].to_numpy(),
         "80% range low (g)": d["lo80"].to_numpy(), "80% range high (g)": d["hi80"].to_numpy(),
         "Real price (g)": d["actual"].to_numpy(), "Result": result})
+
+
+# ---------------------------------------------------------------- the newest forecast (engine/foreverforecast.py, v0.7.77)
+NOW_COLUMNS = ["item_id", "horizon", "made_at", "price_now", "guess", "lo50", "hi50", "lo80", "hi80", "p_cheaper", "p_higher"]
+WAIT_AT = 0.70                    # "wait" is said from this chance of 10% cheaper: the line the forecast lab graded (LabCfg.wait_at; a test keeps them equal)
+FORECAST_STALE_HOURS = 9          # made every 6 hours; older than this means a run was missed
+
+
+def clean_now(t: Optional[pd.DataFrame]) -> pd.DataFrame:
+    """The newest forecast, typed; empty when there is none or it is not one."""
+    if t is None or t.empty or not set(NOW_COLUMNS).issubset(t.columns):
+        return pd.DataFrame(columns=NOW_COLUMNS)
+    d = t[NOW_COLUMNS].copy()
+    d["made_at"] = pd.to_datetime(d["made_at"], errors="coerce")
+    for c in NOW_COLUMNS[3:]:
+        d[c] = pd.to_numeric(d[c], errors="coerce")
+    d = d.dropna(subset=["item_id", "horizon", "made_at", "guess", "price_now"])
+    d = d[(d["guess"] > 0) & (d["price_now"] > 0)].copy()
+    d["item_id"], d["horizon"] = d["item_id"].astype(int), d["horizon"].astype(int)
+    return d.sort_values(["item_id", "horizon"]).reset_index(drop=True)
+
+
+def et_text(ts) -> str:
+    """A naive UTC time as 'Fri Jan 1, 6 AM ET'."""
+    t = pd.Timestamp(ts).tz_localize("UTC").tz_convert("America/New_York")
+    return f"{t:%a %b} {t.day}, {t.hour % 12 or 12} {'AM' if t.hour < 12 else 'PM'} ET"
+
+
+def now_age(fc: pd.DataFrame, now=None) -> Optional[float]:
+    """Hours since the newest forecast was made; None without one."""
+    if fc is None or fc.empty:
+        return None
+    now = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="UTC").tz_localize(None)
+    return float((now - fc["made_at"].max()).total_seconds() / 3600)
+
+
+def item_now(fc: pd.DataFrame, item_id: int) -> pd.DataFrame:
+    """One item's newest forecast in the shape the price chart draws (item_forecast's columns), plus `x`: the middle of the 24 hours each guess is for."""
+    d = fc[fc["item_id"] == int(item_id)] if fc is not None and len(fc) else pd.DataFrame()
+    if d.empty:
+        return pd.DataFrame()
+    d = d.sort_values("horizon").reset_index(drop=True)
+    end = d["made_at"] + pd.to_timedelta(d["horizon"], unit="D")
+    return d.assign(origin=d["price_now"], made_day=d["made_at"].map(et_text), target_day=["24 hours to " + et_text(t) for t in end], x=end - pd.Timedelta(hours=12))
+
+
+def now_text(d: pd.DataFrame) -> str:
+    """item_now as sentences: the chances, then how to read them."""
+    if d is None or d.empty:
+        return ""
+    bits = [f"{HORIZON_NAME.get(int(r['horizon']), str(r['horizon']))}: {r['p_cheaper']:.0%} / {r['p_higher']:.0%}" for _, r in d.iterrows() if r["p_cheaper"] == r["p_cheaper"]]
+    return "Chance of a price at least 10% cheaper / 10% higher than now at some point within " + ", ".join(bits) + f". Made {d['made_day'].iloc[0]}." if bits else ""
+
+
+def now_view(fc: pd.DataFrame, names: dict, horizon: int, query: str = "", min_price: float = 0.0) -> pd.DataFrame:
+    """The Forecasts tab's table for one horizon, most likely to get cheaper first. `_id` is the item."""
+    d = fc[(fc["horizon"] == int(horizon)) & (fc["price_now"] >= float(min_price))].copy() if fc is not None and len(fc) else pd.DataFrame()
+    cols = ["_id", "Item", "Price now (g)", "Guess (g)", "Expected change (%)", "80% range low (g)", "80% range high (g)", "Chance 10% cheaper (%)", "Chance 10% higher (%)", "If you need it"]
+    if d.empty:
+        return pd.DataFrame(columns=cols)
+    d["_n"] = [names.get(i) or f"Item {i}" for i in d["item_id"]]
+    q = str(query or "").strip().lower()
+    if q:
+        d = d[d["_n"].str.lower().str.contains(q, regex=False) | (d["item_id"].astype(str) == q)]
+    d = d.sort_values(["p_cheaper", "_n"], ascending=[False, True])
+    return pd.DataFrame(dict(zip(cols, (d["item_id"], d["_n"], d["price_now"], d["guess"], (d["guess"] / d["price_now"] - 1) * 100, d["lo80"], d["hi80"], d["p_cheaper"] * 100,
+                                        d["p_higher"] * 100, np.where(d["p_cheaper"] >= WAIT_AT, "wait for 10% off", "buy now"))))).reset_index(drop=True)
 
 
 # ---------------------------------------------------------------- Buy targets (what to look for when you scan the auction house)

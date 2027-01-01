@@ -103,6 +103,7 @@ Cloudflare Worker (owner's) ──dispatch──> "Hourly Auction Extractor" (Fo
                     quick: after every Forever fetch (v0.7.75)          engine/h<house>/*.parquet (items, shelves, flips, calibration, book_now, ...)
   "Forever tables"         daily (FOREVER_TABLES_DAILY=yes)              tables/forever_{items,recipes,reagents}.csv.gz + meta (Forever static data)
   "Forever craft times"    manual                                        tables/forever_craft_times.csv.gz (cast/cooldown per recipe, Forever client)
+  "Forever forecasts"      midnight, 6, noon, 18 ET (FOREVER_FORECAST_BUILD=yes)   engine/h<house>/forecast_{now,ledger}.parquet
   "Forever latest listings" hourly :45, now OFF (FOREVER_LATEST_BUILD not yes): redundant with the hourly quick derive
   "Forever failure alert"  on completion of the jobs above                opens/comments/closes a GitHub issue per failing job
                                                                                               │
@@ -215,7 +216,12 @@ copies match. Most jobs are **report-only unless `save = yes`**, and the report 
 - **Day of week** turns on at 42 days of history (around mid-January 2027).
 - **Prices only:** the hourly history has no per-hour sales.
 
-### Forecasts and Confidence tabs
+### Forecasts tab (v0.7.77)
+
+- The newest forecast of every item, made every 6 hours by "Forever forecasts" (variable `FOREVER_FORECAST_BUILD`), then the graded record of the midnight ones.
+- The models are the forecast lab's (`engine/forecastlab.py`). Change them there, run "Forever forecast lab", and only keep what it proves.
+
+### Confidence tab
 
 Not yet fed by Forever data.
 

@@ -154,7 +154,8 @@ def load_items(house: int, cal_table: pd.DataFrame):
 
 (items, NOW_TS), hourly, prof = load_items(HOUSE, cal), load("item_hourly", HOUSE), load("profile", HOUSE)
 shelves = load("shelves", HOUSE)
-ledger = lib.clean_ledger(load("forecast_ledger", HOUSE))      # forecasts are not built for Forever yet (empty)
+ledger = lib.clean_ledger(load("forecast_ledger", HOUSE))      # every midnight forecast, graded once its days are over (v0.7.77)
+fc_now = lib.clean_now(load("forecast_now", HOUSE))            # the newest forecast, made every 6 hours (v0.7.77)
 shelves_old = len(shelves) > 0 and "test_regime" not in shelves.columns
 shelves_ver = str(shelves["engine_version"].iloc[0]) if len(shelves) and "engine_version" in shelves.columns else "unknown"
 shelves = lib.ensure_shelf_columns(shelves)
@@ -337,7 +338,10 @@ def item_detail(pick: int, key: str):
     if h.empty:
         st.info("No hourly history for this item in the tables yet.")
         return
-    methods = lib.item_methods(ledger, pick)
+    newest = lib.item_now(fc_now, pick)
+    if len(newest):
+        st.caption(lib.now_text(newest))
+    methods = (["now"] if len(newest) else []) + lib.item_methods(ledger, pick)
     fc_method = None
     if methods:
         fc_method = st.selectbox("Forecast drawn on the chart", methods, format_func=lambda m: lib.METHOD_NAME.get(m, m), key=f"{key}_fc_method")
@@ -361,20 +365,20 @@ def item_detail(pick: int, key: str):
         if col in r and r[col] == r[col]:
             fig.add_trace(go.Scatter(x=h["ts"], y=[r[col]] * len(h), name="price wall (low / high)", legendgroup="wall", showlegend=first,
                                      line=dict(dash="dot", color="#8A9BA3"), hovertemplate=nm + " %{y:,.4f}g"))
-    fc = lib.item_forecast(ledger, pick, fc_method) if fc_method else pd.DataFrame()
+    fc = newest if fc_method == "now" else lib.item_forecast(ledger, pick, fc_method) if fc_method else pd.DataFrame()
     dp = lib.item_daily_points(ledger, pick)
     if len(dp):
         fig.add_trace(go.Scatter(x=[lib.day_to_utc(d) for d in dp["day"]], y=dp["price"], mode="markers", name="daily price (median of the day)",
                                  marker=dict(color="#1B2A33", symbol="diamond", size=9), hovertemplate="%{y:,.4f}g"))
     if len(fc) and fc["origin"].iloc[0] == fc["origin"].iloc[0]:
         o, made = float(fc["origin"].iloc[0]), fc["made_day"].iloc[0]
-        X = [lib.day_to_utc(made)] + [lib.day_to_utc(d) for d in fc["target_day"]]
+        X = [fc["made_at"].iloc[0]] + list(fc["x"]) if fc_method == "now" else [lib.day_to_utc(made)] + [lib.day_to_utc(d) for d in fc["target_day"]]
         for lo, hi, alpha, nm in (("lo80", "hi80", 0.12, "80% range"), ("lo50", "hi50", 0.26, "50% range")):
             fig.add_trace(go.Scatter(x=X + X[::-1], y=[o] + list(fc[hi]) + list(fc[lo])[::-1] + [o], mode="lines", fill="toself", line=dict(width=0),
                                      fillcolor=f"rgba(58,110,165,{alpha})", name=f"forecast {nm}", hoverinfo="skip"))
-        tips = [f"daily price on {made}: {o:,.4f}g"] + [
-            f"{lib.HORIZON_NAME.get(int(r['horizon']), str(r['horizon']))} ahead ({r['target_day']}): guess {r['guess']:,.2f}g, "
-            f"50% range {r['lo50']:,.2f} - {r['hi50']:,.2f}g, 80% range {r['lo80']:,.2f} - {r['hi80']:,.2f}g" for _, r in fc.iterrows()]
+        tips = [f"price at the forecast ({made}): {o:,.4f}g"] + [
+            f"{lib.HORIZON_NAME.get(int(r['horizon']), str(r['horizon']))} ahead ({r['target_day']}): guess {lib.gsc(r['guess'])}, "
+            f"50% range {lib.gsc(r['lo50'])} - {lib.gsc(r['hi50'])}, 80% range {lib.gsc(r['lo80'])} - {lib.gsc(r['hi80'])}" for _, r in fc.iterrows()]
         fig.add_trace(go.Scatter(x=X, y=[o] + list(fc["guess"]), mode="lines+markers", name=f"forecast: {lib.METHOD_NAME.get(fc_method, fc_method)}",
                                  line=dict(color=lib.FORECAST_COLOR, dash="dot"), marker=dict(size=8), text=tips, hovertemplate="%{text}<extra></extra>"))
     fig.update_layout(title=f"Lowest price per hour (UTC), {len(h)} hours of history", height=420, hovermode="x unified",
@@ -382,11 +386,12 @@ def item_detail(pick: int, key: str):
                       legend=dict(orientation="h", yanchor="top", y=-0.15, xanchor="left", x=0))
     st.plotly_chart(fig, **WIDE, key=f"{key}_price")
     if len(fc):
-        st.caption("Forecast: the dotted line is the guess for the item's daily price (the median of that US Eastern day's hourly lowest prices; the diamonds are those daily prices). "
+        st.caption("Forecast: the dotted line is the guess for the item's middle price over each 24 hours (the diamonds are past days' real middle prices). It follows the price the cheapest "
+                   "15% of the units cost, so one odd cheap listing does not move it, and it can sit a little above the lowest price. "
                    "The dark and light blue bands are the 50% and 80% ranges: the real daily price should land inside them about half and four times in five. "
                    "A forecast is a record, not advice. The Forecasts tab says whether the ranges have held.")
     elif len(ledger):
-        st.caption("No forecast for this item yet. It needs complete days of our own prices first: 5 for 'Stays put', 7 for 'Recent average', 12 for 'Pullback model'.")
+        st.caption("No forecast for this item yet. It needs about a week of prices on this house and a reading in the last few hours.")
     past = lib.item_history_table(ledger, pick)
     if len(past):
         with st.expander(f"Forecasts made for this item so far ({len(past)} newest shown)"):
@@ -870,22 +875,46 @@ with tab_watch:
 # ---------------------------------------------------------------- Forecasts
 with tab_fc:
     cnt = lib.ledger_counts(ledger)
+    if len(fc_now):
+        age = lib.now_age(fc_now)
+        st.markdown(f"**The newest forecast** (made {lib.et_text(fc_now['made_at'].max())}, renewed every 6 hours)")
+        if age > lib.FORECAST_STALE_HOURS:
+            st.warning(f"This forecast is {age:.0f} hours old, so a run was missed. Prices here move within hours: treat it as out of date.")
+        f1, f2, f3 = st.columns(3)
+        fc_hz_all = sorted(int(h) for h in fc_now["horizon"].unique())
+        fc_hz = f1.selectbox("Looking ahead", fc_hz_all, index=min(1, len(fc_hz_all) - 1), format_func=lambda h: lib.HORIZON_NAME.get(int(h), f"{int(h)} days"), key="fc_now_horizon")
+        if fc_hz not in fc_hz_all:
+            fc_hz = fc_hz_all[0]
+        fc_q = f2.text_input("Name or ID contains", key="fc_now_query")
+        fc_min = f3.number_input("Price at least (gold)", min_value=0.0, value=0.0, step=1.0, key="fc_now_min")
+        fv = lib.now_view(fc_now, dict(zip(items["item_id"].astype(int), items["name"])) if len(items) else {}, fc_hz, str(fc_q or ""), float(fc_min or 0))
+        fc_pick = pick_row(fv, "fc_now_table")
+        st.caption("Chance 10% cheaper / higher: how likely the price is to touch 10% under / over the price now at some point in that time. An item can have a high chance of both: many prices "
+                   "here swing both ways every day. Guess and range are for the middle price of the last of those days. "
+                   "If you need it: 'wait' is said from a 70% chance of 10% off. Tested on 19 December days the model had not seen (3 days ahead): people who waited as told paid less 9 times in 10, "
+                   "about 5% less on average; where it said buy now, waiting cost about 13% more on average. Waiting means looking every hour or so, and paying the going price if 10% off never comes. 'Price now' is what the cheapest 15% of the units cost, so it can sit a little above "
+                   "the lowest listing.")
+        if fc_pick is not None:
+            item_detail(fc_pick, "fcnow")
+        st.divider()
     if not cnt["made"]:
-        st.info("Forecasts are not built for WoW Forever yet. Their ranges were sized from retail price history, which does not exist for Forever; they will be sized "
-                "from our own Forever daily history once there are enough days. Once there are some, click an item on the Market tab to see its forecast on the price chart.")
+        if len(fc_now):
+            st.info("The record starts with the next midnight forecast: each one is written down, then graded when its days are over.")
+        else:
+            st.info("Forecasts are not built for WoW Forever yet. They appear here, and on each item's price chart, once the 'Forever forecasts' job has run.")
     else:
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("Forecasts recorded", f"{cnt['made']:,}")
         m2.metric("Items forecast", f"{cnt['items']:,}")
         m3.metric("Graded so far", f"{cnt['graded']:,}")
         m4.metric("Waiting for their day", f"{cnt['waiting']:,}")
-        st.caption(f"Every forecast is written down with its ranges BEFORE the day happens, then graded against the real daily price (the median of the day's hourly lowest prices, "
-                   f"US Eastern days). Guesses were made from days {cnt['first_origin']} to {cnt['last_origin']}"
+        st.caption(f"Every forecast is written down with its ranges BEFORE the day happens, then graded against the day's real middle price "
+                   f"(US Eastern days). Only the midnight forecasts go on this record. Guesses were made after days {cnt['first_origin']} to {cnt['last_origin']}"
                    + (f"; the latest day graded so far is {cnt['last_target']}." if cnt["last_target"] else "."))
         board = lib.ledger_scoreboard(ledger)
         if not board["graded"]:
-            st.info("Nothing is graded yet. A forecast is graded once its day is complete (18 or more usable hours): 1-day forecasts the morning after, 3-day forecasts after three days, "
-                    "7-day forecasts after a week. The scoreboard fills in by itself as the daily workflow runs.")
+            st.info("Nothing is graded yet. A forecast is graded at the first midnight after its day: 1-day forecasts a day later, 3-day forecasts after three days, "
+                    "7-day forecasts after a week. The scoreboard fills in by itself.")
             wt = board["waiting"]
             if len(wt):
                 wdf = pd.DataFrame({"Looking ahead": [lib.HORIZON_NAME.get(int(h), f"{int(h)} days") for h in wt["horizon"]], "Forecasts waiting": wt["rows"].astype(int).to_numpy(),
@@ -899,8 +928,7 @@ with tab_fc:
             st.caption("Typical miss: how far the real price was from the guess, in percent (the middle case; half the cases missed by less). Closer than staying put?: below 1.00 means "
                        "that method's guesses were closer than simply assuming the price stays where it was, over exactly the same cases; 'Stays put' is 1.00 by definition. "
                        "Inside 50% / 80% range: should be near 50 and 80. Much lower means the ranges are too narrow, much higher means they are wider than they need to be. "
-                       f"A row with under {lib.MIN_TRUST_CASES} cases is a first look, not a verdict. The ranges were learned from retail history, so this table is also the check "
-                       "on whether that history carries over to our own prices.")
+                       f"A row with under {lib.MIN_TRUST_CASES} cases is a first look, not a verdict.")
             hz_all = [int(h) for h in sorted(ovr["horizon"].unique())]
             hname = lambda h: lib.HORIZON_NAME.get(int(h), f"{int(h)} days")
 

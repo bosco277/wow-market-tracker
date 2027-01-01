@@ -183,7 +183,7 @@ class TestLedgerViews(unittest.TestCase):
         sc = lib.ledger_scoreboard(led)["overall"]
         for h in (1, 3, 7):
             ot = lib.accuracy_over_time(led, h)
-            for m in lib.METHODS:
+            for m in ("naive", "ema25", "kinked"):                  # the methods in this made-up ledger
                 last, row = ot[ot["method"] == m].iloc[-1], sc[(sc["horizon"] == h) & (sc["method"] == m)].iloc[0]
                 self.assertEqual(last["cases"], row["cases"])
                 self.assertAlmostEqual(last["inside80"], row["hit80"] * 100.0)

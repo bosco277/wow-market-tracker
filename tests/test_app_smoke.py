@@ -378,6 +378,25 @@ class TestForecastViews(unittest.TestCase):
         waiting = next(df for df, k in st.seen if "Forecasts waiting" in df)
         self.assertEqual(list(waiting["Forecasts waiting"]), [6, 6, 6])        # 2 items x 3 methods at each horizon
 
+    def test_the_newest_forecast_fills_the_tab_and_the_item_chart(self):
+        d = tables()
+        made = pd.Timestamp.now(tz="UTC").tz_localize(None).floor("h") - pd.Timedelta(hours=2)
+        d["forecast_now"] = pd.DataFrame([dict(item_id=i, horizon=h, made_at=made, price_now=p, guess=p * 1.1, lo50=p, hi50=p * 1.2, lo80=p * 0.8, hi80=p * 1.4, p_cheaper=c, p_higher=0.5,
+                                               engine_version="0.7.77") for i, p, c in ((1, 1.0, 0.2), (2, 20.0, 0.9)) for h in (1, 3, 7)])
+        Any.calls.clear()
+        st = run_app(d, selected_row=0)
+        t = next(df for df, k in st.seen if "Chance 10% cheaper (%)" in getattr(df, "columns", []))
+        self.assertEqual(len(t), 2)
+        self.assertAlmostEqual(t["Chance 10% cheaper (%)"].iloc[0], 90.0)                         # most likely to get cheaper first
+        self.assertAlmostEqual(t["Expected change (%)"].iloc[0], 10.0)
+        lines = [k for a, k in named("Scatter") if str(k.get("name", "")).startswith("forecast: ")]
+        self.assertTrue(lines and all(k["name"] == "forecast: Newest forecast" and len(k["x"]) == 4 for k in lines))
+        self.assertFalse(any("a run was missed" in str(a[0]) for a, k in named("warning")))
+        d["forecast_now"] = d["forecast_now"].assign(made_at=made - pd.Timedelta(hours=20))
+        Any.calls.clear()
+        run_app(d)
+        self.assertTrue(any("a run was missed" in str(a[0]) for a, k in named("warning")))
+
     def test_no_ledger_file_at_all(self):
         Any.calls.clear()
         st = run_app(tables(), selected_row=0)                                 # no forecast_ledger table: the page loads it as empty

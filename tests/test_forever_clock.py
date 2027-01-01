@@ -39,7 +39,9 @@ class TestClock(unittest.TestCase):
         for h in range(24):
             for m in (0, 30):
                 w.tick(at(h, m))
-        self.assertEqual([(wf, f"{t:%H:%M}") for wf, t in w.runs], [("forever_compact.yml", "06:30"), ("forever_tables.yml", "09:30"), ("forever_daily.yml", "18:30")])
+        self.assertEqual([(wf, f"{t:%H:%M}") for wf, t in w.runs], [("forever_forecast.yml", "05:00"), ("forever_compact.yml", "06:30"), ("forever_tables.yml", "09:30"),
+                                                                             ("forever_forecast.yml", "11:00"), ("forever_forecast.yml", "17:00"), ("forever_daily.yml", "18:30"),
+                                                                             ("forever_forecast.yml", "23:00")])
 
     def test_a_missed_check_is_made_up_by_the_next_one(self):
         w = World()
@@ -65,7 +67,7 @@ class TestClock(unittest.TestCase):
                 raise OSError("no answer")
             return False
         lines, code = C.check(at(23, 0), ON, since, started.append)
-        self.assertEqual((started, code), (["forever_tables.yml", "forever_daily.yml"], 1))
+        self.assertEqual((started, code), (["forever_tables.yml", "forever_daily.yml", "forever_forecast.yml"], 1))
 
     def test_what_is_sent_to_github(self):
         sent = []
@@ -104,7 +106,9 @@ class TestWiring(unittest.TestCase):
             d = self.wf(name)
             on = d.get("on", d.get(True))
             self.assertIn("save", on["workflow_dispatch"]["inputs"])
-            self.assertIn(var, next(iter(d["jobs"].values()))["if"])
+            self.assertEqual(on["workflow_dispatch"]["inputs"]["save"]["default"], "no")
+            if "schedule" in on:                                  # a job with its own GitHub timer as well is switched by the same variable
+                self.assertIn(var, next(iter(d["jobs"].values()))["if"])
 
 
 if __name__ == "__main__":
