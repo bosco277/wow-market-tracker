@@ -5,7 +5,7 @@ Newest entry first. Each entry starts with what waits for the owner.
 ## Jan 1 2027 (daytime: everything merged and switched on)
 
 **Waiting for the owner**
-1. Merge `claude/retail-hint-check` (v0.7.79). It adds the retail test and its results; nothing in the app changes.
+1. Gear auctions: agree on the design in the pull request for `claude/gear-auctions` (v0.7.80) before anything is built. The branch itself only adds the report; nothing in the app changes.
 2. Retail is off, so the Cloudflare timers that start the retail jobs "Daily Data Compaction" and "Daily chain" can be removed whenever convenient; their runs now do nothing. Keep the ones
    for "Hourly Auction Extractor" and "Forever derive".
 3. Still open, no rush: should the app also list items to buy for resale? And should "either way" become "lean: buy now" for 7 days ahead when the chance is 50 to 70%?
@@ -16,7 +16,8 @@ Newest entry first. Each entry starts with what waits for the owner.
 - Watched the 15:30 UTC round on the new code: clock, fetch and refresh all succeeded, and the clock started "Forever tables", which GitHub's own timer had not done 6 hours after its time.
 - Then set the repository variable `RETAIL_JOBS` to `off`. The 11:00 AM Eastern round then ran without retail: retail skipped, fetch and refresh fine. No stored retail data was touched. Deleting the variable switches retail back on.
 
-- Merged pull request 5 (v0.7.78) as well.
+- Merged pull requests 5 (v0.7.78) and 6 (v0.7.79) as well.
+- Watched the 11:30 AM Eastern round, the first on v0.7.78: one refresh, its work kept, the new check found all five jobs fine, no open alerts.
 - Ran the retail test the owner agreed to (part 1 only: does "wait or buy now" hold up on retail?), report-only, once.
 
 **The retail test: the hint holds** (`analysis/2027-01-01-retail-hint-check`)
@@ -24,6 +25,12 @@ Newest entry first. Each entry starts with what waits for the owner.
 - 3 days ahead: waiting when told to wait was 8 to 9% cheaper (Forever 7%); waiting when told to buy now cost 14 to 17% more (Forever 17 to 18%).
 - That second number is an average. It comes from the items that jump; in many cases waiting still ends up a little cheaper.
 - No sign that Forever needs a different model.
+
+**Gear auctions: what the data holds** (`analysis/2027-01-01-gear-auctions`)
+- Prices are good enough to use: 952 of 1,786 crafted products without a price were listed in the last 7 days, in a big house typically about 20 copies each.
+- "Of the Bear" and the other suffixes are in the data, by name. Crafted gear almost never has one.
+- Sales can be seen as a range, not an exact number: listings that disappear early do so almost only from the cheapest price, as buying would.
+- Runs, all report-only: one ran into the 30-minute limit (a slow step, fixed), then 7 days and 3 days.
 
 **Next, in the order agreed**: gear auctions (first a report on what the data holds), then saved watch lists, then Discord alerts, and the rest of the retail test in late January.
 

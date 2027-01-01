@@ -5,7 +5,8 @@ A regular auction keeps its id from the hour it is posted to the hour it is gone
   ran out  gone when its time could have been up (time left under about two hours when last seen)
   left     gone with more than two hours to go: bought, or taken down by its owner. Blizzard does not say which.
   relisted left, and the same item in the same version and quantity was posted within about an hour: most likely taken down and posted again
-What is left after taking out `relisted` is called LIKELY SOLD. It can still hold listings that were taken down for good, and it misses whatever was posted and sold between two snapshots.
+What is left after taking out `relisted` is called LIKELY SOLD: a low count. exits() showed (Jan 1 2027, analysis/2027-01-01-gear-auctions) that both `left` and `relisted` listings disappear almost only from
+the cheapest price, as buying does, so part of `relisted` is sales too. Whatever was posted and sold between two snapshots is in neither.
 
 Version = variant_key: the item id plus a fingerprint of everything else Blizzard says about it (bonus lists, modifiers, context). Two listings with the same key are the same thing.
 """

@@ -1331,3 +1331,12 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   - No better model found: 7 days ahead a recent average equals the model on retail (0.83 to 0.87 against 0.83 to 0.85 of "no change"), not on Forever (0.84 to 0.85 against 0.80 to 0.81).
   - How: tools/forever_forecast_lab.py --market retail (box `market` in the workflow). Reads engine/hourly/, item_daily and item_groups of the retail dataset; report only. Missing there: other houses,
     buy20, active_share; sold_day stands in for sold_low_day. Full numbers: analysis/2027-01-01-retail-hint-check.
+* v0.7.80 (Jan 1 2027): WHAT THE REGULAR AUCTIONS (GEAR) HOLD. A report only: nothing is stored and nothing in the app changes.
+  - tools/forever_gear_report.py + engine/forevergear.py, started from "Forever health check" with report = gear (boxes: houses, days). Reads the packed days; a listing is followed by its auction id.
+  - Coverage: 952 of the 1,786 crafted products without a commodity price were listed within 7 days; a big house has about 880 up at a time, typically about 20 copies, the second cheapest at the same price.
+  - Identity of an item for pricing: item id + bonus numbers. Modifier 28 (content tuning) and `context` are ignored: variant_key includes them and so splits one item into dozens of versions.
+  - engine/forever_suffixes.csv: bonus number -> suffix name, from Forever's client (ItemBonus type 5 -> ItemNameDescription, build 1.60.1.71619). 1,621 items carry a suffix, 30% of listings, almost
+    none crafted. The dearest suffix typically costs 4.9x the cheapest.
+  - Sales: listings with over two hours left leave at the cheapest price 16 to 17% an hour (5% with no identical listing following), at dearer prices 0.5 to 1%. So a sale is best read as "left early while at the
+    cheapest price", with a low and a high count. The last two hours cannot be read.
+  - Full numbers: analysis/2027-01-01-gear-auctions.

@@ -197,7 +197,8 @@ def run(args, store, now=None):
         if len(d):
             c = d["fate"].value_counts(normalize=True)
             out(f"  {label:<27} {len(d):>9,} ended: left early and not reposted (likely sold) {pct(c.get('left', 0.0))}, reposted {pct(c.get('relisted', 0.0))}, ran out {pct(c.get('ran out', 0.0))}, unclear {pct(c.get('unclear', 0.0))}")
-    out("  'likely sold' still holds listings their owner took down for good; what was posted and sold between two snapshots is in no snapshot.")
+    out("  'likely sold' is a low count: part of 'reposted' can be a sale with another seller's listing following (see 5), sales in the last two hours count as 'ran out', and what was posted and sold "
+        "between two snapshots is in no snapshot.")
     X = pd.concat(ex_rows, ignore_index=True)
     out()
     out("### 5 is it buying? share of listings gone by the next snapshot (about an hour), by price")
