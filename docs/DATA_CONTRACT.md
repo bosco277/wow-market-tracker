@@ -1294,7 +1294,7 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
       ranges: 50% ranges held 50 to 54%, 80% ranges 79 to 82%. They are wide (3 days ahead the 80% range is about 1.4 times the price): that is the market.
       waiting for 10% off instead of buying now, 3 days: from an 80% chance (46% of cases) the price paid fell about 7% on average and was lower 94% of the time; from 70 to 80% it broke even;
         under 50% waiting cost about 17% more on average, because prices that do not dip often climb. 1 day: about -9% and +7 to +9%; 7 days: about -6% and +14%.
-        So "wait" is said from 80% and "buy now" under 50%. The first line, 70%, was moved after seeing these bands; the live record is the real test of it.
+        In between it is close: 1 day -1 to -2%, 3 days about +4%, 7 days +8 to +12%. So "wait" is said from 80% and "buy now" under 50%. The first line, 70%, was moved after seeing these bands; the live record is the real test of it.
       gold, top 5% of items by chance of a rise: bought at once and sold 3 days later +31 to 34% a trade on average, typical +16 to 18%, 7 in 10 paid. Bought 2 to 6 hours later the typical
         trade makes only +2 to 6%, and 6 to 12 hours later it LOSES 3 to 7%. 1-day trades lose unless bought at once. Assumes every unit sells at that day's lowest listing.
   - What it leans on: distance from the recent average and the 7-day middle, the price on the other houses, height above the 14-day low. Stock and sales add little.
