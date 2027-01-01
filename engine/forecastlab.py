@@ -54,7 +54,7 @@ class LabCfg:
     min_test_days: int = 10        # fewer test days prove nothing
     pick_share: float = 0.05       # the gold test buys the top 5% of each day's cases
     wait_at: float = 0.80          # "wait" is said from this chance of 10% cheaper ...
-    buy_below: float = 0.50        # ... and "buy now" under this one; in between waiting about breaks even (measured Jan 1 2027, by band)
+    buy_below: float = 0.50        # ... and "buy now" under this one; in between it is close (measured Jan 1 2027, by band)
     min_price: float = 0.05        # ... among items worth at least 5 silver
     min_sold: float = 20.0         # ... that were seen selling 20+ units the day before, so a stack can be sold again
     seed: int = 7
