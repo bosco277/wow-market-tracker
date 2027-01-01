@@ -665,14 +665,10 @@ with tab_house:
 
 ct, cvend = pd.DataFrame(), pd.Series(dtype="float64")     # the Crafting table, also used by the Watch list tab
 
-# Arcane Salvager (v0.7.83): set on the Disenchant tab, used by the Crafting tab too. Kept in the page address (salv=10 = used, 10% extra); a click is in session_state before the page runs again
-DE_SALV_Q = str(st.query_params.get("salv", "")).strip()
-try:
-    DE_BONUS_Q = min(max(float(DE_SALV_Q or 0), 0.0), 100.0)
-except ValueError:
-    DE_SALV_Q, DE_BONUS_Q = "", 0.0
-de_salv = bool(st.session_state.get("de_salv", bool(DE_SALV_Q)))
-de_bonus = float(st.session_state.get("de_bonus", DE_BONUS_Q) or 0.0) / 100.0
+# Arcane Salvager (v0.7.84: its measured effect, no percentage to fill in): ticked on the Disenchant tab, used by the Crafting tab too. Kept in the page address (salv=1; any older salv=... also means
+# used); a click is in session_state before the page runs again
+DE_SALV_Q = bool(str(st.query_params.get("salv", "")).strip())
+de_salv = bool(st.session_state.get("de_salv", DE_SALV_Q))
 
 # ---------------------------------------------------------------- Crafting (v0.7.63; v0.7.64 per craft; v0.7.67 buy-or-craft tree, gold per hour, batch)
 with tab_craft:
@@ -700,7 +696,7 @@ with tab_craft:
             st.query_params["de"] = "1" if de_can else ""
         except Exception:
             pass
-        de_args = (de_bonus, de_can, de_salv)
+        de_args = (de_can, de_salv)
         known_vendor = [n for n in CR.VENDOR_REAGENTS if n.lower() in {v.lower() for v in CR.item_names(cin["items"]).values()}]
         v1, v2 = st.columns(2)
         vadd_text = v1.text_input("Also bought from a vendor (item names, separated by commas)", value=str(st.query_params.get("vadd", "")), key="craft_vadd",
@@ -756,9 +752,9 @@ with tab_craft:
                 st.caption("Gear sales are an estimate. Blizzard does not say whether a listing was bought or taken down, so for gear 'Sold/day' is the low count and 'Gear sold/day, at most' the high one. "
                            "A suggested batch of gear is held to the low count, because every piece needs its own buyer. Gear with no sale on a typical day is listed below everything profitable that does sell: its profit is only an asking price. Gear that was not listed on enough days keeps its vendor price.")
             if ct["de_value_typ"].notna().any():
-                st.caption("'Disenchant profit' = what the craft's dust, essences, shards or crystals sell for after the cut, less the cost to craft. The odds are published ones that nobody has confirmed "
-                           "on Forever, so it is an estimate; epics count as one Nexus Crystal. " +
-                           (f"An Arcane Salvager is counted with {de_bonus:.0%} extra materials; one is taken off each batch that is sold disenchanted. " if de_salv else "No Arcane Salvager is counted (set it on the Disenchant tab). ") +
+                st.caption("'Disenchant profit' = what the craft's dust, essences, shards or crystals sell for after the cut, less the cost to craft. It is an average: the odds were checked against about "
+                           "1,400 real disenchants on Forever, but single items swing a lot. Epics count as one Nexus Crystal, which nobody has confirmed. " +
+                           ("An Arcane Salvager is counted: up to one more dust or essence from green gear, nothing extra from blue; one is taken off each batch of green gear that is sold disenchanted. " if de_salv else "No Arcane Salvager is counted (set it on the Disenchant tab). ") +
                            "'Not checked' = the item is not in the game files and was never seen listed here, so try one before making more; such a craft is never picked as 'Disenchant' by itself. "
                            "When disenchanting is the best sale, 'Sold/day' = how many of the item a day the sales of its main material would take.")
         if cin["times"].empty:
@@ -856,10 +852,10 @@ with tab_de:
     de_gear, de_ids, de_book = DE.gear_table(cin["items"]), DE.material_ids(cin["items"]), load("de_now", HOUSE)
     e1, e2, e3 = st.columns(3)
     de_margin = e1.slider("Profit over what you pay, at least (%)", 0, 100, 15, 5, key="de_margin", help="Sets 'Pay at most'. Some room is wise: the odds are averages and material prices move.") / 100.0
-    salv = e2.checkbox("I use an Arcane Salvager", value=bool(DE_SALV_Q), key="de_salv", help="The camp item that makes disenchanting more efficient (Enchanting 140). Sit by the fire for a minute; the buff lasts an hour.")
-    salv_bonus = e3.number_input("Extra materials from it (%)", 0.0, 100.0, DE_BONUS_Q, 1.0, key="de_bonus", help="The game gives no number and nobody has published one, so it starts at 0. Fill in what you measure.")
+    salv = e2.checkbox("I use an Arcane Salvager", value=DE_SALV_Q, key="de_salv", help="The camp item that makes disenchanting more efficient (Enchanting 140). Sit by the fire for a minute; the buff lasts an hour. "
+                       "Counted over about 1,000 disenchants: green gear gives up to one more dust or essence (1-2 becomes 1-3, 2-5 becomes 2-6). Shards stay the same, so blue gear gains nothing.")
     try:
-        st.query_params["salv"] = f"{float(salv_bonus or 0):g}" if salv else ""
+        st.query_params["salv"] = "1" if salv else ""
     except Exception:
         pass
     de_qual = e1.multiselect("Quality", [DE.UNCOMMON, DE.RARE, DE.EPIC], key="de_quality", help="Leave empty for all.")
@@ -869,21 +865,20 @@ with tab_de:
     dhist, _ = CR.history(cin["daily"], HOUSE)
     de_typ = dhist.groupby("item_id")["price_day"].median() if len(dhist) else pd.Series(dtype="float64")
     de_price = DE.lower_of(CR.now_prices(load("book_now", HOUSE)), de_typ)
-    used = float(salv_bonus or 0) / 100.0 if salv else 0.0
     if de_gear.empty or not de_ids:
         st.info("No item data found. The 'Forever tables' workflow writes it (tables/forever_items.csv.gz).")
     elif de_book.empty:
         st.info("No gear listings stored for this house yet. The next refresh with new auction data writes them (about once an hour).")
     else:
-        dt = DE.bargains(de_book, de_gear, DE.worth(DE.units(de_gear, de_ids, used), de_price, dcut), de_margin)
+        dt = DE.bargains(de_book, de_gear, DE.worth(DE.units(de_gear, de_ids, salv), de_price, dcut), de_margin, salv)
         dt = dt[(dt["Quality"].isin(de_qual) if de_qual else True) & dt["Item"].astype(str).str.lower().str.contains(de_query.strip().lower(), regex=False) & ((dt["Note"] == "") | (not de_sure))]
         st.caption(f"Listings as of {lib.et_text(de_book['ts'].max())}. About half of such bargains are gone by the next hourly snapshot, so check the live price. Worth = the average materials at the lower of "
                    f"their price now and their typical price, after the {dcut:.0%} cut.")
-        st.caption("Every value is an estimate: the odds are published ones that nobody has confirmed on Forever, and single items swing a lot around the average. Epics count as one Nexus Crystal.")
+        st.caption("Every value is an average, and single items swing a lot around it. The odds were checked against about 1,400 real disenchants on Forever; few of those were greens of item level 31 to 40 or 56 and up, or blues under 56. Epics count as one Nexus Crystal, which nobody has confirmed.")
         if dt.empty:
             st.info("Nothing is listed far enough under its value right now.")
         else:
-            salv_cost = DE.salvager_cost(de_ids, de_price) if salv else 0.0
+            salv_cost = DE.salvager_cost(de_ids, de_price) if salv and (dt["Quality"] == DE.UNCOMMON).any() else 0.0
             n1, n2, n3 = st.columns(3)
             n1.metric("Gear at or under 'Pay at most'", f"{int(dt['Listed at that price or less (units)'].sum()):,}")
             n2.metric("Gold needed to buy it all", lib.gsc(float(dt["Cost (g)"].sum())))
@@ -894,7 +889,7 @@ with tab_de:
             auctionator_export(dt, f"WMD Disenchant {HOUSE}", exact=False)
     if de_ids:
         with st.expander("What gear turns into, and what that is worth here"):
-            ot = DE.odds_table(de_ids, de_price, dcut, used)
+            ot = DE.odds_table(de_ids, de_price, dcut, salv)
             st.dataframe(gold_text(ot), hide_index=True, **WIDE, column_config=column_config(ot))
             st.caption("By item level, not the level needed to wear it. Gear the game files mark as not disenchantable (enchanter-made wands, most PvP rewards) is left out everywhere.")
 

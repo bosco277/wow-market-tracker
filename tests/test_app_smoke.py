@@ -549,9 +549,9 @@ class TestCraftingTab(unittest.TestCase):
         sell = next(x for x, k in st.seen if "Per craft after cut, typical (g)" in x)
         self.assertAlmostEqual(sell.iloc[0]["Per unit, now (g)"], 9.0)
 
-    def disenchant_data(self):
+    def disenchant_data(self, **kw):
         from test_craft import shirt_world
-        items, recipes, reagents, daily, book_now = shirt_world()
+        items, recipes, reagents, daily, book_now = shirt_world(**kw)
         items.loc[items["item_id"] == 4, ["item_id", "name"]] = [252486, "Shirt"]                       # an id the game files say can be disenchanted
         recipes["crafted_item_id"] = recipes["crafted_item_id"].replace(4, 252486)
         d = craft_data()
@@ -564,14 +564,16 @@ class TestCraftingTab(unittest.TestCase):
 
     def test_the_disenchant_tab_and_the_crafting_figure(self):
         Any.calls.clear()
-        st = run_app(self.disenchant_data(), houses_json=HOUSES_JSON, selected_row=None, query={"de": "1", "salv": "10"})
+        worth = 0.95 * (0.75 * 2 * 0.1 + 0.20 * 2 * 20 + 0.05 * 10)                                        # 1-3 dust or essence with the Salvager, one shard
+        st = run_app(self.disenchant_data(quality="Uncommon"), houses_json=HOUSES_JSON, selected_row=None, query={"de": "1", "salv": "10"})
         t = next(x for x, k in st.seen if "Pay at most (g)" in x)
-        self.assertEqual((t.iloc[0]["Item"], t.iloc[0]["Listed at that price or less (units)"]), ("Shirt", 4))
-        self.assertAlmostEqual(t.iloc[0]["Worth disenchanted (g)"], 10 * 0.95 * 1.1)
+        self.assertEqual((t.iloc[0]["Item"], t.iloc[0]["Listed at that price or less (units)"]), ("Shirt", 3))
+        self.assertAlmostEqual(t.iloc[0]["Worth disenchanted (g)"], worth)
+        self.assertIn("1-3 Vision Dust", t.iloc[0]["Turns into"])
         r = next(x for x, k in st.seen if "Profit, typical (g)" in x).set_index("Item crafted").loc["Shirt (Sew Shirt)"]
         self.assertEqual(r["Sell to"], "Disenchant")
-        self.assertAlmostEqual(r["Sells for, typical (g)"], 10 * 0.95 * 1.1)                            # the Salvager set on the other tab counts here too
-        self.assertEqual((st.query_params.get("de"), st.query_params.get("salv")), ("1", "10"))
+        self.assertAlmostEqual(r["Sells for, typical (g)"], worth)                                          # the Salvager set on the other tab counts here too
+        self.assertEqual((st.query_params.get("de"), st.query_params.get("salv")), ("1", "1"))                     # an older address with a percentage still means: used
         lst = next(str(a[0]) for n, a, k in Any.calls if n == "code" and a and str(a[0]).startswith("WMD Disenchant 110"))
         self.assertTrue(lst.endswith("^Shirt"), lst)                                                    # no quotes, so a search also finds suffixed versions
 

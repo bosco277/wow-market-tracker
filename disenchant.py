@@ -1,13 +1,15 @@
-"""What a piece of gear is worth disenchanted on WoW Forever (v0.7.83). Used by the Crafting and Disenchant tabs, by the derive job (the newest listings, de_now) and by the report
+"""What a piece of gear is worth disenchanted on WoW Forever (v0.7.83; v0.7.84 checked against real disenchants). Used by the Crafting and Disenchant tabs, by the derive job (the newest listings, de_now) and by the report
 tools/forever_disenchant_report.py. Only needs numpy and pandas.
 
 Groups: by ITEM level, quality and weapon / armor, as in Forever's client (table ItemDisenchantLoot, build 1.60.1.71619; no enchanting skill is required for any group). The client does not hold
-what comes out: that is decided on the server. The materials, amounts and chances below are published ones (rankedboost's Forever page, same item level groups; it does not say whether they were
-measured on Forever); blue, epic and level 61+ follow the older games. So every value is an ESTIMATE until it is checked against real disenchants. Epics of level 56+ count as ONE Nexus Crystal.
+what comes out: that is decided on the server. The materials, amounts and chances below are published ones (rankedboost's Forever page, same item level groups); blue, epic and level 61+ follow the
+older games. v0.7.84 compared them with 1,374 disenchants made on Forever (analysis/2027-01-01-disenchant-odds): they fit where there are enough, except that green WEAPONS of item level 21 to 30 give
+Greater Magic Essence, not an astral one. Hardly counted yet: greens of level 31 to 40 and 56+, blues under 56, epics (none at all). Epics of level 56+ count as ONE Nexus Crystal.
 Which items can be disenchanted: the client's "no disenchant" flag (ItemSparse Flags_0, bit 0x8000), kept in engine/forever_disenchant_flags.csv. Most old gear is not in the client's table. Of the
 1,145 tradeable (bind on equip) pieces that are, 11 cannot be disenchanted (enchanter-made wands and a few odd ones), so gear seen on the auction house counts as fine; gear that is neither in the
 table nor ever seen listed is NOT CHECKED.
-The camp item Arcane Salvager gives "Boosted Disenchanting": "chance of bonus disenchanting output is increased". Nobody has published how much, so it enters as a player-set bonus, 0 by default.
+The camp item Arcane Salvager gives "Boosted Disenchanting". Counted over 1,036 disenchants: the most dust or essence a green gives goes up by one (1-2 becomes 1-3, 2-5 becomes 2-6), every amount
+about equally likely; the chances stay the same and a shard stays one shard. So it adds nothing to blue gear; for epics it is not known and nothing is added.
 """
 from __future__ import annotations
 
@@ -32,6 +34,7 @@ GREEN: List[tuple] = [
     (60, "Illusion Dust", (1, 2), "Greater Eternal Essence", (1, 2), "Large Brilliant Shard", 0.05, 0.03, 0.20, 0.75, 0.22),
     (99, "Illusion Dust", (2, 5), "Greater Eternal Essence", (2, 3), "Large Brilliant Shard", 0.05, 0.03, 0.20, 0.75, 0.22),
 ]
+WEAPON_ESSENCE = {25: "Greater Magic Essence", 30: "Greater Magic Essence"}      # by top item level: green weapons that give another essence than armor of the same level
 BLUE = [(25, "Small Glimmering Shard"), (30, "Large Glimmering Shard"), (35, "Small Glowing Shard"), (40, "Large Glowing Shard"), (45, "Small Radiant Shard"), (50, "Large Radiant Shard"),
         (55, "Small Brilliant Shard"), (99, "Large Brilliant Shard")]
 PURPLE = [(45, "Small Radiant Shard", 3.0), (50, "Large Radiant Shard", 3.0), (55, "Small Brilliant Shard", 3.0), (99, "Nexus Crystal", 1.0)]      # one crystal until someone counts
@@ -44,20 +47,21 @@ NOW_COLUMNS = ["item_id", "price_gold", "quantity", "listings", "ts"]
 KEEP_UP_TO = 2.5                                                 # listings dearer than this many times the value are not stored
 
 
-def _green(item_level: float, weapon: bool) -> List[tuple]:
-    """[(chance, least, most, material)] of a green item."""
-    _, dust, d, ess, e, shard, sa, sw, ea, ew, dw = next(g for g in GREEN if item_level <= g[0])
+def _green(item_level: float, weapon: bool, salvager: bool = False) -> List[tuple]:
+    """[(chance, least, most, material)] of a green item; with an Arcane Salvager the most dust or essence is one higher."""
+    top, dust, d, ess, e, shard, sa, sw, ea, ew, dw = next(g for g in GREEN if item_level <= g[0])
     s, es = (sw, ew) if weapon else (sa, ea)
-    return [(dw if weapon else 1 - s - es, d[0], d[1], dust), (es, e[0], e[1], ess)] + ([(s, 1, 1, shard)] if shard and s else [])
+    ess, more = WEAPON_ESSENCE.get(top, ess) if weapon else ess, int(bool(salvager))
+    return [(dw if weapon else 1 - s - es, d[0], d[1] + more, dust), (es, e[0], e[1] + more, ess)] + ([(s, 1, 1, shard)] if shard and s else [])
 
 
-def outcome(quality: str, item_class: str, item_level: float) -> Dict[str, float]:
+def outcome(quality: str, item_class: str, item_level: float, salvager: bool = False) -> Dict[str, float]:
     """{material: average number per item}; empty when it cannot be disenchanted (common, no level, outside the client's groups)."""
     if item_class not in ("Weapon", "Armor") or item_level is None or not np.isfinite(item_level) or not 5 <= item_level <= 99:
         return {}
     q = str(quality).strip().capitalize()
     if q == UNCOMMON:
-        return {m: p * (a + b) / 2 for p, a, b, m in _green(item_level, item_class == "Weapon")}
+        return {m: p * (a + b) / 2 for p, a, b, m in _green(item_level, item_class == "Weapon", salvager)}
     if q == RARE:
         m = next(b[1] for b in BLUE if item_level <= b[0])
         return {m: 0.995, "Nexus Crystal": 0.005} if item_level > 55 else {m: 1.0}
@@ -67,11 +71,11 @@ def outcome(quality: str, item_class: str, item_level: float) -> Dict[str, float
     return {}
 
 
-def turns_into(quality: str, item_class: str, item_level: float) -> str:
+def turns_into(quality: str, item_class: str, item_level: float, salvager: bool = False) -> str:
     """'75% 1-2 Soul Dust, 20% 1-2 Greater Astral Essence, 5% 1 Large Glimmering Shard', or '1 Large Glowing Shard' when it is (almost) always the same."""
     o = outcome(quality, item_class, item_level)
     if o and str(quality).strip().capitalize() == UNCOMMON:
-        return ", ".join(f"{p:.0%} {a if a == b else f'{a}-{b}'} {m}" for p, a, b, m in sorted(_green(item_level, item_class == "Weapon"), reverse=True))
+        return ", ".join(f"{p:.0%} {a if a == b else f'{a}-{b}'} {m}" for p, a, b, m in sorted(_green(item_level, item_class == "Weapon", salvager), reverse=True))
     return ", ".join(f"{max(round(n), 1)} {m}" for m, n in o.items() if n >= MINOR)
 
 
@@ -108,13 +112,13 @@ def seen_listed(note: pd.Series, quality: pd.Series) -> pd.Series:
     return note.mask(note == UNCHECKED, "").mask(quality == EPIC, EPIC_NOTE)
 
 
-def units(gear: pd.DataFrame, ids: Dict[str, int], bonus: float = 0.0) -> pd.DataFrame:
-    """Item x material id: the average number of each material per item. bonus = extra output, 0.1 = 10% more. An item whose material is not in the item data is left out."""
+def units(gear: pd.DataFrame, ids: Dict[str, int], salvager: bool = False) -> pd.DataFrame:
+    """Item x material id: the average number of each material per item, with or without an Arcane Salvager. An item whose material is not in the item data is left out."""
     rows, index = [], []
     for i, q, c, l in zip(gear.index, gear["quality"], gear["item_class"], gear["item_level"]):
-        o = outcome(q, c, l)
+        o = outcome(q, c, l, salvager)
         if all(m in ids or n < MINOR for m, n in o.items()):
-            rows.append({ids[m]: n * (1 + bonus) for m, n in o.items() if m in ids})
+            rows.append({ids[m]: n for m, n in o.items() if m in ids})
             index.append(int(i))
     return pd.DataFrame(rows, index=index, columns=sorted(ids.values()), dtype="float64").fillna(0.0)
 
@@ -137,7 +141,7 @@ def salvager_cost(ids: Dict[str, int], prices: pd.Series) -> float:
     return float(sum(n * float(prices.get(ids.get(m, -1), np.nan)) for m, n in SALVAGER.items()))
 
 
-def odds_table(ids: Dict[str, int], prices: pd.Series, cut: float, bonus: float = 0.0) -> pd.DataFrame:
+def odds_table(ids: Dict[str, int], prices: pd.Series, cut: float, salvager: bool = False) -> pd.DataFrame:
     """What gear turns into and what that is worth, per quality, kind and item level group."""
     rows, low = [], 5
     for top in [g[0] for g in GREEN]:
@@ -146,8 +150,8 @@ def odds_table(ids: Dict[str, int], prices: pd.Series, cut: float, bonus: float 
             rows += [(q, c if q == UNCOMMON else "Weapon or armor", f"{low}-{top}" if top < 99 else f"{low} and up", top, c) for c in kinds if outcome(q, c, top)]
         low = top + 1
     g = pd.DataFrame(rows, columns=["quality", "kind", "levels", "item_level", "item_class"])
-    v = worth(units(g, ids, bonus), prices, cut).reindex(g.index)
-    return pd.DataFrame({"Quality": g["quality"], "Kind": g["kind"], "Item levels": g["levels"], "Turns into": [turns_into(q, c, l) for q, c, l in zip(g["quality"], g["item_class"], g["item_level"])],
+    v = worth(units(g, ids, salvager), prices, cut).reindex(g.index)
+    return pd.DataFrame({"Quality": g["quality"], "Kind": g["kind"], "Item levels": g["levels"], "Turns into": [turns_into(q, c, l, salvager) for q, c, l in zip(g["quality"], g["item_class"], g["item_level"])],
                          "Worth disenchanted (g)": v}).sort_values("Quality", key=lambda s: s.map({UNCOMMON: 0, RARE: 1, EPIC: 2}), kind="mergesort").reset_index(drop=True)
 
 
@@ -167,7 +171,7 @@ def levels(df: pd.DataFrame, ts, ceiling: pd.Series) -> pd.DataFrame:
 BARGAIN_COLUMNS = ["Item", "Quality", "Item level", "Turns into", "Lowest listed (g)", "Worth disenchanted (g)", "Pay at most (g)", "Listed at that price or less (units)", "Cost (g)", "Profit (g)", "Note"]
 
 
-def bargains(now: Optional[pd.DataFrame], gear: pd.DataFrame, values: pd.Series, margin: float) -> pd.DataFrame:
+def bargains(now: Optional[pd.DataFrame], gear: pd.DataFrame, values: pd.Series, margin: float, salvager: bool = False) -> pd.DataFrame:
     """Gear listed for less than it is worth disenchanted: pay at most = value / (1 + margin); cost and profit are for every unit listed at that price or less. Best profit first."""
     none = pd.DataFrame(columns=["_id"] + BARGAIN_COLUMNS)
     if now is None or not len(now) or "price_gold" not in now.columns:
@@ -181,6 +185,6 @@ def bargains(now: Optional[pd.DataFrame], gear: pd.DataFrame, values: pd.Series,
     d = d.assign(cost=d["price_gold"] * d["quantity"], gain=(d["v"] - d["price_gold"]) * d["quantity"])
     g = d.groupby("item_id").agg(low=("price_gold", "min"), v=("v", "first"), most=("most", "first"), units=("quantity", "sum"), cost=("cost", "sum"), gain=("gain", "sum"))
     x = gear.loc[g.index]
-    out = pd.DataFrame([g.index.astype(int), x["name"], x["quality"], x["item_level"], [turns_into(q, c, l) for q, c, l in zip(x["quality"], x["item_class"], x["item_level"])],
+    out = pd.DataFrame([g.index.astype(int), x["name"], x["quality"], x["item_level"], [turns_into(q, c, l, salvager) for q, c, l in zip(x["quality"], x["item_class"], x["item_level"])],
                         g["low"], g["v"], g["most"], g["units"], g["cost"], g["gain"], seen_listed(x["note"], x["quality"])], index=none.columns).T.infer_objects()
     return out.sort_values("Profit (g)", ascending=False, kind="mergesort").reset_index(drop=True)

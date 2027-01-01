@@ -42,6 +42,25 @@ class TestOutcome(unittest.TestCase):
             self.assertEqual(DE.outcome(q, c, l), {})
             self.assertEqual(DE.turns_into(q, c, l), "")
 
+    def test_green_weapons_of_level_21_to_30_give_greater_magic_essence(self):
+        for level in (21, 25, 26, 30):
+            o = DE.outcome("Uncommon", "Weapon", level)
+            self.assertIn("Greater Magic Essence", o)
+            self.assertFalse([m for m in o if "Astral" in m])
+            self.assertFalse([m for m in DE.outcome("Uncommon", "Armor", level) if "Magic" in m])
+        self.assertIn("Lesser Mystic Essence", DE.outcome("Uncommon", "Weapon", 31))
+        self.assertIn("Lesser Magic Essence", DE.outcome("Uncommon", "Weapon", 15))
+
+    def test_the_salvager_adds_one_to_the_most_dust_and_essence_and_nothing_to_shards(self):
+        self.assertEqual(DE.turns_into("Uncommon", "Armor", 45, True), "75% 2-6 Vision Dust, 20% 1-3 Lesser Nether Essence, 5% 1 Small Radiant Shard")
+        a, b = DE.outcome("Uncommon", "Weapon", 50), DE.outcome("Uncommon", "Weapon", 50, True)
+        self.assertAlmostEqual(b["Greater Nether Essence"] / a["Greater Nether Essence"], 2 / 1.5)
+        self.assertEqual(b["Large Radiant Shard"], a["Large Radiant Shard"])
+        for q in ("Rare", "Epic"):
+            self.assertEqual(DE.outcome(q, "Armor", 60), DE.outcome(q, "Armor", 60, True))
+        for g in DE.GREEN:
+            self.assertAlmostEqual(sum(p for p, *_ in DE._green(g[0], True, True)), 1.0, places=6)
+
     def test_the_words(self):
         self.assertEqual(DE.turns_into("Uncommon", "Armor", 30), "75% 1-2 Soul Dust, 20% 1-2 Greater Astral Essence, 5% 1 Large Glimmering Shard")
         self.assertEqual(DE.turns_into("Rare", "Armor", 60), "1 Large Brilliant Shard")
@@ -67,12 +86,14 @@ class TestGear(unittest.TestCase):
         self.assertTrue(f[252486])                                                                 # Ironfeather Leggings
         self.assertTrue(DE.gear_table(pd.DataFrame()).empty)
 
-    def test_worth_after_the_cut_with_a_bonus_and_without_a_price(self):
+    def test_worth_after_the_cut_with_a_salvager_and_without_a_price(self):
         g = DE.gear_table(GEAR, CAN)
         v = DE.worth(DE.units(g, IDS), ONE * 2, 0.05)
         self.assertAlmostEqual(v[1], 1.9)
         self.assertAlmostEqual(v[2], (0.20 * 1.5 + 0.75 * 1.5 + 0.05) * 2 * 0.95)
-        self.assertAlmostEqual(DE.worth(DE.units(g, IDS, 0.1), ONE * 2, 0.05)[1], 2.09)
+        more = DE.worth(DE.units(g, IDS, True), ONE * 2, 0.05)
+        self.assertAlmostEqual(more[1], 1.9)                                                       # a blue: one shard either way
+        self.assertAlmostEqual(more[2], (0.20 * 2 + 0.75 * 2 + 0.05) * 2 * 0.95)
         v = DE.worth(DE.units(g, IDS), ONE.drop(IDS["Large Glowing Shard"]), 0.05)
         self.assertTrue(np.isnan(v[1]))                                                            # its shard has no price: no value, never a guess
         self.assertTrue(np.isfinite(v[2]))
@@ -87,6 +108,10 @@ class TestGear(unittest.TestCase):
         t = DE.odds_table(IDS, ONE, 0.0)
         self.assertEqual(len(t), 2 * len(DE.GREEN) + len(DE.GREEN) + 6)                            # greens by kind, blues, epics from level 41
         self.assertTrue(t["Worth disenchanted (g)"].notna().all())
+        s = DE.odds_table(IDS, ONE, 0.0, True)
+        green = t["Quality"] == "Uncommon"
+        self.assertTrue((s["Worth disenchanted (g)"] > t["Worth disenchanted (g)"])[green].all())
+        self.assertTrue((s["Turns into"] == t["Turns into"])[~green].all())
 
 
 class TestListings(unittest.TestCase):
