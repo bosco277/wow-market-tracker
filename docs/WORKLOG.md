@@ -5,10 +5,10 @@ Newest entry first. Each entry starts with what waits for the owner.
 ## Jan 1 2027 (daytime: everything merged and switched on)
 
 **Waiting for the owner**
-1. Merge `claude/quick-derive-cache` (v0.7.78, pull request 5). It fixes two faults the first live round showed (below). Nothing to do afterwards.
+1. Merge `claude/retail-hint-check` (v0.7.79). It adds the retail test and its results; nothing in the app changes.
 2. Retail is off, so the Cloudflare timers that start the retail jobs "Daily Data Compaction" and "Daily chain" can be removed whenever convenient; their runs now do nothing. Keep the ones
    for "Hourly Auction Extractor" and "Forever derive".
-3. Still open, no rush: should the app also list items to buy for resale?
+3. Still open, no rush: should the app also list items to buy for resale? And should "either way" become "lean: buy now" for 7 days ahead when the chance is 50 to 70%?
 
 **Done, at the owner's request**
 - Merged pull requests 2, 3 and 4 into `main` (v0.7.75 to v0.7.77). All 1,205 tests passed on that exact code first. This was a one-time instruction: the owner still merges everything else.
@@ -16,11 +16,21 @@ Newest entry first. Each entry starts with what waits for the owner.
 - Watched the 15:30 UTC round on the new code: clock, fetch and refresh all succeeded, and the clock started "Forever tables", which GitHub's own timer had not done 6 hours after its time.
 - Then set the repository variable `RETAIL_JOBS` to `off`. The 11:00 AM Eastern round then ran without retail: retail skipped, fetch and refresh fine. No stored retail data was touched. Deleting the variable switches retail back on.
 
+- Merged pull request 5 (v0.7.78) as well.
+- Ran the retail test the owner agreed to (part 1 only: does "wait or buy now" hold up on retail?), report-only, once.
+
+**The retail test: the hint holds** (`analysis/2027-01-01-retail-hint-check`)
+- The pass mark was written down and committed before the run. Passed for 1, 3 and 7 days ahead, at all four forecast hours, in every test week.
+- 3 days ahead: waiting when told to wait was 8 to 9% cheaper (Forever 7%); waiting when told to buy now cost 14 to 17% more (Forever 17 to 18%).
+- That second number is an average. It comes from the items that jump; in many cases waiting still ends up a little cheaper.
+- No sign that Forever needs a different model.
+
+**Next, in the order agreed**: gear auctions (first a report on what the data holds), then saved watch lists, then Discord alerts, and the rest of the retail test in late January.
+
 **What was found: two faults in v0.7.75, both fixed in pull request 5**
 - GitHub no longer lets a job started by another job's completion keep files for the next run. The half-hourly refresh therefore started again from the morning's full rebuild every time. The
   numbers were right; the work was wasted. Now the fetch starts the refresh directly. Tried for real from the branch: 12 houses saved, work kept.
-- GitHub does not run the failure alert after a job that another job started, so a failed daily job would have gone unreported. Now the clock checks those jobs every half hour. Until pull
-  request 5 is merged, such a failure shows only on the Actions page.
+- GitHub does not run the failure alert after a job that another job started, so a failed daily job would have gone unreported. Now the clock checks those jobs every half hour.
 
 **Judgment calls**
 - The fix for the first fault does not use GitHub's override (`cache-mode: write`), because that switches off a protection.

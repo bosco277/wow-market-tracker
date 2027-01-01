@@ -1321,3 +1321,13 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   - Also found: GitHub does not start "Forever failure alert" after a run that another workflow started (seen: no alert run followed the first directly started derive). So since v0.7.75 a
     failure of a daily job started by the clock would have gone unreported. Now the clock job also runs tools/forever_alert_sweep.py every 30 minutes: it reads the newest finished run of the
     derive, compact, tables, daily tables and forecasts on main and opens, comments on or closes the same issues. A run is never reported twice. New jobs go in WATCHED (a test checks it).
+* v0.7.79 (Jan 1 2027): THE WAIT / BUY-NOW HINT, CHECKED ON RETAIL. Nothing in the app changes.
+  - Why: the 80% and 50% lines (v0.7.76) were picked after seeing three weeks of Forever results. Retail (Oct 27 to Dec 31, about 3,000 items) had no part in that choice.
+  - The rule was committed before the run: same model and lines, nothing tuned; each half must be right on average, on 70%+ of the unseen days and in every test week; 3 days ahead counts most, at all
+    four hours. forecastlab.check_hint prints it in every lab report.
+  - Result: holds at 1, 3 and 7 days, at all four hours. 3 days: told to wait -8 to -9% (Forever -7%), told to buy now +14 to +17% (Forever +17 to +18%). Lines stay as they are.
+  - The cost of waiting against "buy now" comes from a minority of items that jump: 65% of the retail cases were still a little cheaper (Forever 38 to 39%).
+  - 7 days ahead, 50 to 70%: waiting cost 8 to 19% on both markets, so "either way" leans to buying now there. Not changed; for the owner to decide.
+  - No better model found: 7 days ahead a recent average equals the model on retail (0.83 to 0.87 against 0.83 to 0.85 of "no change"), not on Forever (0.84 to 0.85 against 0.80 to 0.81).
+  - How: tools/forever_forecast_lab.py --market retail (box `market` in the workflow). Reads engine/hourly/, item_daily and item_groups of the retail dataset; report only. Missing there: other houses,
+    buy20, active_share; sold_day stands in for sold_low_day. Full numbers: analysis/2027-01-01-retail-hint-check.
