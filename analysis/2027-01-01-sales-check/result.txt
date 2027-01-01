@@ -10,6 +10,18 @@
   in the high count: 40% (90% range 25% to 58%); the same at other times, by luck: 10%
   hours the matched ones had been seen listed: middle 2
 
+### gear, real buys to disenchant one at a time: 1,076 pieces, 48 items, 17 days (0 trades of several pieces left out)
+  what we called them: never seen 34%, relisted 25%, left 23%, ran out 14%, up 4%, still up 0%
+  in the low count: 15% (90% range 8% to 22%); the same at other times, by luck: 1%
+  in the high count: 47% (90% range 40% to 53%); the same at other times, by luck: 8%
+  hours the matched ones had been seen listed: middle 1
+
+### gear, real buys for anything else one at a time: 188 pieces, 39 items, 17 days (32 trades of several pieces left out)
+  what we called them: never seen 33%, left 31%, ran out 16%, relisted 15%, still up 5%
+  in the low count: 11% (90% range 7% to 14%); the same at other times, by luck: 4%
+  in the high count: 45% (90% range 32% to 56%); the same at other times, by luck: 11%
+  hours the matched ones had been seen listed: middle 1
+
 ### commodities, real buys: 704 in 646 item-hours; the owner's units are 0.02% of all sales we count for these items
   sold_low  rises by 44% of the units (90% range 38% to 50%); at other times 42%
   sold_est  rises by 50% of the units (90% range 39% to 59%); at other times 47%

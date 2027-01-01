@@ -57,6 +57,21 @@ def best_house(trend, daily):
     return d.dropna(subset=["diff"]).groupby("house")["diff"].agg(["median", "size"]).sort_values("median")
 
 
+def mark(ev, ledger, near=pd.Timedelta(minutes=2)):
+    """ev with `marked`: the gear purchases that are in the add-on's own list of things bought to disenchant (same item, at most two minutes apart; each entry covers its number of pieces)."""
+    left = {}
+    for b in ledger:
+        left.setdefault(int(b["id"]), []).append([pd.Timestamp(int(b["at"]), unit="s"), float(b.get("n") or 1)])
+    out = np.zeros(len(ev), bool)
+    for k, e in enumerate(ev.itertuples()):
+        c = [x for x in left.get(e.item_id, ()) if x[1] > 0 and abs(x[0] - e.ts) <= near] if e.kind == "buy" and e.single else []
+        if c:
+            x = min(c, key=lambda x: abs(x[0] - e.ts))
+            x[1] -= e.units
+            out[k] = True
+    return ev.assign(marked=out)
+
+
 def price_book(text):
     """The add-on's price table of the realm: several tables in the file are called "prices"; the real one has items with a 'trend'."""
     for m in re.finditer(r'\["prices"\]\s*=\s*\{', text):
@@ -194,7 +209,7 @@ def spread(day, fn, n=300):
     return np.nanquantile(x, [0.05, 0.95])
 
 
-def gear_report(ev, lst):
+def gear_report(ev, lst, what=""):
     """Prints what the app called every gear purchase and sale that really happened, next to the same look-up at times when the owner did not trade (luck).
     Only pieces traded one at a time: for several at once the add-on keeps one price for all, which fits no single listing."""
     for kind in ("buy", "sale"):
@@ -205,7 +220,7 @@ def gear_report(ev, lst):
         m = match_gear(one, lst)
         luck = pd.concat([match_gear(one.assign(ts=one["ts"] + s * HOUR), lst) for s in SHIFTS])
         day = m["ts"].dt.floor("D").to_numpy()
-        print(f"\n### gear, real {kind}s one at a time: {len(m):,} pieces, {one['item_id'].nunique()} items, {len(set(day))} days ({len(e) - len(one)} trades of several pieces left out)")
+        print(f"\n### gear, real {kind}s{what} one at a time: {len(m):,} pieces, {one['item_id'].nunique()} items, {len(set(day))} days ({len(e) - len(one)} trades of several pieces left out)")
         print("  what we called them: " + ", ".join(f"{k} {v:.0%}" for k, v in m["fate"].value_counts(normalize=True).items()))
         for w in ("low", "high"):
             lo, hi = spread(day, lambda i: m[w].to_numpy()[i].mean())
@@ -218,6 +233,14 @@ def gear_report(ev, lst):
         if only:
             print(f"\n### gear listings that came back ({kind}): {len(g)}, {len(only)} of them the only one of their item to end at that time")
             print(f"  wrongly counted as sold: low count {np.mean([x['low'] > 0 for x in only]):.0%}, high count {np.mean([x['high'] > 0 for x in only]):.0%}")
+
+
+def all_gear(ev, lst):
+    """Everything, then the purchases alone: bought to disenchant, and the rest."""
+    gear_report(ev, lst)
+    b = ev[ev["kind"] == "buy"]
+    gear_report(b[b["marked"]], lst, " to disenchant")
+    gear_report(b[~b["marked"]], lst, " for anything else")
 
 
 def stock_report(ev, iv):
@@ -259,6 +282,7 @@ def main(argv=None):
     with open(a.addon_file, encoding="utf-8", errors="replace") as f:
         text = f.read()
     ev = events(list(first_realm(table(text, "buyLog")).get("buys", {}).values()), list(first_realm(table(text, "mailLedger")).get("entries", {}).values()), table(text, "commodity"))
+    ev = mark(ev, first_realm(table(text, "deLedger")).get("buys", {}).values())
     print(ev.groupby(["kind", "single"]).agg(events=("units", "size"), units=("units", "sum"), first=("ts", "min"), last=("ts", "max")).to_string())
     try:
         store = Cached(FV.RetryStore(HFStore(FV.hf_repo(), token)), a.cache, ev["item_id"])
@@ -270,14 +294,14 @@ def main(argv=None):
             print(f"\nhouse found by price: typical difference {fit['median'].iloc[0]:.1%} over {fit['size'].iloc[0]:,} item-days; the next best house differs by {fit['median'].iloc[1]:.1%}")
         kept = os.path.join(a.cache, "{}.pkl")
         if a.reuse:
-            gear_report(pd.read_pickle(kept.format("events")), pd.read_pickle(kept.format("listings")))
-            stock_report(pd.read_pickle(kept.format("events")), pd.read_pickle(kept.format("intervals")))
+            all_gear(ev, pd.read_pickle(kept.format("listings")))
+            stock_report(ev, pd.read_pickle(kept.format("intervals")))
             return 0
         start, end = (ev["ts"].min() - 3 * 24 * HOUR).normalize(), (ev["ts"].max() + 24 * HOUR).normalize()
         for commodity in (False, True):
             warm(store, FV.source_name(house, commodity), start, end)
         lst, _ = followed(store, FV.source_name(house, False), start, end, set(ev.loc[ev["single"], "item_id"]))
-        gear_report(ev, lst)
+        all_gear(ev, lst)
         load = FV.load_source(store, house, True, start.date(), end.date(), item_ids=set(ev.loc[~ev["single"], "item_id"]))
         iv = classify_series(load.snapshots)
         iv = iv.assign(t0=iv["t0"].astype("datetime64[ns]"), t1=iv["t1"].astype("datetime64[ns]"), item_id=iv["item_id"].astype("int64"))

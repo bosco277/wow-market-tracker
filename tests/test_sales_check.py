@@ -39,6 +39,12 @@ def test_each_listing_explains_one_purchase():
     assert m["low"].sum() == 1
 
 
+def test_purchases_made_to_disenchant_are_told_apart():
+    at = lambda s: int((T + pd.Timedelta(seconds=s) - pd.Timestamp("1970-01-01")) / pd.Timedelta(seconds=1))
+    ev = trades([("buy", T, 1, 1, 5.0, True), ("buy", T + pd.Timedelta(seconds=5), 1, 1, 5.0, True), ("buy", T + 2 * H, 1, 1, 5.0, True), ("buy", T, 2, 1, 5.0, True)])
+    assert S.mark(ev, [{"id": 1, "at": at(1), "n": 1}, {"id": 2, "at": at(30), "n": 1}])["marked"].tolist() == [True, False, False, True]
+
+
 def test_the_uncertainty_comes_from_whole_days():
     day = np.repeat([1, 2, 3, 4], 25)
     lo, hi = S.spread(day, lambda i: np.repeat([0.0, 0.0, 1.0, 1.0], 25)[i].mean())

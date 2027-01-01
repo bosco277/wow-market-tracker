@@ -7,6 +7,7 @@ The owner's add-on logs real purchases and sales with their exact times. `sales_
 - So "at most" is the wrong name: real trades are missing from it about half the time.
 - Why: 34% of the purchases match no listing in any hourly snapshot (posted and bought within the hour); 24% were followed by an identical listing, which the low count treats as posted again;
   14% had under about two hours left, which both counts treat as run out.
+- It is not only the purchases made to disenchant, which the add-on lists apart. Those: 15% and 47% of 1,076. All the others: 11% and 45% of 188, with a wider margin (high count 32 to 56%).
 - Looking up the same purchases at other times finds 2% (low) and 9% (high) by luck.
 
 **Commodities: cannot be settled with this data**
