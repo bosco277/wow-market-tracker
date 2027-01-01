@@ -367,6 +367,8 @@ def item_detail(pick: int, key: str):
                                      line=dict(dash="dot", color="#8A9BA3"), hovertemplate=nm + " %{y:,.4f}g"))
     fc = newest if fc_method == "now" else lib.item_forecast(ledger, pick, fc_method) if fc_method else pd.DataFrame()
     dp = lib.item_daily_points(ledger, pick)
+    if len(dp):                                      # the record goes back 90 days, the hourly line about 4: older diamonds would squeeze the chart
+        dp = dp[dp["day"] >= f"{h['ts'].min() - pd.Timedelta(days=7):%Y-%m-%d}"]
     if len(dp):
         fig.add_trace(go.Scatter(x=[lib.day_to_utc(d) for d in dp["day"]], y=dp["price"], mode="markers", name="daily price (median of the day)",
                                  marker=dict(color="#1B2A33", symbol="diamond", size=9), hovertemplate="%{y:,.4f}g"))
