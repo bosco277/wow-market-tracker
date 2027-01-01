@@ -737,7 +737,7 @@ with tab_craft:
                        f"casting (Forever's own cast times; buying, mailing and posting not counted). Auction house cut on this house: {ccut:.0%} (checked in game Dec 1).")
             if chist["sold_high_day"].notna().any():
                 st.caption("Gear sales are an estimate. Blizzard does not say whether a listing was bought or taken down, so for gear 'Sold/day' is the low count and 'Gear sold/day, at most' the high one. "
-                           "A suggested batch of gear is held to the low count, because every piece needs its own buyer. Gear that was not listed on enough days keeps its vendor price.")
+                           "A suggested batch of gear is held to the low count, because every piece needs its own buyer. Gear with no sale on a typical day is listed below everything profitable that does sell: its profit is only an asking price. Gear that was not listed on enough days keeps its vendor price.")
         if cin["times"].empty:
             st.caption("No craft times stored yet (the 'Forever craft times' workflow writes them): every recipe uses its profession's typical time or 3 seconds.")
         c1, c2, c3 = st.columns([2, 2, 1])

@@ -85,6 +85,17 @@ class TestGear(unittest.TestCase):
         self.assertEqual(bd["batch"], 3)
         self.assertIn("Held to the low estimate", C.batch_text(3, 1.0, True, True))
 
+    def test_gear_nobody_buys_comes_after_what_sells_and_before_what_loses_money(self):
+        def order(**kw):
+            t = self.go(*gear(price=500.0, **kw))[0]
+            return list(t.index[t["profit_typ"].notna()]), t["profit_typ"]
+        self.assertEqual(order()[0][0], 11)                                                  # it sells: the best profit is first
+        ids, p = order(low=0.0, high=0.0)
+        self.assertEqual(ids[-1], 11)                                                        # the others all make money here, so it comes after them
+        t = pd.DataFrame({"recipe_id": [1, 2, 3, 4, 5], "best": C.AH, "sold_high": [0.0, 3.0, np.nan, np.nan, 0.0], "profit_typ": [900.0, 5.0, 2.0, -1.0, np.nan]})
+        self.assertEqual(C.ranked(t, "profit_typ")["recipe_id"].tolist(), [2, 3, 1, 4, 5])
+        self.assertEqual(C.ranked(t.assign(best=C.VENDOR), "profit_typ")["recipe_id"].tolist(), [1, 2, 3, 4, 5])
+
     def test_everything_else_stays_exactly_as_it_was(self):
         a, _ = self.go(None, None)
         b, _ = self.go(*gear())
