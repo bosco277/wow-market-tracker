@@ -419,7 +419,8 @@ def grade_wait(r: pd.DataFrame, cfg: LabCfg = LabCfg()) -> pd.DataFrame:
     n = say.groupby(r["day"]).transform("sum")
     plain = r["b_drop"].groupby(r["day"]).rank(method="first", ascending=False) <= n
     rows = []
-    for who, m in (("the model says wait", say), ("it does not", ~say), ("as many, by past rate", plain)):
+    bands = [(f"  it says {lo:.0%} to {hi:.0%}", (r["p_drop"] >= lo) & (r["p_drop"] < hi + (hi == 1))) for lo, hi in ((0, .3), (.3, .5), (.5, .6), (.6, .7), (.7, .8), (.8, .9), (.9, 1))]
+    for who, m in [("the model says wait", say), ("it does not", ~say), ("as many, by past rate", plain)] + bands:
         x = paid[m]
         d = x.groupby(r.loc[m, "day"]).mean()
         rows.append(dict(who=who, cases=int(m.sum()), share=float(m.mean()), average=_pct(x.mean()) if len(x) else 0.0, typical=_pct(x.median()) if len(x) else 0.0,
