@@ -2,6 +2,41 @@
 
 Newest entry first. Each entry starts with what waits for the owner.
 
+## Jan 1 2027 (overnight)
+
+**Waiting for the owner**
+1. Three pull requests, to merge in this order. Each one contains the ones before it.
+   1. `claude/hourly-refresh` (v0.7.75): tables refresh every hour, daily jobs start on time, and retail can be switched off.
+   2. `claude/forecast-lab-2` (v0.7.76): the forecast test bench, corrected, with its first real results. Nothing in the app changes.
+   3. `claude/forever-forecasts` (v0.7.77): forecasts in the app.
+2. After v0.7.75 is merged and one automatic round has been seen working: set the repository variable `RETAIL_JOBS` to `off`. That stops all retail jobs. No new Cloudflare worker is needed
+   and none should be changed: "Hourly Auction Extractor" stays as Forever's clock.
+3. After v0.7.77 is merged: one report-only run of "Forever forecasts", one saving run, then the repository variable `FOREVER_FORECAST_BUILD` = `yes`.
+4. Claude can do 2 and 3 once the merges are in.
+5. To decide, no rush: should the app also list items to buy for resale? See "Forecasts" below for why it does not yet.
+
+**A mistake to know about**
+- The forecast lab now on `main` (v0.7.74) gives false results: it "bought" at the day's middle price after that price was gone, and so called everything proven. Do not use its report.
+  v0.7.76 fixes it, with a made-up market that catches exactly this.
+
+**Forecasts: what was found** (12 houses, about three weeks of unseen days in December)
+- They work, and equally well at midnight, 6, noon and 6 PM. Prices 3 days ahead: misses 21 to 22% smaller than assuming no change. When it says 75%, it happens about 75% of the time.
+- The most useful result: whether to wait. When it says wait (an 80%+ chance of 10% off within 3 days), waiting was about 7% cheaper on average. When it says buy now, waiting cost about 17% more.
+- They go stale within hours, so they are made every 6 hours and marked when old.
+- Resale picks made about 17% on the typical trade, but only when bought at once. Six hours later they lost. The test also assumes everything sells at the lowest listing. So they are not in the app.
+
+**Jobs: what was found**
+- GitHub's timers were hours late: the "hourly" refresh ran 3 to 5 times a day. Everything now hangs on the owner's Cloudflare worker, which is on time to the second.
+- No scheduled job has failed in the last 300 runs.
+
+**Judgment calls**
+- Retail stays ON until the change that lets Forever run alone is merged and seen working. No stored retail data was deleted.
+- The GitHub timers stay as a backup.
+- "Wait" first meant a 70% chance. The bands showed 70 to 80% only breaks even, so it became 80%. That choice was made after seeing the results, so the app's own record is its real test.
+- The third branch has its own new job, which GitHub cannot start before it is merged. It was tried through the lab's workflow on the branch `claude/forecasts-trial`, which is not for merging.
+
+**Runs started, all report-only** (nothing stored, no variable or secret changed): the forecast lab 7 times (one failed on a fault now fixed, one cancelled), the forecast job once, the derive once.
+
 ## Dec 31 2026 (first Claude Code session)
 
 **Waiting for the owner**

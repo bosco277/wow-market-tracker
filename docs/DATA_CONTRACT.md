@@ -1266,3 +1266,13 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   - Checked: a planted stock signal and a house that follows the others are found; noise proves nothing; changing the future changes no signal and no earlier forecast; the ranges hold
     about as often as they say. 4 houses x 1,400 items x 49 days: 20 s to prepare, about 6 s per test week and horizon.
   - Next, only for what is proven: store it daily, grade it live in a ledger, then show it in the Forecasts tab and as buy / wait hints. Not proven = not shown.
+* v0.7.75 (Jan 1 2027): JOBS ON TIME, AND FOREVER WITHOUT RETAIL. No number in any table changes.
+  - Measured: the hourly quick derive ran 3 to 5 times a day (GitHub's timer), 3 to 10 minutes each; the daily tables, set for 18:47 UTC, started 21:56 to 02:04; compaction, set for
+    06:43, started about 14:00 to 17:00. The owner's Cloudflare Worker starts "Hourly Auction Extractor" at :00 and :30 within seconds; every second Forever fetch brings a new hour.
+  - Quick derive: starts when a Forever fetch succeeds (workflow_run), no longer on a timer. Gate unchanged (FOREVER_DERIVE_HOURLY = yes). A run with no new hour stores nothing and
+    no longer saves another 22 MB copy of the job cache. GitHub allows three chained levels: clock -> fetch -> derive -> alert is exactly three, so nothing may be chained after derive.
+  - Daily jobs: tools/forever_clock.py runs inside "Hourly Auction Extractor" (job `clock`) and starts compact (06:30 UTC), tables (09:30) and daily tables (18:30) once each, with
+    save = yes, if their variable is yes and no run on main has started since that time. A missed check is made up 30 minutes later. The GitHub timers stay as a backup.
+  - Retail switch: repository variable RETAIL_JOBS = off stops the retail fetch, compaction and daily chain; unset = on. Nothing in the app or in any Forever job reads retail data.
+    The workflow "Hourly Auction Extractor" must stay: it is Forever's clock. Compaction and the chain can still be started by hand with force = yes. Nothing stored is deleted.
+  - The failure alert also watches "Hourly Auction Extractor".

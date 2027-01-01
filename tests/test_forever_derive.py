@@ -217,6 +217,22 @@ class TestEndToEnd(DeriveFixture):
 
 
 class TestWorkflow(unittest.TestCase):
+    def test_the_quick_run_follows_the_fetch_not_githubs_timer(self):
+        import yaml
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        wf = os.path.join(root, ".github", "workflows")
+        with open(os.path.join(wf, "forever_derive.yml"), encoding="utf-8") as f:
+            d = yaml.safe_load(f)
+        on = d.get("on") or d.get(True)
+        self.assertEqual(sorted(on), ["workflow_dispatch", "workflow_run"])          # no schedule: GitHub skipped most of them
+        with open(os.path.join(wf, "forever_fetch.yml"), encoding="utf-8") as f:
+            self.assertEqual(on["workflow_run"]["workflows"], [yaml.safe_load(f)["name"]])
+        self.assertFalse(d["concurrency"]["cancel-in-progress"])
+        job = d["jobs"]["derive"]
+        self.assertIn("github.event.workflow_run.conclusion == 'success'", job["if"])
+        keep = next(s for s in job["steps"] if "cache/save" in s.get("uses", ""))
+        self.assertIn("steps.kept.outputs.new == 'yes'", keep["if"])                  # a run with no new hour does not store another copy of the same work
+
     def test_both_copies_match_and_the_hourly_quick_run_is_gated(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(root, "tools", "forever_derive.yml"), encoding="utf-8") as f:
@@ -224,10 +240,9 @@ class TestWorkflow(unittest.TestCase):
         with open(os.path.join(root, ".github", "workflows", "forever_derive.yml"), encoding="utf-8") as f:
             b = f.read()
         self.assertEqual(a, b)
-        head = a.split("jobs:")[0]
-        self.assertIn('cron: "50 * * * *"', head)                  # v0.7.60: the hourly QUICK run (full runs: the Cloudflare Worker)
         self.assertIn("vars.FOREVER_DERIVE_HOURLY == 'yes'", a)
-        self.assertIn("MODE: ${{ inputs.mode || (github.event_name == 'schedule' && 'quick') || 'full' }}", a)
+        self.assertIn("MODE: ${{ inputs.mode || (github.event_name == 'workflow_run' && 'quick') || 'full' }}", a)
+        self.assertIn("SAVE: ${{ inputs.save || (github.event_name == 'workflow_run' && 'yes') || 'no' }}", a)
         self.assertIn("actions/cache/restore@v4", a)
         self.assertIn("actions/cache/save@v4", a)
         self.assertIn("compare_packs:", a)
