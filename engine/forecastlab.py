@@ -5,7 +5,13 @@ What is different from the retail bake-off (engine/forecast.py), which found "to
   2. The forecast may use everything known that evening, not only the item's own past prices: stock against its normal level, how thin the cheap end is, sales, the last hours
      against the day, the item's group, the whole house, and THE SAME ITEM ON THE OTHER HOUSES.
   3. Besides "what will the price be", it answers what a player decides on: will it be 10%+ cheaper within h days (wait), will it stand 10%+ higher in h days (buy or hold now)?
-  4. It is also graded in gold: buy the picks tonight at the price of the cheapest 20 units, sell h days later at the lowest listing after the auction house cut.
+  4. It is also graded in gold: buy the picks at tonight's price (or the next morning's), sell h days later at the lowest listing after the auction house cut.
+
+EVERYTHING IS MEASURED FROM TONIGHT'S PRICE (the last three hours of the Eastern day), v0.7.76. The first version measured from the middle price of the day and called everything
+proven, with picks making 74% a day: when a price has climbed since noon, "tomorrow is dearer than today's middle" is already visible tonight, and nobody can still buy at the noon price.
+
+ANY HOUR (LabCfg.anchor, v0.7.76): a forecast need not wait for midnight. With anchor = 12 a "day" runs from noon to noon, "tonight" is 9 to noon, and "1 day ahead" is the middle price of
+the next 24 hours. The model learns from the same hour on earlier days. The daily sales columns are used only from days whose table was already stored by then.
 
 Honesty rules (each one tested):
   * A forecast made on the evening of US Eastern day D sees nothing after D. The spike and blip flags look 12 hours AHEAD, so they are never used here (medians shrug off odd hours
@@ -19,7 +25,7 @@ Honesty rules (each one tested):
 from __future__ import annotations
 
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
@@ -32,6 +38,7 @@ QS = (0.10, 0.25, 0.50, 0.75, 0.90)
 @dataclass(frozen=True)
 class LabCfg:
     horizons: Tuple[int, ...] = (1, 3, 7)
+    anchor: int = 0                # the US Eastern hour forecasts are made at (0 = midnight)
     min_hours: int = 12            # readings a day needs
     first_test: int = 21           # days of history before the first test day
     block: int = 7                 # test days per retraining
@@ -46,7 +53,15 @@ class LabCfg:
     days_won: float = 0.70         # ... and win on this share of the test days
     min_test_days: int = 10        # fewer test days prove nothing
     pick_share: float = 0.05       # the gold test buys the top 5% of each day's cases
+    wait_at: float = 0.80          # "wait" is said from this chance of 10% cheaper ...
+    buy_below: float = 0.50        # ... and "buy now" under this one; in between it is close (measured Jan 1 2027, by band)
+    min_price: float = 0.05        # ... among items worth at least 5 silver
+    min_sold: float = 20.0         # ... that were seen selling 20+ units the day before, so a stack can be sold again
     seed: int = 7
+
+
+def replace_anchor(cfg: LabCfg, anchor: int) -> LabCfg:
+    return replace(cfg, anchor=int(anchor))
 
 
 def _quiet(fn, *a, **k):
@@ -57,8 +72,9 @@ def _quiet(fn, *a, **k):
 
 # ---------------------------------------------------------------- hourly history -> one grid per house
 
-def house_grid(hl: pd.DataFrame, min_hours: int = 12) -> Optional[dict]:
-    """{days, items, name: days x items array} for one house: each day's figures from that day's hours only."""
+def house_grid(hl: pd.DataFrame, min_hours: int = 12, anchor: int = 0) -> Optional[dict]:
+    """{days, items, name: days x items array} for one house: each day's figures from that day's hours only. A day is the 24 hours that end at the anchor hour, named after the date they end on
+    (for midnight: the day just ended)."""
     if hl is None or hl.empty:
         return None
     d = hl
@@ -70,6 +86,7 @@ def house_grid(hl: pd.DataFrame, min_hours: int = 12) -> Optional[dict]:
         return None
     t = pd.to_datetime(d["ts"])
     t = (t.dt.tz_localize("UTC") if t.dt.tz is None else t).dt.tz_convert(TZ).dt.tz_localize(None)
+    t = t + pd.Timedelta(hours=(24 - anchor) % 24)
     day = t.dt.normalize()
     days = pd.date_range(day.min(), day.max(), freq="D")
     items = np.sort(d["item_id"].astype(int).unique())
@@ -88,6 +105,11 @@ def house_grid(hl: pd.DataFrame, min_hours: int = 12) -> Optional[dict]:
     ok = n >= min_hours
     med = lambda A: np.where(ok, _quiet(np.nanmedian, A, axis=1), np.nan)
     g = {"days": days, "items": items, "price": np.log(med(P15)), "floor": np.log(med(F)), "units": np.log(np.maximum(med(U), 1.0))}
+    here = ok & (np.isfinite(P15[:, 21:]).sum(1) >= 2)           # tonight = the last three hours of the day, at least two of them seen
+    tonight = lambda A: np.where(here, np.log(_quiet(np.nanmedian, A[:, 21:], axis=1)), np.nan)
+    g["now"], g["now_floor"] = tonight(P15), tonight(F)
+    for nm, a, b in (("soon", 2, 6), ("later", 6, 12)):          # the first hours of a day = the hours after the forecast before it
+        g[nm] = np.where(np.isfinite(P15[:, a:b]).sum(1) >= (b - a) // 2, np.log(_quiet(np.nanmedian, P15[:, a:b], axis=1)), np.nan)
     late = np.isfinite(F[:, 18:]).sum(1) >= 3
     g["late"] = np.where(ok & late, np.log(_quiet(np.nanmedian, P15[:, 18:], axis=1)), g["price"]) - g["price"]
     g["late_units"] = np.where(ok & late, np.log(np.maximum(_quiet(np.nanmedian, U[:, 18:], axis=1), 1.0)), g["units"]) - g["units"]
@@ -130,72 +152,77 @@ def build_panel(hourly: Dict[int, pd.DataFrame], daily: Optional[pd.DataFrame] =
                 cfg: LabCfg = LabCfg()) -> Tuple[pd.DataFrame, List[str]]:
     """(one row per house, item and evening, the feature names). Columns: house, item_id, day, x_* (known that evening), price / ema25 (log gold), and per horizon h: y<h> (log change of
     the depth price), drop<h> / rise<h> (1 / 0), ret<h> (gold made per gold spent). A blank outcome = that day is not in the data."""
-    grids = {h: g for h, g in ((int(h), house_grid(hl, cfg.min_hours)) for h, hl in hourly.items()) if g is not None}
+    grids = {h: g for h, g in ((int(h), house_grid(hl, cfg.min_hours, cfg.anchor)) for h, hl in hourly.items()) if g is not None}
     if not grids:
         return pd.DataFrame(), []
-    frames = {h: pd.DataFrame(g["price"], index=g["days"], columns=g["items"]) for h, g in grids.items()}
+    frames = {h: (pd.DataFrame(g["now"], index=g["days"], columns=g["items"]), pd.DataFrame(g["price"], index=g["days"], columns=g["items"])) for h, g in grids.items()}
     start = min(g["days"][0] for g in grids.values())
     grp = groups.drop_duplicates("item_id").set_index("item_id")["group"] if groups is not None and len(groups) else pd.Series(dtype=object)
     parts, names = [], []
     for h, g in grids.items():
-        P, days, items = g["price"], g["days"], g["items"]
+        P, N, days, items = g["price"], g["now"], g["days"], g["items"]          # P = the day's middle price, N = tonight's
         chg = P - _lag(P, 1)
         e25, e50 = _ema(P, 0.25), _ema(P, 0.5)
         sd = _roll(chg, 14, "std", 5)
-        X = {"r1": chg, "r3": P - _lag(P, 3), "r7": P - _lag(P, 7), "dev25": P - e25, "fast_slow": e50 - e25, "dev_med7": P - _roll(P, 7, "median", 4),
-             "low14": P - _roll(P, 14, "min", 5), "high14": P - _roll(P, 14, "max", 5), "vol": sd, "level": P, "late": g["late"], "late_units": g["late_units"], "swing": g["swing"],
+        X = {"r1": chg, "r3": P - _lag(P, 3), "r7": P - _lag(P, 7), "dev25": N - e25, "fast_slow": e50 - e25, "dev_med7": N - _roll(P, 7, "median", 4),
+             "low14": N - _roll(P, 14, "min", 5), "high14": N - _roll(P, 14, "max", 5), "vol": sd, "level": N, "late": N - P, "late_r1": N - _lag(N, 1), "late_units": g["late_units"], "swing": g["swing"],
              "gap15": g["gap15"], "gap30": g["gap30"], "u5": g["u5"], "u10": g["u10"], "units": g["units"],
              "units_dev": g["units"] - _roll(g["units"], 7, "median", 4), "units_r1": g["units"] - _lag(g["units"], 1),
-             "below": P - g["low2"]}
+             "below": N - g["low2"]}
         house_r1 = _quiet(np.nanmedian, chg, axis=1)[:, None]
         X["house_r1"] = np.repeat(house_r1, len(items), 1)
         codes = pd.Series([grp.get(int(i)) for i in items], dtype=object)
         C = pd.DataFrame(chg, columns=range(len(items)))
         by = C.T.groupby(codes.to_numpy(), dropna=True).median().T if codes.notna().any() else pd.DataFrame(index=C.index)
         X["group_r1"] = np.column_stack([by[c].to_numpy() if c in by.columns else np.full(len(days), np.nan) for c in codes]) - house_r1
-        others = [f.reindex(index=days, columns=items).to_numpy() for k, f in frames.items() if k != h]
+        others = [k for k in frames if k != h]
         if others:                                               # the same item elsewhere: how far this house sits from the others against its usual distance, and how they moved
-            O = np.stack(others)
-            enough = np.isfinite(O).sum(0) >= min(3, len(others))
-            M = np.where(enough, _quiet(np.nanmedian, O, axis=0), np.nan)
-            gap = P - M
-            X["other_gap"] = gap - _roll(gap, 14, "median", 5)
-            X["other_r1"] = M - _lag(M, 1)
-            X["other_r3"] = M - _lag(M, 3)
+            def middle(j):
+                O = np.stack([frames[k][j].reindex(index=days, columns=items).to_numpy() for k in others])
+                return np.where(np.isfinite(O).sum(0) >= min(3, len(others)), _quiet(np.nanmedian, O, axis=0), np.nan)
+            Mn, Md = middle(0), middle(1)
+            X["other_gap"] = (N - Mn) - _roll(N - Mn, 14, "median", 5)
+            X["other_r1"] = Mn - _lag(Md, 1)
+            X["other_r3"] = Mn - _lag(Md, 3)
+        known = 1 if cfg.anchor == 0 or cfg.anchor >= 15 else 2    # a day's table is stored about 2 PM the next day, and its flags look 12 hours ahead
         dh = daily[(daily["house"] == h)] if daily is not None and len(daily) else pd.DataFrame()
-        cost = np.exp(P)
+        cost, trade = np.exp(N), np.exp(N) >= cfg.min_price
         if len(dh):
             dh = dh.assign(_d=pd.to_datetime(dh["day"])).drop_duplicates(["_d", "item_id"], keep="last")
             wide = lambda c: dh.pivot(index="_d", columns="item_id", values=c).reindex(index=days, columns=items).to_numpy(float)
             for c in DAILY_FEATURES:
                 if c in dh.columns:
-                    X[c] = _lag(wide(c), 1)                       # one day late: built with flags that look 12 hours ahead
+                    X[c] = _lag(wide(c), known)
             if "sold_low_day" in X:
                 X["sold_dev"] = np.log1p(X["sold_low_day"]) - _roll(np.log1p(X["sold_low_day"]), 7, "median", 4)
-            if "buy20" in dh.columns:
-                b = wide("buy20")
-                cost = np.where(np.isfinite(b), b, cost)
+            if {"buy20", "price_day"} <= set(dh.columns):        # what 20 units cost above the lowest listing (last known day), at tonight's price; never less than tonight's depth price
+                cost = np.fmax(cost, np.exp(g["now_floor"]) * np.fmax(_lag(wide("buy20") / wide("price_day"), known), 1.0))
+            if "sold_low_day" in X:
+                trade = trade & (X["sold_low_day"] >= cfg.min_sold)
         age = np.where(np.isfinite(P).cumsum(0) > 0, np.isfinite(P).cumsum(0), np.nan)
         X["days_seen"] = age
         X["weekday"] = np.repeat(days.day_of_week.to_numpy(float)[:, None], len(items), 1)
         X["market_day"] = np.repeat(((days - start).days).to_numpy(float)[:, None], len(items), 1)
         cut = (cuts or {}).get(h, 0.05)
-        keep = np.isfinite(P) & np.isfinite(X["dev_med7"]) & np.isfinite(sd)
+        keep = np.isfinite(N) & np.isfinite(X["dev_med7"]) & np.isfinite(sd)
         r, c = np.nonzero(keep)
-        out = {"house": np.full(len(r), h), "item_id": items[c], "day": days[r], "price": P[r, c], "ema25": e25[r, c]}
+        out = {"house": np.full(len(r), h), "item_id": items[c], "day": days[r], "price": N[r, c], "middle": P[r, c], "ema25": e25[r, c], "trade": trade[r, c]}
         names = names or []
         for k, A in X.items():
             out["x_" + k] = A[r, c]
             if "x_" + k not in names:
                 names.append("x_" + k)
         for H in cfg.horizons:
-            out[f"y{H}"] = (_lag(P, -H) - P)[r, c]
+            ahead_p, f = _lag(P, -H), g["now_floor"]
+            out[f"y{H}"] = (ahead_p - N)[r, c]
             ahead = np.stack([_lag(g["low2"], -k) for k in range(1, H + 1)])
             low = np.where(np.isfinite(ahead).all(0), ahead.min(0), np.nan)
-            f = g["floor"]
-            out[f"drop{H}"] = np.where(np.isfinite(low), (low <= f + np.log(1 - cfg.move)).astype(float), np.nan)[r, c]
-            out[f"rise{H}"] = np.where(np.isfinite(_lag(P, -H)), (_lag(P, -H) - P >= np.log(1 + cfg.move)).astype(float), np.nan)[r, c]
-            out[f"ret{H}"] = (np.exp(_lag(f, -H)) * (1 - cut) / cost - 1.0)[r, c]
+            out[f"drop{H}"] = np.where(np.isfinite(low) & np.isfinite(f), (low <= f + np.log(1 - cfg.move)).astype(float), np.nan)[r, c]
+            out[f"rise{H}"] = np.where(np.isfinite(ahead_p), (ahead_p - N >= np.log(1 + cfg.move)).astype(float), np.nan)[r, c]
+            sale = np.exp(_lag(g["floor"], -H)) * (1 - cut)
+            out[f"ret{H}"] = (sale / cost - 1.0)[r, c]
+            for nm in ("soon", "later"):                             # bought 2 to 6 / 6 to 12 hours after the forecast instead
+                out[f"{nm}{H}"] = (sale / (cost * np.exp(_lag(g[nm], -1) - N)) - 1.0)[r, c]
         parts.append(pd.DataFrame(out))
     panel = pd.concat(parts, ignore_index=True)
     return panel.sort_values(["day", "house", "item_id"]).reset_index(drop=True), names
@@ -205,6 +232,11 @@ def build_panel(hourly: Dict[int, pd.DataFrame], daily: Optional[pd.DataFrame] =
 
 def _sample(n: int, cap: int, seed: int) -> np.ndarray:
     return np.arange(n) if n <= cap else np.sort(np.random.default_rng(seed).choice(n, cap, replace=False))
+
+
+def _usable(t: pd.DataFrame, names: List[str]) -> List[str]:
+    """The signals that say anything in these training rows. One that is blank or the same everywhere teaches nothing, and scikit-learn before 1.10 crashes on it."""
+    return [n for n in names if t[n].nunique(dropna=True) > 1]
 
 
 def _gbm(kind: str, cfg: LabCfg, q: float = 0.5):
@@ -232,15 +264,19 @@ def _pullback_x(t: pd.DataFrame) -> np.ndarray:
 
 
 class _Like:
-    """The plain past rate among items like this one: five price levels x five levels of jumpiness, edges from the training days; a thin cell leans on the overall rate."""
+    """The plain past rate among items like this one: five price levels x five levels of jumpiness from day to day x five sizes of swing inside the day, edges from the training days; a thin
+    cell leans on the overall rate."""
     def __init__(self, t: pd.DataFrame, y: np.ndarray):
-        self.pe, self.ve = np.nanquantile(t["price"], [.2, .4, .6, .8]), np.nanquantile(t["x_vol"], [.2, .4, .6, .8])
+        self.e = [(c, np.nanquantile(t[c], [.2, .4, .6, .8])) for c in ("price", "x_vol", "x_swing")]
         k = self.key(t)
-        n, s = np.bincount(k, minlength=25), np.bincount(k, weights=y, minlength=25)
+        n, s = np.bincount(k, minlength=125), np.bincount(k, weights=y, minlength=125)
         self.p = (s + 50 * y.mean()) / (n + 50)
 
     def key(self, t):
-        return np.digitize(t["price"], self.pe) * 5 + np.digitize(t["x_vol"], self.ve)
+        k = np.zeros(len(t), int)
+        for c, e in self.e:
+            k = k * 5 + np.digitize(t[c], e)
+        return k
 
     def __call__(self, t):
         return self.p[self.key(t)]
@@ -248,6 +284,48 @@ class _Like:
 
 def _pinball(y, f, q):
     return np.maximum(q * (y - f), (q - 1) * (y - f))
+
+
+def fit_block(panel: pd.DataFrame, test: pd.DataFrame, names: List[str], H: int, b0: pd.Timestamp, cfg: LabCfg = LabCfg(), log=lambda *_: None) -> Optional[pd.DataFrame]:
+    """Forecasts for the test cases by models trained only on cases whose outcome was known before the day b0. None when there is too little to learn from. The app's forecasts
+    (engine/foreverforecast.py) are made by this same function."""
+    known = panel[(panel["day"] + pd.Timedelta(days=H) < b0) & panel[f"y{H}"].notna() & panel[f"drop{H}"].notna()]      # the outcome day itself lies before b0
+    c0 = b0 - pd.Timedelta(days=H + cfg.cal_days)
+    cal, train = known[known["day"] >= c0], known[known["day"] + pd.Timedelta(days=H) < c0]
+    if test.empty or len(train) < cfg.min_train or len(cal) < 200:
+        return None
+    tr = train.iloc[_sample(len(train), cfg.max_rows, cfg.seed)]
+    use = _usable(tr, names)
+    X, Xc, Xt = tr[use].to_numpy(float), cal[use].to_numpy(float), test[use].to_numpy(float)
+    y, yc = np.clip(tr[f"y{H}"].to_numpy(), -2, 2), cal[f"y{H}"].to_numpy()
+    r = test[["house", "item_id", "day", "price", "x_vol", "x_dev25", "trade"]].copy()
+    r["week"] = b0
+    for c, src in (("y", f"y{H}"), ("ret", f"ret{H}"), ("soon", f"soon{H}"), ("later", f"later{H}"), ("drop", f"drop{H}"), ("rise", f"rise{H}")):
+        r[c] = test[src]
+    r["f_stay"] = 0.0
+    r["f_middle"] = test["middle"] - test["price"]
+    r["f_average"] = test["ema25"] - test["price"]
+    r["f_pullback"] = _pullback_x(test) @ _pullback_fit(tr, H)
+    qc, qt = [], []
+    for q in QS:
+        m = _gbm("price", cfg, q).fit(X, y)
+        qc.append(m.predict(Xc)); qt.append(m.predict(Xt))
+    qc, qt = np.sort(np.array(qc), 0), np.sort(np.array(qt), 0)
+    r["f_model"] = qt[2]
+    k = np.digitize(cal["x_vol"], np.nanquantile(cal["x_vol"], [.2, .4, .6, .8]))
+    kt = np.digitize(test["x_vol"], np.nanquantile(cal["x_vol"], [.2, .4, .6, .8]))
+    for nm, lo, hi, cover in (("50", 1, 3, 0.5), ("80", 0, 4, 0.8)):              # ranges widened or narrowed until they held on the last training days
+        s = np.quantile(np.maximum(qc[lo] - yc, yc - qc[hi]), cover)
+        r["lo" + nm], r["hi" + nm] = np.minimum(qt[lo] - s, qt[2]), np.maximum(qt[hi] + s, qt[2])
+        e = [np.quantile(yc[k == j], [(1 - cover) / 2, (1 + cover) / 2]) if (k == j).sum() >= 50 else np.quantile(yc, [(1 - cover) / 2, (1 + cover) / 2]) for j in range(5)]
+        r["slo" + nm], r["shi" + nm] = np.array(e)[kt, 0], np.array(e)[kt, 1]     # the bar for ranges: "stays put", with past misses by jumpiness
+    for ev in ("drop", "rise"):
+        a = tr[f"{ev}{H}"].to_numpy()
+        r["b_" + ev] = _Like(tr, a)(test)
+        r["p_" + ev] = _gbm("chance", cfg).fit(X, a).predict_proba(Xt)[:, 1] if 0 < a.mean() < 1 else a.mean()
+    log(f"  {H}-day: trained on {len(tr):,} cases up to {train['day'].max():%b %d}, {len(test):,} forecasts from {test['day'].min():%b %d}"
+        + (f"; blank in training: {', '.join(n[2:] for n in names if n not in use)}" if len(use) < len(names) else ""))
+    return r
 
 
 def walk_forward(panel: pd.DataFrame, names: List[str], cfg: LabCfg = LabCfg(), log=lambda *_: None) -> Dict[int, pd.DataFrame]:
@@ -259,43 +337,9 @@ def walk_forward(panel: pd.DataFrame, names: List[str], cfg: LabCfg = LabCfg(), 
     first = days[0] + pd.Timedelta(days=cfg.first_test)
     for H in cfg.horizons:
         cases = panel[panel[f"y{H}"].notna() & panel[f"drop{H}"].notna() & panel[f"ret{H}"].notna()]
-        got = []
-        for b0 in pd.date_range(first, days[-1], freq=f"{cfg.block}D"):
-            test = cases[(cases["day"] >= b0) & (cases["day"] < b0 + pd.Timedelta(days=cfg.block))]
-            known = cases[cases["day"] + pd.Timedelta(days=H) < b0]                       # the outcome day itself lies before the block
-            c0 = b0 - pd.Timedelta(days=H + cfg.cal_days)
-            cal, train = known[known["day"] >= c0], known[known["day"] + pd.Timedelta(days=H) < c0]
-            if test.empty or len(train) < cfg.min_train or len(cal) < 200:
-                continue
-            tr = train.iloc[_sample(len(train), cfg.max_rows, cfg.seed)]
-            X, Xc, Xt = tr[names].to_numpy(float), cal[names].to_numpy(float), test[names].to_numpy(float)
-            y, yc = np.clip(tr[f"y{H}"].to_numpy(), -2, 2), cal[f"y{H}"].to_numpy()
-            r = test[["house", "item_id", "day", "price", "x_vol", "x_dev25"]].copy()
-            r["week"] = b0
-            r["y"], r["ret"] = test[f"y{H}"], test[f"ret{H}"]
-            r["f_stay"] = 0.0
-            r["f_average"] = test["ema25"] - test["price"]
-            r["f_pullback"] = _pullback_x(test) @ _pullback_fit(tr, H)
-            qc, qt = [], []
-            for q in QS:
-                m = _gbm("price", cfg, q).fit(X, y)
-                qc.append(m.predict(Xc)); qt.append(m.predict(Xt))
-            qc, qt = np.sort(np.array(qc), 0), np.sort(np.array(qt), 0)
-            r["f_model"] = qt[2]
-            k = np.digitize(cal["x_vol"], np.nanquantile(cal["x_vol"], [.2, .4, .6, .8]))
-            kt = np.digitize(test["x_vol"], np.nanquantile(cal["x_vol"], [.2, .4, .6, .8]))
-            for nm, lo, hi, cover in (("50", 1, 3, 0.5), ("80", 0, 4, 0.8)):              # ranges widened or narrowed until they held on the last training days
-                s = np.quantile(np.maximum(qc[lo] - yc, yc - qc[hi]), cover)
-                r["lo" + nm], r["hi" + nm] = np.minimum(qt[lo] - s, qt[2]), np.maximum(qt[hi] + s, qt[2])
-                e = [np.quantile(yc[k == j], [(1 - cover) / 2, (1 + cover) / 2]) if (k == j).sum() >= 50 else np.quantile(yc, [(1 - cover) / 2, (1 + cover) / 2]) for j in range(5)]
-                r["slo" + nm], r["shi" + nm] = np.array(e)[kt, 0], np.array(e)[kt, 1]     # the bar for ranges: "stays put", with past misses by jumpiness
-            for ev in ("drop", "rise"):
-                a = tr[f"{ev}{H}"].to_numpy()
-                r[ev] = test[f"{ev}{H}"]
-                r["b_" + ev] = _Like(tr, a)(test)
-                r["p_" + ev] = _gbm("chance", cfg).fit(X, a).predict_proba(Xt)[:, 1] if 0 < a.mean() < 1 else a.mean()
-            got.append(r)
-            log(f"  {H}-day: trained on {len(tr):,} cases up to {train['day'].max():%b %d}, tested on {len(test):,} from {b0:%b %d}")
+        got = [fit_block(cases, cases[(cases["day"] >= b0) & (cases["day"] < b0 + pd.Timedelta(days=cfg.block))], names, H, b0, cfg, log)
+               for b0 in pd.date_range(first, days[-1], freq=f"{cfg.block}D")]
+        got = [r for r in got if r is not None]
         if got:
             out[H] = pd.concat(got, ignore_index=True)
     return out
@@ -303,7 +347,7 @@ def walk_forward(panel: pd.DataFrame, names: List[str], cfg: LabCfg = LabCfg(), 
 
 # ---------------------------------------------------------------- grading
 
-METHODS = {"stay": "stays put", "average": "recent average", "pullback": "pullback (best of retail)", "model": "model, all signals"}
+METHODS = {"stay": "tonight's price stays put", "middle": "today's middle price", "average": "recent average", "pullback": "pullback (best of retail)", "model": "model, all signals"}
 
 
 def _every_week(r: pd.DataFrame, better: pd.Series) -> bool:
@@ -352,16 +396,36 @@ def grade_chance(r: pd.DataFrame, ev: str) -> dict:
                 top_rate=float(y[top].mean()), table=table[table["cases"] >= 50].reset_index(drop=True))
 
 
-def grade_gold(r: pd.DataFrame, cfg: LabCfg = LabCfg()) -> pd.DataFrame:
-    """Each evening every method buys its favourite cases; what the gold became after the cut. Returns are clipped at +200% so one freak sale cannot carry a method, and a method's result
+def grade_gold(r: pd.DataFrame, cfg: LabCfg = LabCfg(), when: str = "ret") -> pd.DataFrame:
+    """Each evening every method buys its favourite cases among the items that can be resold; what the gold became after the cut. when: ret = bought at once, soon = 2 to 6 hours later, later = 6 to 12. Returns are clipped at +200% so one freak sale cannot carry a method, and a method's result
     is the average of its DAYS, not of its cases."""
-    ret = r["ret"].clip(-1, 2)
+    r = r[r["trade"].astype(bool) & r[when].notna()]
+    ret = r[when].clip(-1, 2)
     rows = []
+    if r.empty:
+        return pd.DataFrame([dict(who=w, every_week=False, cases=0, days=0, average=0.0, typical=0.0, paid=0.0, days_up=0.0) for w in ("everything", "model: best chance of a rise")])
     for who, score in (("everything", None), ("biggest dip (simple rule)", -r["x_dev25"]), ("model: best expected price", r["f_model"]), ("model: best chance of a rise", r["p_rise"])):
         pick = pd.Series(True, index=r.index) if score is None else score >= score.groupby(r["day"]).transform(lambda x: x.quantile(1 - cfg.pick_share))
         d = ret[pick].groupby(r.loc[pick, "day"]).mean()
         w = d.groupby(r.groupby("day")["week"].first()).agg(["mean", "size"])
         rows.append(dict(who=who, every_week=bool((w.loc[w["size"] >= 3, "mean"] > 0).all()), cases=int(pick.sum()), days=len(d), average=float(d.mean() * 100), typical=float(ret[pick].median() * 100), paid=float((ret[pick] > 0).mean()), days_up=float((d > 0).mean())))
+    return pd.DataFrame(rows)
+
+
+def grade_wait(r: pd.DataFrame, cfg: LabCfg = LabCfg()) -> pd.DataFrame:
+    """Somebody who needs the item anyway: buy now, or bid 10% under the price now and, if that never comes, pay the middle price h days ahead? What waiting changed about the price paid
+    (negative = cheaper), when the model said wait, when it said buy now, in between, for as many items a day as it said wait for but picked by the plain past rate, and by how sure it was."""
+    paid = pd.Series(np.where(r["drop"] == 1, np.log(1 - cfg.move), r["y"]), index=r.index)
+    say = r["p_drop"] >= cfg.wait_at
+    n = say.groupby(r["day"]).transform("sum")
+    plain = r["b_drop"].groupby(r["day"]).rank(method="first", ascending=False) <= n
+    rows = []
+    bands = [(f"  it says {lo:.0%} to {hi:.0%}", (r["p_drop"] >= lo) & (r["p_drop"] < hi + (hi == 1))) for lo, hi in ((0, .3), (.3, .5), (.5, .6), (.6, .7), (.7, .8), (.8, .9), (.9, 1))]
+    for who, m in [("the model says wait", say), ("as many, by past rate", plain), ("it says buy now", r["p_drop"] < cfg.buy_below), ("in between", ~say & (r["p_drop"] >= cfg.buy_below))] + bands:
+        x = paid[m]
+        d = x.groupby(r.loc[m, "day"]).mean()
+        rows.append(dict(who=who, cases=int(m.sum()), share=float(m.mean()), average=_pct(x.mean()) if len(x) else 0.0, typical=_pct(x.median()) if len(x) else 0.0,
+                         cheaper=float((x < 0).mean()) if len(x) else 0.0, days=len(d), days_won=float((d < 0).mean()) if len(d) else 0.0))
     return pd.DataFrame(rows)
 
 
@@ -373,7 +437,7 @@ def verdicts(res: Dict[int, pd.DataFrame], cfg: LabCfg = LabCfg()) -> pd.DataFra
         few = g.at["model", "days"] < cfg.min_test_days
         m = g.at["model", "vs_stay"]
         rows.append(dict(horizon=H, question="price", proven=bool(not few and m <= 1 - cfg.beat and g.at["model", "days_won"] >= cfg.days_won and g.at["model", "every_week"]), few=few,
-                         result=f"misses {abs(1 - m):.0%} {'less' if m < 1 else 'more'} than 'stays put', better on {g.at['model', 'days_won']:.0%} of days"))
+                         result=f"misses {abs(1 - m):.0%} {'less' if m < 1 else 'more'} than 'tonight's price stays put', better on {g.at['model', 'days_won']:.0%} of days"))
         for ev, q in (("drop", "10% cheaper within"), ("rise", "10% higher in")):
             c = grade_chance(r, ev)
             rows.append(dict(horizon=H, question=q, few=few, proven=bool(not few and c["skill"] >= cfg.skill and c["skill_picks"] >= cfg.skill_picks
@@ -396,6 +460,7 @@ def importance(panel: pd.DataFrame, names: List[str], H: int, cfg: LabCfg = LabC
     if len(tr) < cfg.min_train or te.empty:
         return pd.DataFrame(columns=["signal", "worse"])
     tr, te = tr.iloc[_sample(len(tr), cfg.max_rows, cfg.seed)], te.iloc[_sample(len(te), 30_000, cfg.seed)]
+    names = _usable(tr, names)
     m = _gbm("price", cfg).fit(tr[names].to_numpy(float), np.clip(tr[f"y{H}"], -2, 2))
     X, y, rng = te[names].to_numpy(float), te[f"y{H}"].to_numpy(), np.random.default_rng(cfg.seed)
     base = np.abs(y - m.predict(X)).mean()
@@ -408,7 +473,7 @@ def importance(panel: pd.DataFrame, names: List[str], H: int, cfg: LabCfg = LabC
 
 
 SIGNALS = {"r1": "yesterday's move", "r3": "3-day move", "r7": "7-day move", "dev25": "distance from its recent average", "fast_slow": "short against longer average", "dev_med7": "distance from its 7-day middle",
-           "low14": "height above its 14-day low", "high14": "distance under its 14-day high", "vol": "jumpiness", "level": "price level", "late": "evening price against the day",
+           "low14": "height above its 14-day low", "high14": "distance under its 14-day high", "vol": "jumpiness", "level": "price level", "late": "tonight's price against the day", "late_r1": "tonight against last night",
            "late_units": "evening stock against the day", "swing": "swing inside the day", "gap15": "gap between the cheapest listing and the depth price", "gap30": "steepness of the listings",
            "u5": "share of stock within 5% of the cheapest", "u10": "share of stock within 10% of the cheapest", "units": "stock", "units_dev": "stock against its normal level", "units_r1": "change in stock",
            "below": "how far it dipped today", "house_r1": "the whole house's move", "group_r1": "its group's move", "other_gap": "price against the other houses", "other_r1": "the other houses' move",
@@ -430,6 +495,7 @@ def report(panel: pd.DataFrame, names: List[str], res: Dict[int, pd.DataFrame], 
     for H, r in res.items():
         out("")
         out(f"### 2 the price {H} day{'s' if H > 1 else ''} ahead ({r['day'].nunique()} unseen evenings)")
+        out("  'typical miss' of tonight's price is how much a price normally moves; below 1.000 = closer than assuming no change")
         out(f"  {'method':<27} {'cases':>9} {'typical miss':>12} {'average miss':>12} {'vs stays put':>12} {'days won':>8}")
         for g in grade_price(r).itertuples():
             out(f"  {METHODS[g.method]:<27} {g.cases:>9,} {g.typical_miss:>11.1f}% {g.average_miss:>11.1f}% {g.vs_stay:>12.3f} {g.days_won:>8.0%}")
@@ -444,9 +510,13 @@ def report(panel: pd.DataFrame, names: List[str], res: Dict[int, pd.DataFrame], 
             c = grade_chance(r, ev)
             out(f"  {text}: happened {c['rate']:.0%}; skill {c['skill']:+.1%}; the model's top tenth {c['top_rate']:.0%}")
             out("    said -> came true: " + ", ".join(f"{x.said:.0%} -> {x.came:.0%}" for x in c["table"].itertuples()))
-        out(f"  in gold: buy tonight (cheapest 20 units), sell {H} day(s) later at the lowest listing, after the cut")
-        for g in grade_gold(r, cfg).itertuples():
-            out(f"    {g.who:<29} {g.cases:>8,} trades: average {g.average:+6.1f}%, typical {g.typical:+6.1f}%, paid {g.paid:.0%}, good days {g.days_up:.0%}")
+        out(f"  needing the item anyway: waiting up to {H} day(s) for 10% off instead of buying now changed the price paid by ('wait' is said from a {cfg.wait_at:.0%} chance, 'buy now' under {cfg.buy_below:.0%})")
+        for g in grade_wait(r, cfg).itertuples():
+            out(f"    {g.who:<29} {g.cases:>8,} cases ({g.share:.0%}): average {g.average:+6.1f}%, typical {g.typical:+6.1f}%, cheaper {g.cheaper:.0%}, good days {g.days_won:.0%}")
+        for when, text in (("ret", "at once"), ("soon", "2 to 6 hours later"), ("later", "6 to 12 hours later")):
+            out(f"  in gold: buy {text} (20 units), sell {H} day(s) ahead at the lowest listing, after the cut; items from {cfg.min_price:g}g seen selling {cfg.min_sold:g}+ a day")
+            for g in grade_gold(r, cfg, when).itertuples():
+                out(f"    {g.who:<29} {g.cases:>8,} trades: average {g.average:+6.1f}%, typical {g.typical:+6.1f}%, paid {g.paid:.0%}, good days {g.days_up:.0%}")
     H = 3 if 3 in res else list(res)[0]
     imp = importance(panel, names, H, cfg)
     if len(imp):

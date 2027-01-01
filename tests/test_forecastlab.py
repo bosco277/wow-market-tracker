@@ -4,6 +4,7 @@ import io
 import os
 import sys
 import unittest
+from dataclasses import replace
 
 import numpy as np
 import pandas as pd
@@ -21,7 +22,7 @@ FAST = L.LabCfg(horizons=(1,), trees=50, max_rows=20_000, first_test=18, min_tra
 
 
 def world(kind="noise", days=40, items=90, houses=(110, 111, 113, 114), seed=3):
-    """{house: hourly rows}. noise: daily random walks. supply: a stock surge today means a 15% lower price tomorrow. lead: house 113 repeats tomorrow what the others did today."""
+    """{house: hourly rows}. noise: daily random walks. wander: hourly random walks, so tonight differs from the day's middle price but nothing after tonight can be known. supply: a stock surge today means a 15% lower price tomorrow. lead: house 113 repeats tomorrow what the others did today."""
     rng = np.random.default_rng(seed)
     hours = pd.date_range(pd.Timestamp("2026-11-13", tz=L.TZ), periods=days * 24, freq="h")
     D = np.repeat(np.arange(days), 24)
@@ -36,7 +37,8 @@ def world(kind="noise", days=40, items=90, houses=(110, 111, 113, 114), seed=3):
         if kind == "lead":
             x = (np.vstack([shared[:1], shared[:-1]]) if h == 113 else shared) + rng.normal(0, 0.01, (days, items))
         x = x + np.linspace(-2, 2, items)
-        floor = np.exp(x[D] + rng.normal(0, 0.004, (len(D), items)))
+        hourly = x[D] if kind != "wander" else rng.normal(0, 0.03, (len(D), items)).cumsum(0) + np.linspace(-2, 2, items)
+        floor = np.exp(hourly + rng.normal(0, 0.004, (len(D), items)))
         units = (200 * (1 + 2.0 * (surge if kind == "supply" else 0 * surge)))[D] * np.exp(rng.normal(0, 0.05, (len(D), items)))
         out[h] = pd.DataFrame(dict(item_id=np.tile(np.arange(1, items + 1), len(D)), ts=np.repeat(hours.tz_convert("UTC").tz_localize(None), items), floor_gold=floor.ravel(),
                                    units_listed=units.ravel(), u5=units.ravel() * 0.2, u10=units.ravel() * 0.3, p15=floor.ravel() * 1.02, p30=floor.ravel() * 1.05,
@@ -60,6 +62,14 @@ class TestWhatItFinds(unittest.TestCase):
         self.assertFalse(L.verdicts(res, FAST)["proven"].any())
         self.assertGreater(L.grade_price(res[1]).set_index("method").at["model", "vs_stay"], 0.97)
 
+    def test_what_tonights_price_already_shows_is_not_a_forecast(self):
+        # the first version called all of this proven on real data: it compared with the day's middle price and "bought" at it
+        panel, names, res = lab("wander")
+        self.assertFalse(L.verdicts(res, FAST)["proven"].any(), L.verdicts(res, FAST).to_string())
+        g = L.grade_price(res[1]).set_index("method")
+        self.assertGreater(g.at["middle", "vs_stay"], 1.1)                         # tonight's price is the better bar
+        self.assertGreater(g.at["model", "vs_stay"], 0.97)
+
     def test_a_planted_supply_signal_is_found_and_named(self):
         panel, names, res = self.supply
         v = L.verdicts(res, FAST).set_index("question")
@@ -75,6 +85,11 @@ class TestWhatItFinds(unittest.TestCase):
         g = L.grade_price(r[r["house"] == 113]).set_index("method")
         self.assertLess(g.at["model", "vs_stay"], 0.6)
         self.assertGreater(L.grade_price(r[r["house"] == 110]).set_index("method").at["model", "vs_stay"], 0.9)
+
+    def test_a_blank_or_constant_signal_is_left_out_not_fatal(self):
+        # the first run on real data died here: a signal with no value in the whole training window
+        t = pd.DataFrame({"x_a": [1.0, 2.0, np.nan], "x_blank": [np.nan] * 3, "x_same": [4.0, 4.0, np.nan]})
+        self.assertEqual(L._usable(t, ["x_a", "x_blank", "x_same"]), ["x_a"])
 
     def test_luck_on_the_whole_market_is_not_proof(self):
         # every item rises on the same lucky days and the model "knew" the days but cannot tell items apart: skill, but not proven
@@ -101,20 +116,27 @@ class TestWhatItFinds(unittest.TestCase):
 
 
 class TestHonesty(unittest.TestCase):
-    def test_nothing_known_that_evening_changes_when_the_future_does(self):
+    def test_nothing_known_at_that_hour_changes_when_the_future_does(self):
+        for anchor in (0, 6, 12, 18):
+            with self.subTest(anchor=anchor):
+                self.check_nothing_leaks(anchor)
+
+    def check_nothing_leaks(self, anchor):
+        cfg = replace(FAST, anchor=anchor)
         w = world(days=24, items=12)
-        daily = pd.DataFrame([dict(house=h, item_id=i, day=f"{d:%Y-%m-%d}", sold_low_day=float(i), turnover_day=.1, active_share=.5, buy20=1.0)
+        daily = pd.DataFrame([dict(house=h, item_id=i, day=f"{d:%Y-%m-%d}", sold_low_day=float(i), turnover_day=.1, active_share=.5, price_day=1.0, buy20=1.0)
                               for h in w for i in range(1, 13) for d in pd.date_range("2026-11-13", periods=24)])
-        a, names = L.build_panel(w, daily, cfg=FAST)
+        a, names = L.build_panel(w, daily, cfg=cfg)
         cut = pd.Timestamp("2026-11-30")
-        cut_utc = (cut + pd.Timedelta(days=1)).tz_localize(L.TZ).tz_convert("UTC").tz_localize(None)
+        cut_utc = (cut + pd.Timedelta(hours=anchor or 24)).tz_localize(L.TZ).tz_convert("UTC").tz_localize(None)
         for h in w:
             late = w[h]["ts"] >= cut_utc
             w[h].loc[late, ["floor_gold", "p15", "p30", "units_listed"]] *= 7.0
             w[h].loc[late, "blip"] = True
-        daily.loc[daily["day"] >= f"{cut:%Y-%m-%d}", "sold_low_day"] = 999.0      # the evening's own sales row is built with flags that look ahead: it may not be used either
-        b, _ = L.build_panel(w, daily, cfg=FAST)
-        cols = ["house", "item_id", "day", "price", "ema25"] + names
+        unseen = cut if anchor in (0, 18) else cut - pd.Timedelta(days=1)          # the newest daily table stored by that hour is the day before's (or, until 2 PM, the one before that)
+        daily.loc[daily["day"] >= f"{unseen:%Y-%m-%d}", ["sold_low_day", "buy20"]] = 999.0
+        b, _ = L.build_panel(w, daily, cfg=cfg)
+        cols = ["house", "item_id", "day", "price", "middle", "ema25", "trade"] + names
         pd.testing.assert_frame_equal(a.loc[a["day"] <= cut, cols].reset_index(drop=True), b.loc[b["day"] <= cut, cols].reset_index(drop=True))
         self.assertGreater((a["day"] <= cut).sum(), 100)
 
@@ -132,7 +154,7 @@ class TestHonesty(unittest.TestCase):
         a = L.walk_forward(panel, names, cfg)[3]
         b0 = panel["day"].min() + pd.Timedelta(days=20)
         later = (panel["day"] + pd.Timedelta(days=3) >= b0) & panel["y3"].notna()
-        panel.loc[later, ["y3", "ret3"]] = 5.0
+        panel.loc[later, ["y3", "ret3", "soon3", "later3"]] = 5.0
         panel.loc[later, ["drop3", "rise3"]] = 1.0
         b = L.walk_forward(panel, names, cfg)[3]
         f = ["f_pullback", "f_model", "lo80", "hi80", "p_drop", "b_rise"]
@@ -154,7 +176,31 @@ class TestHonesty(unittest.TestCase):
         self.assertEqual(list(r["rise1"]), [0.0, 0.0, 1.0, 0.0])
         self.assertAlmostEqual(r.at[3, "ret1"], 1.2 * 0.95 - 1)
         self.assertAlmostEqual(r.at[4, "ret1"], -0.05)
+        self.assertAlmostEqual(r.at[3, "soon1"], -0.05)                             # hours later it already costs 1.2
         self.assertTrue(p.loc[p["day"] == p["day"].max(), "y1"].isna().all())
+
+    def test_buying_costs_tonights_price_not_the_days_middle(self):
+        w = world(days=16, items=2, houses=(110,))
+        h = w[110]
+        ts = h["ts"].dt.tz_localize("UTC").dt.tz_convert(L.TZ)
+        h[["floor_gold", "p15", "p30"]] = 1.0
+        h.loc[(ts.dt.day == 24) & (ts.dt.hour >= 20), ["floor_gold", "p15"]] = 1.5      # it jumps in the evening and stays there
+        h.loc[ts.dt.day >= 25, ["floor_gold", "p15"]] = 1.5
+        daily = pd.DataFrame([dict(house=110, item_id=i, day=f"{d:%Y-%m-%d}", sold_low_day=50.0, price_day=1.0, buy20=1.1) for i in (1, 2) for d in pd.date_range("2026-11-13", periods=16)])
+        r = L.build_panel(w, daily, cuts={110: 0.05}, cfg=FAST)[0]
+        r = r[r["day"] == pd.Timestamp("2026-11-24")].iloc[0]
+        self.assertAlmostEqual(r["ret1"], 1.5 * 0.95 / (1.1 * 1.5) - 1)                 # not 1.5 x 0.95 / 1.1, a 30% gain nobody could have had
+        self.assertAlmostEqual(r["y1"], 0.0)
+        self.assertEqual(r["rise1"], 0.0)
+
+    def test_waiting_is_graded_on_what_was_paid(self):
+        r = pd.DataFrame(dict(day=pd.Timestamp("2026-12-01"), drop=[1.0, 0.0, 0.0, 1.0], y=[0.5, np.log(1.2), 0.0, -0.3], p_drop=[0.9, 0.8, 0.1, 0.2], b_drop=[0.1, 0.1, 0.9, 0.8]))
+        g = L.grade_wait(r).set_index("who")
+        self.assertEqual(list(g["cases"][:4]), [2, 2, 2, 0])
+        self.assertEqual(g["cases"][4:].sum(), 4)                                                      # every case is in exactly one band of chances
+        self.assertAlmostEqual(g.at["the model says wait", "average"], (np.sqrt(0.9 * 1.2) - 1) * 100)      # one got its 10% off, one ended up paying 20% more
+        self.assertAlmostEqual(g.at["it says buy now", "cheaper"], 0.5)
+        self.assertAlmostEqual(g.at["as many, by past rate", "average"], g.at["it says buy now", "average"])
 
     def test_empty(self):
         self.assertTrue(L.build_panel({})[0].empty)
@@ -183,10 +229,10 @@ class TestTheJob(unittest.TestCase):
             def read_range(self, key, start, end):
                 return files[key][start:end]
         before = dict(files)
-        r = J.run(argparse.Namespace(houses="all", days=60, horizons="1"), Mem(), cfg=FAST)
+        r = J.run(argparse.Namespace(houses="all", days=60, horizons="1", anchors="0,12"), Mem(), cfg=FAST)
         self.assertEqual(r["code"], 0)
         self.assertIn("REPORT ONLY", r["text"])
-        self.assertIn("### 1 verdicts", r["text"])
+        self.assertEqual(r["text"].count("### 1 verdicts"), 2)
         self.assertEqual(files, before)
 
     def test_the_job_cannot_store_anything(self):
