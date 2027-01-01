@@ -663,7 +663,7 @@ def now_text(d: pd.DataFrame) -> str:
 def now_view(fc: pd.DataFrame, names: dict, horizon: int, query: str = "", min_price: float = 0.0) -> pd.DataFrame:
     """The Forecasts tab's table for one horizon, most likely to get cheaper first. `_id` is the item."""
     d = fc[(fc["horizon"] == int(horizon)) & (fc["price_now"] >= float(min_price))].copy() if fc is not None and len(fc) else pd.DataFrame()
-    cols = ["_id", "Item", "Price now (g)", "Guess (g)", "Expected change (%)", "80% range low (g)", "80% range high (g)", "Chance 10% cheaper (%)", "Chance 10% higher (%)", "If you need it"]
+    cols = ["_id", "Item", "If you need it", "Price now (g)", "Chance 10% cheaper (%)", "Chance 10% higher (%)", "Guess (g)", "Expected change (%)", "80% range low (g)", "80% range high (g)"]
     if d.empty:
         return pd.DataFrame(columns=cols)
     d["_n"] = [names.get(i) or f"Item {i}" for i in d["item_id"]]
@@ -671,8 +671,9 @@ def now_view(fc: pd.DataFrame, names: dict, horizon: int, query: str = "", min_p
     if q:
         d = d[d["_n"].str.lower().str.contains(q, regex=False) | (d["item_id"].astype(str) == q)]
     d = d.sort_values(["p_cheaper", "_n"], ascending=[False, True])
-    return pd.DataFrame(dict(zip(cols, (d["item_id"], d["_n"], d["price_now"], d["guess"], (d["guess"] / d["price_now"] - 1) * 100, d["lo80"], d["hi80"], d["p_cheaper"] * 100,
-                                        d["p_higher"] * 100, np.where(d["p_cheaper"] >= WAIT_AT, "wait for 10% off", "buy now"))))).reset_index(drop=True)
+    vals = (d["item_id"], d["_n"], np.where(d["p_cheaper"] >= WAIT_AT, "wait for 10% off", "buy now"), d["price_now"], d["p_cheaper"] * 100, d["p_higher"] * 100, d["guess"],
+            (d["guess"] / d["price_now"] - 1) * 100, d["lo80"], d["hi80"])
+    return pd.DataFrame(dict(zip(cols, vals))).reset_index(drop=True)
 
 
 # ---------------------------------------------------------------- Buy targets (what to look for when you scan the auction house)
