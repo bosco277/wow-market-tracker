@@ -196,7 +196,8 @@ class TestHonesty(unittest.TestCase):
     def test_waiting_is_graded_on_what_was_paid(self):
         r = pd.DataFrame(dict(day=pd.Timestamp("2026-12-01"), drop=[1.0, 0.0, 0.0, 1.0], y=[0.5, np.log(1.2), 0.0, -0.3], p_drop=[0.9, 0.8, 0.1, 0.2], b_drop=[0.1, 0.1, 0.9, 0.8]))
         g = L.grade_wait(r).set_index("who")
-        self.assertEqual(list(g["cases"]), [2, 2, 2])
+        self.assertEqual(list(g["cases"][:3]), [2, 2, 2])
+        self.assertEqual(g["cases"][3:].sum(), 4)                                                      # every case is in exactly one band of chances
         self.assertAlmostEqual(g.at["the model says wait", "average"], (np.sqrt(0.9 * 1.2) - 1) * 100)      # one got its 10% off, one ended up paying 20% more
         self.assertAlmostEqual(g.at["it does not", "cheaper"], 0.5)
         self.assertAlmostEqual(g.at["as many, by past rate", "average"], g.at["it does not", "average"])
