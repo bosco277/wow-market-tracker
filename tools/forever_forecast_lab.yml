@@ -1,0 +1,61 @@
+name: Forever forecast lab
+
+# WoW Forever only (v0.7.74). Tests on Forever's own history whether prices can be forecast, and whether acting on the forecasts would have made gold
+# (script: tools/forever_forecast_lab.py, logic and honesty rules: engine/forecastlab.py).
+# REPORT ONLY: it reads the stored hourly and daily history and prints a report. It has no way to store or delete anything, and nothing in the app uses it.
+# Started by hand: Actions > Forever forecast lab > Run workflow. Leave the boxes as they are for the full test.
+# Nothing in the report names an account or a character (the dataset's name is blanked out). Secrets used: HF_TOKEN (read access is enough).
+
+on:
+  workflow_dispatch:
+    inputs:
+      houses:
+        description: "all, or house numbers separated by commas (the other houses are one of the signals, so all is the real test)"
+        default: "all"
+      days:
+        description: "how many stored days of history to use, newest first"
+        default: "60"
+      horizons:
+        description: "days ahead to forecast, separated by commas"
+        default: "1,3,7"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forever-forecast-lab
+  cancel-in-progress: false
+
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install
+        run: pip install pandas numpy pyarrow requests huggingface_hub scikit-learn
+
+      - name: Forever forecast lab
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HOUSES: ${{ inputs.houses || 'all' }}
+          DAYS: ${{ inputs.days || '60' }}
+          HORIZONS: ${{ inputs.horizons || '1,3,7' }}
+        run: |
+          set -o pipefail
+          mkdir -p out
+          python tools/forever_forecast_lab.py --houses "$HOUSES" --days "$DAYS" --horizons "$HORIZONS" --out out | tee out_lab.txt
+          { echo '### forever forecast lab'; echo '```'; head -c 900000 out_lab.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: forever-forecast-lab
+          path: out/forever_forecast_lab.txt
+          if-no-files-found: ignore

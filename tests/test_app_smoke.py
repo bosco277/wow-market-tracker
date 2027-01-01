@@ -53,7 +53,7 @@ class Col(Any):
         return getattr(self._st, k)
 
 
-def fake_streamlit(selected_row=0, found=None, version="1.51.0", only_for=None):  # only_for: a column name; only tables that have it get the clicked row
+def fake_streamlit(selected_row=0, found=None, version="1.51.0", only_for=None, clicks=None):  # only_for: a column name; only tables that have it get the clicked row. clicks: {widget key: new value} the viewer just set, which also calls the widget's on_change
     st = types.ModuleType("streamlit")
     st.__version__ = version
     st.set_page_config = lambda **k: None
@@ -63,12 +63,29 @@ def fake_streamlit(selected_row=0, found=None, version="1.51.0", only_for=None):
     st.query_params = {"watch": "2"}
     st.columns = lambda spec, **k: [Col(st) for _ in range(spec if isinstance(spec, int) else len(spec))]
     st.tabs = lambda names: [Col(st) for _ in names]
-    st.selectbox = lambda label, options, index=0, key=None, **k: found if key == "find_item" else (options[index] if index is not None and len(options) else None)
+
+    def click(key, k):
+        if key in (clicks or {}):
+            st.session_state[key] = clicks[key]
+            k["on_change"]()
+
+    def selectbox(label, options, index=0, key=None, **k):
+        click(key, k)
+        return found if key == "find_item" else (options[index] if index is not None and len(options) else None)
+    st.selectbox = selectbox
     st.radio = lambda label, options, index=0, **k: options[index]
     st.slider = lambda label, lo, hi, value=None, *a, **k: value
     st.text_input = lambda *a, **k: k.get("value", "") or ""
-    st.multiselect = lambda label, options, default=None, key=None, **k: st.session_state.get(key, default or [])
-    st.checkbox = lambda *a, **k: False
+
+    def multiselect(label, options, default=None, key=None, **k):
+        click(key, k)
+        return st.session_state.get(key, default or [])
+    st.multiselect = multiselect
+    def checkbox(*a, **k):                                 # v0.7.72: like Streamlit, the widget's saved value, else its default (it was always False)
+        click(k.get("key"), k)
+        default = k.get("value", a[1] if len(a) > 1 else False)
+        return st.session_state.get(k.get("key"), default) if k.get("key") else default
+    st.checkbox = checkbox
     def number_input(label, *a, **k):                      # the given default value, like Streamlit's first run (None = an empty box)
         if "value" in k:
             return k["value"]
@@ -534,10 +551,41 @@ class TestCraftingTab(unittest.TestCase):
         self.assertTrue(any("No recipe tables found" in str(a[0]) for a, k in named("info")))
         self.assertTrue(any("Sold/day best" in d for d, k in st.seen))
 
+    def test_the_watch_list_tab_reads_the_address(self):
+        # v0.7.72: items and recipes watched on house 110, from the page address
+        st = run_app(craft_data(), query={"wi": "110:1.4", "wr": "110:11", "prof": "Mining"}, houses_json=HOUSES_JSON, selected_row=None)
+        wi = next(d for d, k in st.seen if "Lowest in the last 7 days (g)" in d)
+        self.assertEqual(list(wi["Item"]), ["Ore", "Shirt"])
+        wr = next(d for d, k in st.seen if "Reagents at stock-up price now" in d)
+        self.assertEqual(list(wr["Item crafted"]), ["Shirt (Sew Shirt)"])
+        self.assertEqual(st.query_params.get("wi"), "110:1.4")             # opening the page changes nothing
+
+    def test_ticking_watch_adds_a_recipe_to_the_address(self):
+        st = run_app(craft_data(), query={"prof": "Mining"}, clicks={"watch_recipe_110_11_craft": True}, houses_json=HOUSES_JSON, selected_row=0,
+                     only_for="Gold/hour, typical (g)")
+        self.assertEqual(st.query_params.get("wr"), "110:11")
+
+    def test_a_remembered_tick_never_changes_the_list(self):
+        # v0.7.73: the browser still remembers the tick as on, but the recipe is not on the list and nobody clicked: it stays off the list
+        st = run_app(craft_data(), query={"prof": "Mining"}, session={"watch_recipe_110_11_craft": True}, houses_json=HOUSES_JSON, selected_row=0,
+                     only_for="Gold/hour, typical (g)")
+        self.assertFalse(st.query_params.get("wr"))
+        self.assertFalse(st.session_state["watch_recipe_110_11_craft"])
+
+    def test_adding_and_stopping_by_the_boxes(self):
+        name = "Ore (1)"
+        st = run_app(craft_data(), query={"wi": "110:4|116:9"}, clicks={"watch_add_110": name}, houses_json=HOUSES_JSON, selected_row=None)
+        self.assertEqual(st.query_params.get("wi"), "110:4.1|116:9")
+        self.assertEqual(st.session_state["watch_add_110"], "(choose an item)")      # the box empties itself
+        st = run_app(craft_data(), query={"wi": "110:1.4|116:9"}, clicks={"watch_drop_items_110": ["Ore"]}, houses_json=HOUSES_JSON, selected_row=None)
+        self.assertEqual(st.query_params.get("wi"), "110:4|116:9")                   # other items and other houses stay
+        self.assertEqual(st.session_state["watch_drop_items_110"], [])
+
     def test_every_earlier_tab_is_kept(self):
         with open(os.path.join(_app_dir, "app.py"), encoding="utf-8") as fh:
             src = fh.read()
-        self.assertIn('st.tabs(["Market", "Buy targets", "Flips", "House flips", "Crafting", "Forecasts", "Confidence"])', src)
+        for tab in ("Market", "Buy targets", "Flips", "House flips", "Crafting", "Watch list", "Forecasts", "Confidence"):
+            self.assertIn(f'"{tab}"', src[src.index("st.tabs(["):src.index("st.tabs([") + 300])
 
     def test_crafting_gold_shows_as_gold_silver_copper_and_stays_numeric(self):
         # v0.7.65 pilot: the text on screen is 12g 05s 06c, the cell underneath is still a number (so the column sorts by value)

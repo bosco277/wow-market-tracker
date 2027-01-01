@@ -6,6 +6,7 @@ Click a row in the Market or Flips table to see that item's charts below it."""
 import os
 
 import craft as CR
+import watch as WL
 import houseflip as HFL
 import forever_lib as F
 import pandas as pd
@@ -159,7 +160,50 @@ shelves_ver = str(shelves["engine_version"].iloc[0]) if len(shelves) and "engine
 shelves = lib.ensure_shelf_columns(shelves)
 backtest = load("backtest_summary", HOUSE)
 bt_rates = lib.backtest_rates(backtest)
-buy_targets, buy_cal, buy_when, buy_meta = (load(n, HOUSE) for n in ("buy_targets", "buy_calibration", "buy_when", "buy_meta"))   # not built for Forever yet (empty)
+buy_targets, buy_cal, buy_when, buy_meta = (load(n, HOUSE) for n in ("buy_targets", "buy_calibration", "buy_when", "buy_meta"))
+post_when = load("post_when", HOUSE)          # v0.7.72: when to post, per item (written by the daily buy step)
+# v0.7.72: the watch lists (items and recipes, per house) live in the page address, so each person's bookmark holds their own
+WATCH = {"item": WL.parse(st.query_params.get(WL.PARAM_ITEMS, "")), "recipe": WL.parse(st.query_params.get(WL.PARAM_RECIPES, ""))}
+
+
+def watch_save(kind: str, lists: dict):
+    WATCH[kind] = lists
+    try:
+        st.query_params[WL.PARAM_ITEMS if kind == "item" else WL.PARAM_RECIPES] = WL.dump(lists)
+    except Exception:
+        pass
+
+
+def watch_toggle(kind: str, wid: int, where: str):
+    """A 'Watch' tick for one item or recipe on this house; ticking adds it to the Watch list tab (kept in the page address). The saved list decides what every tick
+    shows, and only a click changes the list (v0.7.73): a tick remembered by the browser used to undo 'Stop watching', or the same item's tick on another tab."""
+    key = f"watch_{kind}_{HOUSE}_{int(wid)}_{where}"
+
+    def clicked():
+        watch_save(kind, WL.toggle(WATCH[kind], HOUSE, int(wid), bool(st.session_state.get(key))))
+    st.session_state[key] = int(wid) in WATCH[kind].get(HOUSE, [])
+    st.checkbox(f"Watch this {kind} on house {HOUSE}", key=key, on_change=clicked,
+                help="Adds it to the Watch list tab. The list is kept in the page address: bookmark the page to keep it.")
+
+
+def watch_stop(kind: str, ids_by_label: dict):
+    """The 'Stop watching' box: what is picked leaves this house's list, and the box empties itself."""
+    key = f"watch_drop_{kind}s_{HOUSE}"
+
+    def picked():
+        lists = WATCH[kind]
+        for label in st.session_state.get(key) or []:
+            lists = WL.toggle(lists, HOUSE, ids_by_label[label], False)
+        watch_save(kind, lists)
+        st.session_state[key] = []
+    st.multiselect("Stop watching", list(ids_by_label), key=key, on_change=picked)
+
+
+def post_row(item_id: int):
+    if post_when is None or post_when.empty or "item_id" not in post_when.columns:
+        return None
+    r = post_when[post_when["item_id"] == int(item_id)]
+    return r.iloc[0].to_dict() if len(r) else None
 if hist.empty:
     hist = cal
 
@@ -281,6 +325,8 @@ def item_detail(pick: int, key: str):
     r = r.iloc[0]
     title = r["name"] if r["name"] else f"item {pick}"
     st.subheader(f"{title}  (item ID {pick})")
+    watch_toggle("item", pick, key)
+    st.caption(WL.post_text(post_row(pick)))
     k = st.columns(4)
     k[0].metric("Lowest price now", lib.gsc(r["floor_gold"]), lib.price_position(r))
     k[1].metric("Typical band (p10 - p90)", f"{lib.gsc(r['band_p10'])} - {lib.gsc(r['band_p90'])}")
@@ -378,7 +424,8 @@ def item_detail(pick: int, key: str):
             ev = lib.past_events_table(f)
             st.dataframe(gold_text(ev), hide_index=True, **WIDE, column_config=column_config(ev))
 
-tab_market, tab_buy, tab_flip, tab_house, tab_craft, tab_fc, tab_conf = st.tabs(["Market", "Buy targets", "Flips", "House flips", "Crafting", "Forecasts", "Confidence"])
+tab_market, tab_buy, tab_flip, tab_house, tab_craft, tab_watch, tab_fc, tab_conf = st.tabs(["Market", "Buy targets", "Flips", "House flips", "Crafting", "Watch list",
+                                                                                              "Forecasts", "Confidence"])
 
 # ---------------------------------------------------------------- Market
 with tab_market:
@@ -484,6 +531,7 @@ with tab_buy:
                 if sel in set(items["item_id"].astype(int)):
                     item_detail(sel, "buy")
                 else:
+                    watch_toggle("item", sel, "buy")
                     st.caption("This item has no market-table row yet, so there are no item charts for it.")
         with st.expander("How reliable are these prices?"):
             st.write("We replayed history: for each item and day, set the target from the previous 7 days only, then watched whether the price reached it on that day "
@@ -606,6 +654,8 @@ with tab_house:
         st.caption("Profit and margin already have the resell house's auction house cut taken off (the assumptions are in the note at the bottom of the page). "
                    "Sales per day are lower bounds, so 'days to sell' is cautious.")
 
+ct, cvend = pd.DataFrame(), pd.Series(dtype="float64")     # the Crafting table, also used by the Watch list tab
+
 # ---------------------------------------------------------------- Crafting (v0.7.63; v0.7.64 per craft; v0.7.67 buy-or-craft tree, gold per hour, batch)
 with tab_craft:
     st.write("What every recipe earns on this house, per craft, from the last week of prices. Each reagent is bought or, with a profession you have, crafted "
@@ -726,6 +776,9 @@ with tab_craft:
                 bd = CR.breakdown(csel, cbook, cregs, cin["items"], chist, cdays, cbook_now, ccut, cvend, buy_targets, cin["times"], mine, cmode, ovr,
                                   max(row_batch, 1) if (cbatch is not None or ccap) else None)
                 st.markdown(f"**{r['Item crafted']}**")
+                watch_toggle("recipe", csel, "craft")
+                if r["Sell to"] != CR.VENDOR:
+                    st.caption(WL.post_text(post_row(int(ct.set_index("recipe_id").at[csel, "crafted_item_id"]))))
                 st.caption(CR.plan_text(bd["cycles"], bd["craft_s"], bd["gph"]))
                 st.caption(CR.batch_text(bd["batch"], bd["batch_profit"], cbatch is None and not ccap))
                 if bd["choices"]:
@@ -757,6 +810,62 @@ with tab_craft:
         st.dataframe(gold_text(vf), hide_index=True, **WIDE, column_config=column_config(vf))
         auctionator_export(vf, f"WMD Vendor flips {HOUSE}")
     st.caption("Vendor prices are Forever's own (from Blizzard's item data); compare one or two with a vendor in game.")
+
+# ---------------------------------------------------------------- Watch list (v0.7.72, Phase 1: kept in the page address; Phase 2 adds saved lists and alerts)
+with tab_watch:
+    st.write(f"The items and recipes you watch on house {HOUSE}. Tick 'Watch this item' in any item's details (Market, Buy targets, Flips) or 'Watch this recipe' "
+             "in a recipe's breakdown on the Crafting tab, or add an item below. Each house has its own list.")
+    wnames = CR.item_names(cin["items"]) if "cin" in dir() else {}
+    if wnames:
+        by_name = {}
+        for i, n in sorted(wnames.items(), key=lambda x: x[1].lower()):
+            by_name.setdefault(f"{n} ({i})", i)
+
+        def add_watched():
+            choice = st.session_state.get(f"watch_add_{HOUSE}")
+            if choice in by_name:
+                watch_save("item", WL.toggle(WATCH["item"], HOUSE, by_name[choice], True))
+            st.session_state[f"watch_add_{HOUSE}"] = "(choose an item)"            # the box empties itself, so a later 'Stop watching' is not undone
+        st.selectbox("Add an item to watch (type to search)", ["(choose an item)"] + list(by_name), index=0, key=f"watch_add_{HOUSE}", on_change=add_watched)
+    wi, wr = WATCH["item"].get(HOUSE, []), WATCH["recipe"].get(HOUSE, [])
+    st.subheader("Watched items")
+    if not wi:
+        st.info("No items watched on this house yet.")
+    else:
+        wd = cin["daily"] if "cin" in dir() else pd.DataFrame()
+        wd = wd[(wd["house"].astype(int) == int(HOUSE))] if len(wd) else wd
+        if len(wd) and "hours" in wd.columns:
+            wd = wd[pd.to_numeric(wd["hours"], errors="coerce").fillna(0) >= CR.MIN_DAY_HOURS]
+            wd = wd[wd["day"].astype(str).isin(sorted(wd["day"].astype(str).unique())[-CR.DAYS:])]
+        wsold = items.drop_duplicates("item_id").set_index(items.drop_duplicates("item_id")["item_id"].astype(int))["daily_est"] \
+            if len(items) and "daily_est" in items.columns else None
+        _, wvsell = CR.vendor_prices(cin["items"]) if "cin" in dir() else (None, None)
+        wv = WL.items_view(wi, wnames, wd, CR.now_prices(load("book_now", HOUSE)), buy_targets, wsold, post_when, wvsell)
+        st.dataframe(gold_text(wv.drop(columns=["_id"])), hide_index=True, **WIDE, column_config=column_config(wv.drop(columns=["_id"])))
+        st.caption("Typical = the middle of the last week's daily lowest prices; Price now = the lowest listing this hour. Stock-up price = the item's 'great' Buy "
+                   "target on this house, with how often it showed up within 3 days; 'Buy now' = it is listed at or under that price now. When to post = the hours "
+                   "its price reliably runs higher (US Eastern), or 'no reliable hour'.")
+        if wv["Buy now"].any():
+            auctionator_export(wv[wv["Buy now"]], f"WMD Watch buy now {HOUSE}")
+        watch_stop("item", WL.labels(wv["_id"], wv["Item"]))
+    st.subheader("Watched recipes")
+    if not wr:
+        st.info("No recipes watched on this house yet (tick 'Watch this recipe' in a recipe's breakdown on the Crafting tab).")
+    else:
+        rv, gv = WL.recipes_view(wr, ct, CR.NowBook(load("book_now", HOUSE)), buy_targets, post_when, wnames, cvend.index)
+        if rv.empty:
+            st.info("The watched recipes are not in the Crafting table (no recipe tables loaded, or they cannot be priced).")
+        else:
+            st.dataframe(gold_text(rv.drop(columns=["_id"])), hide_index=True, **WIDE, column_config=column_config(rv.drop(columns=["_id"])))
+            st.caption("Profit, batch and the buy-or-craft plan follow your settings on the Crafting tab (professions, mode, batch). 'Reagents at stock-up price now' "
+                       "counts the bought reagents listed at or under their 'great' Buy target this hour.")
+            if len(gv):
+                st.dataframe(gold_text(gv), hide_index=True, **WIDE, column_config=column_config(gv))
+                if gv["Buy now"].any():
+                    auctionator_export(gv[gv["Buy now"]].rename(columns={"Reagent": "Item"}), f"WMD Watch reagents {HOUSE}")
+            watch_stop("recipe", WL.labels(rv["_id"], rv["Item crafted"]))
+    st.caption("Your lists live in this page's address: bookmark the page to keep them. Sharing the link gives the other person a copy of your lists. "
+               "Phase 2 will save lists per person (with a sign-in) and send price alerts to Discord.")
 
 # ---------------------------------------------------------------- Forecasts
 with tab_fc:

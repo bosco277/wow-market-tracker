@@ -27,6 +27,7 @@ import pandas as pd  # noqa: E402
 from engine import forever as FV  # noqa: E402
 from engine import foreverdaily as FD  # noqa: E402
 from engine import forevertables as T  # noqa: E402
+from engine import postwhen as PW  # noqa: E402
 from engine import targets as Tg  # noqa: E402
 from engine import windows as W  # noqa: E402
 from engine.loader import HFStore  # noqa: E402
@@ -116,7 +117,7 @@ def run(args, store, now=None, commit=FT.hf_commit):
     out(f"Item groups: {groups['group'].nunique() if len(groups) else 0} (item subclasses) for {len(groups):,} items.")
     out("")
     out(f"  {'house':>5} {'days':>4}  {'first':<10} {'last':<10} {'items':>6} {'on list':>7} {'graded rows':>11} {'secs':>5}")
-    files, tops = {}, {}
+    files, tops, posts = {}, {}, {}
     for h in houses:
         t1 = time.time()
         try:
@@ -136,6 +137,9 @@ def run(args, store, now=None, commit=FT.hf_commit):
             for name, df in tables.items():
                 files[FDV.key_for(h, name)] = FDV.to_bytes(df)
             tops[h] = tg["list"]
+            pw = PW.post_when(hl)                               # v0.7.72: when to post, per item (hour of day; day of week once there is enough history)
+            files[FDV.key_for(h, "post_when")] = FDV.to_bytes(pw)
+            posts[h] = pw
         except Exception as e:
             code = 1
             out(f"  {h:>5} FAILED: {FDV.cause(e)}")
@@ -153,12 +157,27 @@ def run(args, store, now=None, commit=FT.hf_commit):
         if extreme.any():
             out(f"  Left out above: {int(extreme.sum()):,} item(s) whose great target is {EXTREME_DEPTH:.0%}+ under the median (a one-off listing or a price that swings between two levels; "
                 "the app hides them unless 'Include extreme discounts' is ticked). A target marked 'extreme' is that far under; 'no chance' = too few graded days at that depth.")
+    if posts:
+        out("")
+        out("### when to post (hour of day, US Eastern; learned on the first half of the days, graded on the second)")
+        for h, pw in posts.items():
+            n = len(pw)
+            r = int((pw["verdict"] == "rhythm").sum()) if n else 0
+            few = int((pw["verdict"] == "too few days").sum()) if n else 0
+            wd = pw["weekday_days_needed"].min() if n else None
+            out(f"  {h:>5} {n:>6,} items: {r:,} with a reliable best hour, {n - r - few:,} with none, {few:,} with too few days"
+                + (f"; day of week needs {int(wd)} more days" if wd else "; day of week: on"))
+        if look in posts and len(posts[look]):
+            best = posts[look][posts[look]["verdict"] == "rhythm"].sort_values("lift_test", ascending=False).head(5)
+            for r in best.to_dict("records"):
+                out(f"        {names.get(int(r['item_id']), 'Item ' + str(int(r['item_id'])))[:28]:<28} {PW.hour_label(r['best_start'], int(r['window'])):<15} "
+                    f"{r['lift_test']:+.1%} on unseen days (replication {r['replication']:.2f})")
     out("")
     total = sum(len(v) for v in files.values())
     out(f"{len(files)} file(s), {FT.kb(total)}; {time.time() - t0:.0f} s.")
     if save and files:
         try:
-            commit(files, f"forever buy targets: {len(files) // 4} house(s)")
+            commit(files, f"forever buy targets and post timing: {len(tops)} house(s)")
             out("Saved in one commit.")
         except Exception as e:
             code = 1

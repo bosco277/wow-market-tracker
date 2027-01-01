@@ -1227,3 +1227,42 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   nothing is seen sold). Worth (the total) is unchanged and still sorts the list. 16 columns.
 * v0.7.71 (Dec 3; replaces v0.7.70, which was not pushed): Buy targets also get an Auctionator shopping list of the filtered table in its order
   ('WMD Buy <good|great|steal> <house> <time>'; items without a name left out).
+* Dec 3: Backblaze "daily storage cap" emails at 1:45 PM ET are the RETAIL data (nothing Forever uses Backblaze; storage is metered through the day from 7 PM ET).
+  The player keeps the retail data as a possible forecasting training source; nothing deleted, nothing changed.
+* v0.7.72: PHASE 1 OF THE TO-DO LIST (Dec 3).
+  - Failure alert: .github/workflows/forever_alert.yml (copy tools/forever_alert.yml), workflow_run on the Forever jobs by exact name (a test keeps the names
+    real). Failure / timed out -> opens issue "Forever job failed: <job>" (GitHub emails it), or comments if one is open; next success -> closes it. Cancelled
+    and skipped runs are ignored. Uses GITHUB_TOKEN (issues: write).
+  - When to post: engine/postwhen.py. Per item, from hourly/h<house> history: each usable hour's lowest price / that US Eastern day's median; the best 3-hour
+    window learned on the first half of the days, graded on the second; 'rhythm' needs a graded lift >= 2% and replication (correlation of the 24 hourly values
+    between halves) >= 0.50 with 8+ days (0.30 let ~6% of pure-noise items through; 0.50 ~0.5%). Day of week the same way from 42 days. Written by the daily
+    buy step (tools/forever_buy.py) as engine/h<house>/post_when.parquet, ~14 s per house. Prices only: hourly history has no sales per hour.
+  - Watch list (Phase 1): watch.py; app 'Watch list' tab between Crafting and Forecasts (all other tabs kept). Lists per house in the page address (wi = items,
+    wr = recipes, 'house:id.id|house:id'); a 'Watch this item' tick in every item's details and 'Watch this recipe' in a recipe's breakdown; an add box over
+    every item name. Watched items: typical, now, conditions, lowest in 7 days, stock-up (great target) + chance, Buy now, sold/day, when to post; gear without
+    auction data says so with the vendor price. Watched recipes: profit typical / now, conditions, gold/hour, batch, reagents at stock-up now, when to post,
+    plus a reagents table; Auctionator lists of whatever is at 'Buy now'. Item details and recipe breakdowns show the when-to-post sentence.
+  - Phase 2 (agreed, not built): gear auctions in the data; sign-in with per-person saved lists (anonymous code, nothing naming the person) and a target price
+    per item; price alerts to Discord (email if easier), timed to the hourly pulls.
+* v0.7.73 (Dec 31): v0.7.72 reviewed before it was merged; two faults fixed, nothing else changed.
+  - When to post: each price is now compared with the 25 hours around it (weekday: the 7 days around it), not with its calendar day or week. With the old yardstick any
+    item whose price drifted looked "best" just after midnight and on Mondays (falling) or Sundays (rising). A weekday now also needs replication >= 0.70 and must run
+    high in every graded week (3+). Made-up markets with NO rhythm, 49 days, 150 items each, share wrongly given a best weekday: no drift 8.7% -> 1.3%, jumpy 30% ->
+    1.3%, falling 1% a day 44% -> 1.3%, falling 3% or 5% a day 100% -> 0%, rising 3% a day 98% -> 0%. Wrong best hour when falling 5% a day: 44.7% -> 0%. A planted
+    evening rhythm is still found, also on a falling item. It mattered now: the weekday part switches on at 42 days of history and about 49 exist.
+  - Watch list: an item added with the box came back after 'Stop watching' once that box was emptied, and a remembered tick could undo a change made on another tab. Clicks
+    now change the list (on_change) and the saved list decides what every tick shows. Two watched things with one name show their ids in 'Stop watching'.
+  - Tests: tests/test_watch_app.py drives the real app with Streamlit's test runner. test_forever_compact compared paths with "/" and failed on Windows; fixed.
+* v0.7.74 (Dec 31): FORECAST LAB, a report-only test bench (engine/forecastlab.py, tools/forever_forecast_lab.py, workflow "Forever forecast lab", started by hand; it has no way
+  to store anything and nothing in the app uses it). NO RESULT ON REAL DATA YET: everything below was checked on made-up markets only.
+  - Why the retail forecasts disappointed (2p to 2r): the target was the lowest listing (28% average miss a day, mostly single listings); every model saw only the item's own past
+    prices (group peers were tried and added nothing); grading was average error, never a buy or wait decision; and it never ran on Forever.
+  - What is new: target = the day's median depth price (p15); about 34 signals known that evening (stock against normal, thin listings, evening against day, sales one day late, the
+    group, the whole house, the same item on the other houses); gradient-boosted trees for the price and its 50% / 80% ranges; chances of "10%+ cheaper within h days" (seen in at least
+    2 hourly snapshots) and "10%+ higher in h days"; and a test in gold (buy at buy20 tonight, sell at the lowest listing h days later, after the house's cut).
+  - Honesty: walk-forward by week, outcomes known before the block only; ranges set on the last 5 training days; spike / blip flags never used (they look 12 hours ahead); every
+    method graded on the same cases. "Proven" = beats its bar (price 3%, chance 5% Brier), on 70%+ of the test days, in every test week, and for chances 2%+ at telling items apart on
+    the same day. The last two rules were added after the first version called 2 of 64 tests on made-up markets with nothing to find "proven"; with them 0 of 96.
+  - Checked: a planted stock signal and a house that follows the others are found; noise proves nothing; changing the future changes no signal and no earlier forecast; the ranges hold
+    about as often as they say. 4 houses x 1,400 items x 49 days: 20 s to prepare, about 6 s per test week and horizon.
+  - Next, only for what is proven: store it daily, grade it live in a ledger, then show it in the Forecasts tab and as buy / wait hints. Not proven = not shown.
