@@ -2,6 +2,32 @@
 
 Newest entry first. Each entry starts with what waits for the owner.
 
+## Jan 1 2027 (daytime: everything merged and switched on)
+
+**Waiting for the owner**
+1. Merge `claude/quick-derive-cache` (v0.7.78, pull request 5). It fixes two faults the first live round showed (below). Nothing to do afterwards.
+2. Retail is off, so the Cloudflare timers that start the retail jobs "Daily Data Compaction" and "Daily chain" can be removed whenever convenient; their runs now do nothing. Keep the ones
+   for "Hourly Auction Extractor" and "Forever derive".
+3. Still open, no rush: should the app also list items to buy for resale?
+
+**Done, at the owner's request**
+- Merged pull requests 2, 3 and 4 into `main` (v0.7.75 to v0.7.77). All 1,205 tests passed on that exact code first. This was a one-time instruction: the owner still merges everything else.
+- "Forever forecasts": one report-only run, then one saving run. 12 houses, 12,800 forecasts for each of 1, 3 and 7 days. Repository variable `FOREVER_FORECAST_BUILD` set to `yes`.
+- Watched the 15:30 UTC round on the new code: clock, fetch and refresh all succeeded, and the clock started "Forever tables", which GitHub's own timer had not done 6 hours after its time.
+- Then set the repository variable `RETAIL_JOBS` to `off`. The 11:00 AM Eastern round then ran without retail: retail skipped, fetch and refresh fine. No stored retail data was touched. Deleting the variable switches retail back on.
+
+**What was found: two faults in v0.7.75, both fixed in pull request 5**
+- GitHub no longer lets a job started by another job's completion keep files for the next run. The half-hourly refresh therefore started again from the morning's full rebuild every time. The
+  numbers were right; the work was wasted. Now the fetch starts the refresh directly. Tried for real from the branch: 12 houses saved, work kept.
+- GitHub does not run the failure alert after a job that another job started, so a failed daily job would have gone unreported. Now the clock checks those jobs every half hour. Until pull
+  request 5 is merged, such a failure shows only on the Actions page.
+
+**Judgment calls**
+- The fix for the first fault does not use GitHub's override (`cache-mode: write`), because that switches off a protection.
+- The trial of the fix ran one normal fetch and one normal refresh outside the half-hourly round.
+
+**Not checked**: the forecasts in the live app, with real data. They were only seen with made-up data on this PC.
+
 ## Jan 1 2027 (overnight)
 
 **Waiting for the owner**
