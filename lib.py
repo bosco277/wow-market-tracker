@@ -610,7 +610,7 @@ def item_history_table(led: pd.DataFrame, item_id: int, limit: int = 90) -> pd.D
 
 # ---------------------------------------------------------------- the newest forecast (engine/foreverforecast.py, v0.7.77)
 NOW_COLUMNS = ["item_id", "horizon", "made_at", "price_now", "guess", "lo50", "hi50", "lo80", "hi80", "p_cheaper", "p_higher"]
-WAIT_AT = 0.70                    # "wait" is said from this chance of 10% cheaper: the line the forecast lab graded (LabCfg.wait_at; a test keeps them equal)
+WAIT_AT, BUY_BELOW = 0.80, 0.50   # "wait" from this chance of 10% cheaper, "buy now" under that one: the lines the forecast lab graded (LabCfg; a test keeps them equal)
 FORECAST_STALE_HOURS = 9          # made every 6 hours; older than this means a run was missed
 
 
@@ -671,7 +671,7 @@ def now_view(fc: pd.DataFrame, names: dict, horizon: int, query: str = "", min_p
     if q:
         d = d[d["_n"].str.lower().str.contains(q, regex=False) | (d["item_id"].astype(str) == q)]
     d = d.sort_values(["p_cheaper", "_n"], ascending=[False, True])
-    vals = (d["item_id"], d["_n"], np.where(d["p_cheaper"] >= WAIT_AT, "wait for 10% off", "buy now"), d["price_now"], d["p_cheaper"] * 100, d["p_higher"] * 100, d["guess"],
+    vals = (d["item_id"], d["_n"], np.select([d["p_cheaper"] >= WAIT_AT, d["p_cheaper"] < BUY_BELOW], ["wait for 10% off", "buy now"], "either way"), d["price_now"], d["p_cheaper"] * 100, d["p_higher"] * 100, d["guess"],
             (d["guess"] / d["price_now"] - 1) * 100, d["lo80"], d["hi80"])
     return pd.DataFrame(dict(zip(cols, vals))).reset_index(drop=True)
 

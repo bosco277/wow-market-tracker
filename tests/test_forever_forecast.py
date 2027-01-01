@@ -116,9 +116,10 @@ class TestForecasts(unittest.TestCase):
 
     def test_the_app_says_wait_at_the_line_the_lab_graded(self):
         import lib
-        self.assertEqual(lib.WAIT_AT, L.LabCfg().wait_at)
+        self.assertEqual((lib.WAIT_AT, lib.BUY_BELOW), (L.LabCfg().wait_at, L.LabCfg().buy_below))
         v = lib.now_view(lib.clean_now(FC.now_table(self.fc, 110, self.at)), {7: "Thing"}, 1)
-        self.assertEqual((v["If you need it"] == "wait for 10% off").tolist(), (v["Chance 10% cheaper (%)"] >= 70).tolist())
+        self.assertEqual((v["If you need it"] == "wait for 10% off").tolist(), (v["Chance 10% cheaper (%)"] >= 80).tolist())
+        self.assertEqual((v["If you need it"] == "buy now").tolist(), (v["Chance 10% cheaper (%)"] < 50).tolist())
         self.assertIn("Thing", set(v["Item"]))
 
     def test_the_app_can_read_the_record(self):

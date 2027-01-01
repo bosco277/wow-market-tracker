@@ -1307,6 +1307,6 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   - engine/h<house>/forecast_now.parquet: item_id, horizon (1, 3, 7), made_at, price_now, guess, lo50, hi50, lo80, hi80, p_cheaper, p_higher. Prices are p15 (gold), not the lowest listing.
   - engine/h<house>/forecast_ledger.parquet: every MIDNIGHT forecast ("model", and "naive" = stays put), never rewritten, graded when its days are over, 90 days kept. lib.LEDGER_COLUMNS plus
     p_cheaper, p_higher and what came of them (cheaper, higher). `actual` is the day's median p15.
-  - App: the Forecasts tab starts with the newest forecast of every item (chances, guess, 80% range, and "If you need it": wait for 10% off from a 70% chance, else buy now); the record and
+  - App: the Forecasts tab starts with the newest forecast of every item (chances, guess, 80% range, and "If you need it": wait for 10% off from an 80% chance, buy now under 50%, else either way); the record and
     its scoreboard follow. Item details draw the newest forecast on the price chart and state the chances. A forecast over 9 hours old is marked out of date.
   - Not shown on purpose: "buy this to resell" picks. They only paid when bought within hours of the forecast, and the test assumes everything sells at the lowest listing.

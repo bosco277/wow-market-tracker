@@ -893,8 +893,8 @@ with tab_fc:
         fc_pick = pick_row(fv, "fc_now_table")
         st.caption("Chance 10% cheaper / higher: how likely the price is to touch 10% under / over the price now at some point in that time. An item can have a high chance of both: many prices "
                    "here swing both ways every day. Guess and range are for the middle price of the last of those days. "
-                   "If you need it: 'wait' is said from a 70% chance of 10% off. Tested on 19 December days the model had not seen (3 days ahead): people who waited as told paid less 9 times in 10, "
-                   "about 5% less on average; where it said buy now, waiting cost about 13% more on average. Waiting means looking every hour or so, and paying the going price if 10% off never comes. 'Price now' is what the cheapest 15% of the units cost, so it can sit a little above "
+                   "If you need it: 'wait' is said from an 80% chance of 10% off, 'buy now' under 50%; in between, waiting about breaks even. Tested on 19 December days the model had not seen "
+                   "(3 days ahead): waiting when it said wait was cheaper 94% of the time, about 7% less on average; waiting when it said buy now cost about 17% more on average. Waiting means looking every hour or so, and paying the going price if 10% off never comes. 'Price now' is what the cheapest 15% of the units cost, so it can sit a little above "
                    "the lowest listing.")
         if fc_pick is not None:
             item_detail(fc_pick, "fcnow")

@@ -95,9 +95,9 @@ def run(args, store, now=None, cfg=None, commit=FT.hf_commit, base_reader=None, 
             files[FDV.key_for(h, "forecast_ledger")] = FDV.to_bytes(led)
             live[h] = led
     out("")
-    out(f"  {'horizon':>7} {'forecasts':>9} {'said 70%+ cheaper':>17} {'said 50%+ higher':>16}")
+    out(f"  {'horizon':>7} {'forecasts':>9} {'says wait':>17} {'says buy now':>16}")
     for H, r in fc.groupby("horizon"):
-        out(f"  {H:>5} d {len(r):>9,} {(r['p_drop'] >= cfg.wait_at).mean():>17.0%} {(r['p_rise'] >= 0.5).mean():>16.0%}")
+        out(f"  {H:>5} d {len(r):>9,} {(r['p_drop'] >= cfg.wait_at).mean():>17.0%} {(r['p_drop'] < cfg.buy_below).mean():>16.0%}")
     if live:
         g = FC.grade_live(pd.concat(live.values(), ignore_index=True))
         out("")
