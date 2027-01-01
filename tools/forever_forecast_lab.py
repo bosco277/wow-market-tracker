@@ -1,0 +1,107 @@
+"""Forever forecast lab: tests, on Forever's own history, whether prices can be forecast and whether acting on it would have made gold. REPORT ONLY: this job has no way to store anything.
+
+    python tools/forever_forecast_lab.py                        # every house, the last 60 stored days, 1 / 3 / 7 days ahead
+    python tools/forever_forecast_lab.py --houses 110,113,116   # fewer houses (the other houses are also a signal, so 'all' is the real test)
+
+Reads hourly/h<house>/ (price, stock and depth per hour) and daily/ (sales, cost of 20 units), both written by the "Forever daily tables" job, and the item table for groups.
+What it does and its honesty rules: engine/forecastlab.py. Needs HF_TOKEN (read access is enough) and scikit-learn.
+"""
+import argparse
+import os
+import sys
+import time
+from datetime import datetime, timezone
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import pandas as pd  # noqa: E402
+
+from engine import forecastlab as L  # noqa: E402
+from engine import forever as FV  # noqa: E402
+from engine import foreverdaily as FD  # noqa: E402
+from engine import forevertables as T  # noqa: E402
+from engine.loader import HFStore  # noqa: E402
+import forever_buy as FB  # noqa: E402
+import forever_derive as FDV  # noqa: E402
+
+NEEDED = ["item_id", "ts", "floor_gold", "units_listed", "u5", "u10", "p15", "p30", "flag_wipe", "flag_long_gap"]
+
+
+def read_hourly(store, house, days):
+    """The house's last `days` stored days, read a few files at a time."""
+    from concurrent.futures import ThreadPoolExecutor
+    keys = FB.history_keys(store, house)[-days:]
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        parts = list(ex.map(lambda k: FD.hourly_from_bytes(store.read_range(k[1], 0, k[2])), keys))
+    parts = [p[[c for c in NEEDED if c in p.columns]] for p in parts if len(p)]
+    return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=NEEDED)
+
+
+def read_daily(store, days):
+    from concurrent.futures import ThreadPoolExecutor
+    objs = sorted((o for o in store.list(f"{FD.DAILY_DIR}/") if FD.parse_day_key(o.key)), key=lambda o: o.key)[-days:]
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        parts = list(ex.map(lambda o: FD.from_csv_gz(store.read_range(o.key, 0, o.size)), objs))
+    parts = [p for p in parts if len(p)]
+    return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
+
+
+def run(args, store, now=None, cfg=None):
+    now, t0 = now or datetime.now(timezone.utc), time.time()
+    lines = []
+    out = lines.append
+    hs = tuple(sorted({int(x) for x in str(getattr(args, "horizons", "1,3,7")).split(",") if x.strip()}))
+    cfg = cfg or L.LabCfg(horizons=hs)
+    avail = [h for h in FV.houses_in_store(store) if h not in T.EMPTY_HOUSES]
+    houses = [h for h in FV.parse_houses(getattr(args, "houses", "all"), avail) if h in avail] if avail else []
+    out("### forever forecast lab")
+    out(f"run at {now.strftime('%Y-%m-%d %H:%M')} UTC; houses {', '.join(map(str, houses)) or 'none'}; up to {args.days} stored days; REPORT ONLY (this job cannot store anything)")
+    if not houses:
+        out("Nothing to do: no house to read.")
+        return dict(text="\n".join(lines), code=1)
+    labels = FDV.house_labels(houses)
+    cuts = {h: FDV.AH_CUTS.get((labels.get(str(h)) or {}).get("faction"), FDV.AH_CUTS["alliance"]) for h in houses}
+    hourly = {}
+    for h in houses:
+        hl = read_hourly(store, h, int(args.days))
+        if len(hl):
+            hourly[h] = hl
+        else:
+            out(f"  house {h}: no hourly history stored")
+    daily = read_daily(store, int(args.days))
+    out(f"read {sum(map(len, hourly.values())):,} hourly rows and {len(daily):,} daily rows in {time.time() - t0:.0f} s")
+    panel, names = L.build_panel(hourly, daily, FB.item_groups(store), cuts, cfg)
+    del hourly
+    res = L.walk_forward(panel, names, cfg, log=out)
+    out("")
+    out(L.report(panel, names, res, cfg))
+    out(f"{time.time() - t0:.0f} s in all.")
+    return dict(text="\n".join(lines), code=0)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--houses", default="all")
+    ap.add_argument("--days", type=int, default=60)
+    ap.add_argument("--horizons", default="1,3,7", help="days ahead, separated by commas")
+    ap.add_argument("--out", default="out")
+    args = ap.parse_args(argv)
+    tok = os.environ.get("HF_TOKEN")
+    if not tok:
+        print("forever_forecast_lab needs HF_TOKEN.")
+        return 1
+    try:
+        r = run(args, FV.RetryStore(HFStore(FV.hf_repo(), tok)))
+    except Exception as e:
+        print(f"forever_forecast_lab failed: {FV.scrub(e)}")
+        return 1
+    print(r["text"])
+    os.makedirs(args.out, exist_ok=True)
+    with open(os.path.join(args.out, "forever_forecast_lab.txt"), "w", encoding="utf-8") as f:
+        f.write(r["text"] + "\n")
+    return r["code"]
+
+
+if __name__ == "__main__":
+    sys.exit(main())

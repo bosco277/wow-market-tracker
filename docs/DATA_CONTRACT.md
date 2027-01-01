@@ -1253,3 +1253,16 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   - Watch list: an item added with the box came back after 'Stop watching' once that box was emptied, and a remembered tick could undo a change made on another tab. Clicks
     now change the list (on_change) and the saved list decides what every tick shows. Two watched things with one name show their ids in 'Stop watching'.
   - Tests: tests/test_watch_app.py drives the real app with Streamlit's test runner. test_forever_compact compared paths with "/" and failed on Windows; fixed.
+* v0.7.74 (Dec 31): FORECAST LAB, a report-only test bench (engine/forecastlab.py, tools/forever_forecast_lab.py, workflow "Forever forecast lab", started by hand; it has no way
+  to store anything and nothing in the app uses it). NO RESULT ON REAL DATA YET: everything below was checked on made-up markets only.
+  - Why the retail forecasts disappointed (2p to 2r): the target was the lowest listing (28% average miss a day, mostly single listings); every model saw only the item's own past
+    prices (group peers were tried and added nothing); grading was average error, never a buy or wait decision; and it never ran on Forever.
+  - What is new: target = the day's median depth price (p15); about 34 signals known that evening (stock against normal, thin listings, evening against day, sales one day late, the
+    group, the whole house, the same item on the other houses); gradient-boosted trees for the price and its 50% / 80% ranges; chances of "10%+ cheaper within h days" (seen in at least
+    2 hourly snapshots) and "10%+ higher in h days"; and a test in gold (buy at buy20 tonight, sell at the lowest listing h days later, after the house's cut).
+  - Honesty: walk-forward by week, outcomes known before the block only; ranges set on the last 5 training days; spike / blip flags never used (they look 12 hours ahead); every
+    method graded on the same cases. "Proven" = beats its bar (price 3%, chance 5% Brier), on 70%+ of the test days, in every test week, and for chances 2%+ at telling items apart on
+    the same day. The last two rules were added after the first version called 2 of 64 tests on made-up markets with nothing to find "proven"; with them 0 of 96.
+  - Checked: a planted stock signal and a house that follows the others are found; noise proves nothing; changing the future changes no signal and no earlier forecast; the ranges hold
+    about as often as they say. 4 houses x 1,400 items x 49 days: 20 s to prepare, about 6 s per test week and horizon.
+  - Next, only for what is proven: store it daily, grade it live in a ledger, then show it in the Forecasts tab and as buy / wait hints. Not proven = not shown.
