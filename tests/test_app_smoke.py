@@ -68,7 +68,10 @@ def fake_streamlit(selected_row=0, found=None, version="1.51.0", only_for=None):
     st.slider = lambda label, lo, hi, value=None, *a, **k: value
     st.text_input = lambda *a, **k: k.get("value", "") or ""
     st.multiselect = lambda label, options, default=None, key=None, **k: st.session_state.get(key, default or [])
-    st.checkbox = lambda *a, **k: False
+    def checkbox(*a, **k):                                 # v0.7.72: like Streamlit, the widget's saved value, else its default (it was always False)
+        default = k.get("value", a[1] if len(a) > 1 else False)
+        return st.session_state.get(k.get("key"), default) if k.get("key") else default
+    st.checkbox = checkbox
     def number_input(label, *a, **k):                      # the given default value, like Streamlit's first run (None = an empty box)
         if "value" in k:
             return k["value"]
@@ -534,10 +537,25 @@ class TestCraftingTab(unittest.TestCase):
         self.assertTrue(any("No recipe tables found" in str(a[0]) for a, k in named("info")))
         self.assertTrue(any("Sold/day best" in d for d, k in st.seen))
 
+    def test_the_watch_list_tab_reads_the_address(self):
+        # v0.7.72: items and recipes watched on house 110, from the page address
+        st = run_app(craft_data(), query={"wi": "110:1.4", "wr": "110:11", "prof": "Mining"}, houses_json=HOUSES_JSON, selected_row=None)
+        wi = next(d for d, k in st.seen if "Lowest in the last 7 days (g)" in d)
+        self.assertEqual(list(wi["Item"]), ["Ore", "Shirt"])
+        wr = next(d for d, k in st.seen if "Reagents at stock-up price now" in d)
+        self.assertEqual(list(wr["Item crafted"]), ["Shirt (Sew Shirt)"])
+        self.assertEqual(st.query_params.get("wi"), "110:1.4")             # opening the page changes nothing
+
+    def test_ticking_watch_adds_a_recipe_to_the_address(self):
+        st = run_app(craft_data(), query={"prof": "Mining"}, session={"watch_recipe_110_11_craft": True}, houses_json=HOUSES_JSON, selected_row=0,
+                     only_for="Gold/hour, typical (g)")
+        self.assertEqual(st.query_params.get("wr"), "110:11")
+
     def test_every_earlier_tab_is_kept(self):
         with open(os.path.join(_app_dir, "app.py"), encoding="utf-8") as fh:
             src = fh.read()
-        self.assertIn('st.tabs(["Market", "Buy targets", "Flips", "House flips", "Crafting", "Forecasts", "Confidence"])', src)
+        for tab in ("Market", "Buy targets", "Flips", "House flips", "Crafting", "Watch list", "Forecasts", "Confidence"):
+            self.assertIn(f'"{tab}"', src[src.index("st.tabs(["):src.index("st.tabs([") + 300])
 
     def test_crafting_gold_shows_as_gold_silver_copper_and_stays_numeric(self):
         # v0.7.65 pilot: the text on screen is 12g 05s 06c, the cell underneath is still a number (so the column sorts by value)

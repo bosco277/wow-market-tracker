@@ -1227,3 +1227,20 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   nothing is seen sold). Worth (the total) is unchanged and still sorts the list. 16 columns.
 * v0.7.71 (Dec 3; replaces v0.7.70, which was not pushed): Buy targets also get an Auctionator shopping list of the filtered table in its order
   ('WMD Buy <good|great|steal> <house> <time>'; items without a name left out).
+* Dec 3: Backblaze "daily storage cap" emails at 1:45 PM ET are the RETAIL data (nothing Forever uses Backblaze; storage is metered through the day from 7 PM ET).
+  The player keeps the retail data as a possible forecasting training source; nothing deleted, nothing changed.
+* v0.7.72: PHASE 1 OF THE TO-DO LIST (Dec 3).
+  - Failure alert: .github/workflows/forever_alert.yml (copy tools/forever_alert.yml), workflow_run on the Forever jobs by exact name (a test keeps the names
+    real). Failure / timed out -> opens issue "Forever job failed: <job>" (GitHub emails it), or comments if one is open; next success -> closes it. Cancelled
+    and skipped runs are ignored. Uses GITHUB_TOKEN (issues: write).
+  - When to post: engine/postwhen.py. Per item, from hourly/h<house> history: each usable hour's lowest price / that US Eastern day's median; the best 3-hour
+    window learned on the first half of the days, graded on the second; 'rhythm' needs a graded lift >= 2% and replication (correlation of the 24 hourly values
+    between halves) >= 0.50 with 8+ days (0.30 let ~6% of pure-noise items through; 0.50 ~0.5%). Day of week the same way from 42 days. Written by the daily
+    buy step (tools/forever_buy.py) as engine/h<house>/post_when.parquet, ~14 s per house. Prices only: hourly history has no sales per hour.
+  - Watch list (Phase 1): watch.py; app 'Watch list' tab between Crafting and Forecasts (all other tabs kept). Lists per house in the page address (wi = items,
+    wr = recipes, 'house:id.id|house:id'); a 'Watch this item' tick in every item's details and 'Watch this recipe' in a recipe's breakdown; an add box over
+    every item name. Watched items: typical, now, conditions, lowest in 7 days, stock-up (great target) + chance, Buy now, sold/day, when to post; gear without
+    auction data says so with the vendor price. Watched recipes: profit typical / now, conditions, gold/hour, batch, reagents at stock-up now, when to post,
+    plus a reagents table; Auctionator lists of whatever is at 'Buy now'. Item details and recipe breakdowns show the when-to-post sentence.
+  - Phase 2 (agreed, not built): gear auctions in the data; sign-in with per-person saved lists (anonymous code, nothing naming the person) and a target price
+    per item; price alerts to Discord (email if easier), timed to the hourly pulls.
