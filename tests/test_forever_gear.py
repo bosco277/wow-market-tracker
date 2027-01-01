@@ -1,0 +1,146 @@
+"""engine/forevergear.py and tools/forever_gear_report.py (v0.7.80): each listing is followed from its first to its last snapshot, and nothing is stored."""
+import argparse
+import os
+import sys
+import unittest
+
+import numpy as np
+import pandas as pd
+
+_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [_root, os.path.join(_root, "tools")]
+from engine import forever as FV  # noqa: E402
+from engine import foreverdaily as FD  # noqa: E402
+from engine import forevergear as G  # noqa: E402
+from engine import foreverpack as FP  # noqa: E402
+from engine import forevertables as T  # noqa: E402
+from engine.loader import ObjectInfo  # noqa: E402
+import fetch_forever as FF  # noqa: E402
+
+T0 = pd.Timestamp("2026-12-30 00:20")
+BEAR, OWL = {"id": 50, "bonus_lists": [7, 3]}, {"id": 50, "bonus_lists": [9]}
+
+
+def hour(k, rows, start=T0):
+    """One hourly file as the fetcher writes it: rows = (auction id, item, buyout in gold or None, time left[, quantity])."""
+    a = []
+    for r in rows:
+        d = dict(id=r[0], item=r[1], quantity=r[4] if len(r) > 4 else 1, time_left=r[3])
+        d["buyout"] = int(r[2] * 10_000) if r[2] is not None else None
+        a.append(d)
+    ts = start + pd.Timedelta(hours=k)
+    return FF.build_frame(a, "forever_us_r1_h110", ts.to_pydatetime(), (ts + pd.Timedelta(minutes=5)).to_pydatetime())
+
+
+def packed(frames):
+    return FP.parquet_reader(FP.parquet_writer(*FP.pack(frames, [f"hour_{k:02d}_20.parquet" for k in range(len(frames))])))
+
+
+def day(frames):
+    runs, ex, t = G.read_runs(*packed(frames))
+    return runs, ex, t, G.listings(runs, t).set_index("id")
+
+
+class TestListings(unittest.TestCase):
+    def setUp(self):
+        other = (99, {"id": 1}, 1.0, "VERY_LONG")                 # always up, so every hour has a file
+        self.frames = [
+            hour(0, [other, (1, BEAR, 5.0, "LONG"), (2, BEAR, 4.0, "SHORT"), (3, OWL, 8.0, "LONG")]),
+            hour(1, [other, (1, BEAR, 5.0, "LONG"), (3, OWL, 8.0, "LONG"), (5, {"id": 60}, None, "LONG")]),
+            hour(2, [other, (4, OWL, 7.5, "VERY_LONG"), (5, {"id": 60}, None, "LONG")]),
+            hour(3, [other, (4, OWL, 7.5, "VERY_LONG"), (6, {"id": 70}, 30.0, "LONG", 3)]),
+        ]
+        self.runs, self.ex, self.t, self.l = day(self.frames)
+
+    def test_what_became_of_each(self):
+        self.assertEqual(self.l["fate"].to_dict(), {1: "left", 2: "ran out", 3: "relisted", 4: "up", 5: "left", 6: "up", 99: "up"})
+        self.assertEqual(self.l.loc[1, "last"], T0 + pd.Timedelta(hours=1))
+        self.assertFalse(self.l.loc[1, "known_start"])
+        self.assertTrue(self.l.loc[4, "known_start"])
+
+    def test_the_price_is_per_unit_and_a_bid_only_listing_has_none(self):
+        self.assertAlmostEqual(self.l.loc[6, "price"], 10.0)
+        self.assertEqual(self.l.loc[6, "quantity"], 3)
+        self.assertTrue(np.isnan(self.l.loc[5, "price"]))
+
+    def test_one_new_listing_explains_one_old_one(self):
+        keep = (99, {"id": 1}, 1.0, "LONG")
+        _, _, _, l = day([hour(0, [keep, (1, OWL, 8.0, "LONG"), (2, OWL, 8.0, "LONG")]), hour(1, [keep, (3, OWL, 7.0, "LONG")]), hour(2, [keep, (3, OWL, 7.0, "LONG")])])
+        self.assertEqual(sorted(l.loc[[1, 2], "fate"]), ["left", "relisted"])
+
+    def test_another_version_is_not_a_repost(self):
+        keep = (99, {"id": 1}, 1.0, "LONG")
+        _, _, _, l = day([hour(0, [keep, (1, OWL, 8.0, "LONG")]), hour(1, [keep, (3, BEAR, 7.0, "LONG")]), hour(2, [keep])])
+        self.assertEqual(l.loc[1, "fate"], "left")
+
+    def test_nothing_is_concluded_across_a_hole(self):
+        keep = (99, {"id": 1}, 1.0, "LONG")
+        _, _, _, l = day([hour(0, [keep, (1, OWL, 8.0, "LONG")]), hour(5, [keep]), hour(6, [keep])])
+        self.assertEqual(l.loc[1, "fate"], "unclear")
+
+    def test_a_listing_is_followed_over_midnight(self):
+        r1, _, t1 = G.read_runs(*packed(self.frames))
+        r2, _, t2 = G.read_runs(*packed([hour(4, [(99, {"id": 1}, 1.0, "LONG"), (4, OWL, 7.5, "LONG")]), hour(5, [(99, {"id": 1}, 1.0, "LONG")])]))
+        l = G.listings(pd.concat([r1, r2]), np.concatenate([t1, t2])).set_index("id")
+        self.assertEqual((l.loc[4, "first"], l.loc[4, "last"]), (T0 + pd.Timedelta(hours=2), T0 + pd.Timedelta(hours=4)))
+        self.assertEqual(l.loc[4, "fate"], "left")
+
+    def test_lowest_and_second_lowest_hour_by_hour(self):
+        low = G.hourly_lowest(self.runs, self.t, [50, 60]).set_index("ts")
+        self.assertEqual(low["low"].round(4).tolist(), [4.0, 5.0, 7.5, 7.5])
+        self.assertEqual(low["n"].tolist(), [3, 2, 1, 1])
+        self.assertEqual(low["low2"].round(4).tolist()[:2], [5.0, 8.0])
+        self.assertTrue(low["low2"].isna().tolist()[2:] == [True, True])
+
+    def test_versions_say_what_differs(self):
+        v = G.versions(self.ex)
+        self.assertEqual(sorted(v.loc[v["item_id"] == 50, "bonus"]), [(3, 7), (9,)])
+        self.assertEqual(G.describe({"id": 1, "modifiers": [{"type": 9, "value": 2}], "context": 4}), ((), ((9, 2),), ("context",)))
+
+    def test_products(self):
+        low = G.hourly_lowest(self.runs, self.t, [50, 70, 80])
+        p = G.product_table(low, self.l.reset_index(), self.t, [50, 70, 80]).set_index("item_id")
+        self.assertEqual(p["seen"].tolist(), [1.0, 0.25, 0.0])
+        self.assertEqual(p["now"].tolist(), [1, 1, 0])
+        self.assertAlmostEqual(p.loc[50, "sold_day"], 1 / (3 / 24))           # one likely sale in three hours; the bid-only and the reposted one do not count
+        self.assertEqual(p.loc[80, "sold_day"], 0)
+
+
+class TestReport(unittest.TestCase):
+    def test_reads_the_packs_and_only_reports(self):
+        import forever_gear_report as R
+        frames = [hour(k, [(1, BEAR, 5.0, "LONG"), (2, OWL, 9.0, "LONG")] + ([(3, {"id": 60}, 2.0, "LONG")] if k < 3 else [(4, {"id": 60}, 3.0, "LONG")] * (k > 4))) for k in range(8)]
+        items = pd.DataFrame({"item_id": [50, 60, 2], "name": ["Sword", "Ring", "Cloth"], "item_class": ["Weapon", "Armor", "Tradeskill"]})
+        recipes = pd.DataFrame({"recipe_id": [1, 2, 3, 4], "crafted_item_id": [50, 60, 2, 61]})
+        source = FV.source_name(110, False)
+        files = {FP.pack_key(source, T0): FP.parquet_writer(*FP.pack(frames, [str(k) for k in range(8)])), T.KEYS["items"]: T.to_csv_gz(T.tidy(items, "items")),
+                 T.KEYS["recipes"]: T.to_csv_gz(T.tidy(recipes, "recipes")), f"{FD.DAILY_DIR}/d_2026-12-30.csv.gz": T.to_csv_gz(pd.DataFrame({"house": [110], "kind": ["commodity"], "item_id": [2], "day": ["2026-12-30"]})),
+                 f"{source}/year=2026/month=12/day=30/hour_00_20.parquet": b"x"}
+
+        class Mem:
+            def list(self, prefix):
+                return [ObjectInfo(k, len(v)) for k, v in files.items() if k.startswith(prefix)]
+
+            def read_range(self, key, a, b):
+                return files[key][a:b]
+        orig, FV.houses_in_store = FV.houses_in_store, lambda store: [110]
+        try:
+            r = R.run(argparse.Namespace(houses="all", days=7), Mem())
+        finally:
+            FV.houses_in_store = orig
+        self.assertEqual(r["code"], 0)
+        self.assertIn("4 recipes name what they make; 1 make something that was traded as a commodity these days; 3 do not", r["text"])
+        self.assertIn("2 of the 3 unpriced products were listed", r["text"])
+        self.assertIn("crafted products with 2+ versions listed: 1: Sword", r["text"])
+        self.assertIn("never listed: 1 products", r["text"])
+
+    def test_the_job_cannot_store_anything(self):
+        for p in ("tools/forever_gear_report.py", "engine/forevergear.py"):
+            with open(os.path.join(_root, p), encoding="utf-8") as f:
+                src = f.read()
+            for word in ("HfApi", "upload", "create_commit", "CommitOperation", "delete"):
+                self.assertNotIn(word, src, p)
+
+
+if __name__ == "__main__":
+    unittest.main()
