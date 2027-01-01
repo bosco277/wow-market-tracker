@@ -1,5 +1,9 @@
 name: Hourly Auction Extractor
 
+# RETAIL SWITCH (v0.7.75): with the repository variable RETAIL_JOBS set to off, the retail jobs (this one, Daily Data Compaction and Daily chain) do nothing. Nothing stored is deleted,
+# and deleting the variable switches them back on.
+# Keep this workflow even with retail off: the Cloudflare Worker starts it every 30 minutes and "Forever Auction Extractor" starts when it completes, so it is Forever's clock.
+
 on:
   workflow_dispatch:
 
@@ -10,7 +14,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  clock:                     # always runs, so the run completes as a success and Forever starts even when retail is off
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "Retail jobs are ${{ vars.RETAIL_JOBS == 'off' && 'OFF' || 'on' }}. Forever starts when this run completes."
+
   extract-data:
+    if: ${{ vars.RETAIL_JOBS != 'off' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
