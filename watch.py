@@ -171,5 +171,5 @@ def recipes_view(ids: Iterable[int], ct: pd.DataFrame, nowb, targets: Optional[p
         rrows.append({"_id": rid, "Item crafted": r["label"], "Profit, typical (g)": r["profit_typ"], "Profit now, one craft (g)": r["profit_now"],
                       "Current Price Conditions": r["conditions"], "Gold/hour, typical (g)": r["gph"], "Batch": int(r["batch"]),
                       "Batch profit now (g)": r["batch_profit_now"], "Reagents at stock-up price now": f"{hit} of {tot}" if tot else "",
-                      "When to post": short_post(pw.loc[p].to_dict() if len(pw) and p in pw.index else None) if r["best"] != "Vendor" else "vendor: any time"})
+                      "When to post": short_post(pw.loc[p].to_dict() if len(pw) and p in pw.index else None) if r["best"] not in ("Vendor", "Disenchant") else ("vendor: any time" if r["best"] == "Vendor" else "disenchant: any time")})
     return pd.DataFrame(rrows, columns=["_id"] + RECIPE_COLUMNS), pd.DataFrame(grows, columns=REAGENT_COLUMNS)

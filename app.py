@@ -6,6 +6,7 @@ Click a row in the Market or Flips table to see that item's charts below it."""
 import os
 
 import craft as CR
+import disenchant as DE
 import watch as WL
 import houseflip as HFL
 import forever_lib as F
@@ -116,14 +117,14 @@ def load_craft_inputs(n_days: int = CR.DAYS + 3) -> dict:
 
 
 @st.cache_data(ttl=900, show_spinner="Working out every recipe...")
-def craft_table_for(house: int, cut: float, vadd: tuple, vdrop: tuple, mine: tuple, mode: str, batch: int, cap) -> pd.DataFrame:
+def craft_table_for(house: int, cut: float, vadd: tuple, vdrop: tuple, mine: tuple, mode: str, batch: int, cap, de_args: tuple = (0.0, False, False)) -> pd.DataFrame:
     """The Crafting table for one house and one set of choices (cached: the buy-or-craft tree over every recipe takes a few seconds)."""
     cin = load_craft_inputs()
     cbook, cregs = CR.recipe_book(cin["recipes"], cin["reagents"])
     hist, days = CR.history(cin["daily"], house)
     hist = CR.with_gear(hist, days, load("gear_daily", house))
     return CR.craft_table(cbook, cregs, cin["items"], hist, days, CR.book_with_gear(load("book_now", house), load("gear_now", house)), cut, CR.vendor_items(cin["items"], vadd, vdrop), cin["times"],
-                          mine, mode, batch, cap)
+                          mine, mode, batch, cap, CR.disenchanting(cin["items"], *de_args))
 
 
 # ---------------------------------------------------------------- Ruleset, then auction house (kept in the page address: ?ruleset=pvp&house=110)
@@ -223,11 +224,11 @@ if NOW_TS is not None:
                "Sales per day, typical ranges, confidence and the charts come from the derive build above.")
 
 
-def auctionator_export(table: pd.DataFrame, list_name: str):
+def auctionator_export(table: pd.DataFrame, list_name: str, exact: bool = True):
     """Under a table: the rows as an Auctionator shopping list to import in game (Auctionator > Shopping > Import), best row first."""
     with st.expander("Export to Auctionator (shopping list)"):
         stamp = pd.Timestamp.now(tz="America/New_York").strftime("%b %d %H%M")
-        text = HFL.auctionator_list(f"{list_name} {stamp}", table["Item"] if "Item" in table.columns else [])
+        text = HFL.auctionator_list(f"{list_name} {stamp}", table["Item"] if "Item" in table.columns else [], exact)
         st.code(text, language=None)
         st.caption("Copy it (button at the top right of the box), then in game: Auctionator > Shopping > Import, paste, and search the list to see whether the "
                    "deals still stand. Items are in the table's order, best first; items without a known name are left out.")
@@ -253,7 +254,7 @@ def column_config(df: pd.DataFrame, gold_as_text: bool = True) -> dict:
             continue
         if gold_as_text and c.endswith("(g)"):
             continue
-        if c in ("Item ID", "Days priced", "Batch"):
+        if c in ("Item ID", "Days priced", "Batch", "Item level"):
             cfg[c] = st.column_config.NumberColumn(c, format="%d")
         elif c.endswith("(g)"):
             cfg[c] = st.column_config.NumberColumn(c, format="%.4f")
@@ -432,7 +433,7 @@ def item_detail(pick: int, key: str):
             ev = lib.past_events_table(f)
             st.dataframe(gold_text(ev), hide_index=True, **WIDE, column_config=column_config(ev))
 
-tab_market, tab_buy, tab_flip, tab_house, tab_craft, tab_watch, tab_fc, tab_conf = st.tabs(["Market", "Buy targets", "Flips", "House flips", "Crafting", "Watch list",
+tab_market, tab_buy, tab_flip, tab_house, tab_craft, tab_de, tab_watch, tab_fc, tab_conf = st.tabs(["Market", "Buy targets", "Flips", "House flips", "Crafting", "Disenchant", "Watch list",
                                                                                               "Forecasts", "Confidence"])
 
 # ---------------------------------------------------------------- Market
@@ -664,6 +665,15 @@ with tab_house:
 
 ct, cvend = pd.DataFrame(), pd.Series(dtype="float64")     # the Crafting table, also used by the Watch list tab
 
+# Arcane Salvager (v0.7.83): set on the Disenchant tab, used by the Crafting tab too. Kept in the page address (salv=10 = used, 10% extra); a click is in session_state before the page runs again
+DE_SALV_Q = str(st.query_params.get("salv", "")).strip()
+try:
+    DE_BONUS_Q = min(max(float(DE_SALV_Q or 0), 0.0), 100.0)
+except ValueError:
+    DE_SALV_Q, DE_BONUS_Q = "", 0.0
+de_salv = bool(st.session_state.get("de_salv", bool(DE_SALV_Q)))
+de_bonus = float(st.session_state.get("de_bonus", DE_BONUS_Q) or 0.0) / 100.0
+
 # ---------------------------------------------------------------- Crafting (v0.7.63; v0.7.64 per craft; v0.7.67 buy-or-craft tree, gold per hour, batch)
 with tab_craft:
     st.write("What every recipe earns on this house, per craft, from the last week of prices. Each reagent is bought or, with a profession you have, crafted "
@@ -684,6 +694,13 @@ with tab_craft:
         mine_default = [p for p in CR.parse_names(st.query_params.get("prof", "")) if p in cprofs]
         mine = st.multiselect("My professions (crafting a reagent is only considered for these)", cprofs, default=mine_default, key="craft_mine",
                               help="Tick every profession you can craft with, on any character. Saved in the page address: bookmark the page.")
+        de_can = st.checkbox("I can disenchant", value=str(st.query_params.get("de", "")) == "1", key="craft_de",
+                             help="Disenchanting then competes with the auction house and the vendor as the best way to sell a craft. 'Disenchant profit' is shown either way. Saved in the page address.")
+        try:
+            st.query_params["de"] = "1" if de_can else ""
+        except Exception:
+            pass
+        de_args = (de_bonus, de_can, de_salv)
         known_vendor = [n for n in CR.VENDOR_REAGENTS if n.lower() in {v.lower() for v in CR.item_names(cin["items"]).values()}]
         v1, v2 = st.columns(2)
         vadd_text = v1.text_input("Also bought from a vendor (item names, separated by commas)", value=str(st.query_params.get("vadd", "")), key="craft_vadd",
@@ -725,7 +742,7 @@ with tab_craft:
         chist, cdays = CR.history(cin["daily"], HOUSE)
         chist = CR.with_gear(chist, cdays, load("gear_daily", HOUSE))
         cbook_all = CR.book_with_gear(cbook_now, load("gear_now", HOUSE))
-        ct = craft_table_for(HOUSE, ccut, tuple(vadd), tuple(vdrop), tuple(mine), cmode, cbatch, ccap)
+        ct = craft_table_for(HOUSE, ccut, tuple(vadd), tuple(vdrop), tuple(mine), cmode, cbatch, ccap, de_args)
         if not cdays:
             st.info("No daily price history for this house yet (the 'Forever daily tables' workflow writes it), so only vendor-only recipes can be priced.")
         else:
@@ -738,13 +755,21 @@ with tab_craft:
             if chist["sold_high_day"].notna().any():
                 st.caption("Gear sales are an estimate. Blizzard does not say whether a listing was bought or taken down, so for gear 'Sold/day' is the low count and 'Gear sold/day, at most' the high one. "
                            "A suggested batch of gear is held to the low count, because every piece needs its own buyer. Gear with no sale on a typical day is listed below everything profitable that does sell: its profit is only an asking price. Gear that was not listed on enough days keeps its vendor price.")
+            if ct["de_value_typ"].notna().any():
+                st.caption("'Disenchant profit' = what the craft's dust, essences, shards or crystals sell for after the cut, less the cost to craft. The odds are published ones that nobody has confirmed "
+                           "on Forever, so it is an estimate; epics count as one Nexus Crystal. " +
+                           (f"An Arcane Salvager is counted with {de_bonus:.0%} extra materials; one is taken off each batch that is sold disenchanted. " if de_salv else "No Arcane Salvager is counted (set it on the Disenchant tab). ") +
+                           "'Not checked' = the item is not in the game files and was never seen listed here, so try one before making more; such a craft is never picked as 'Disenchant' by itself. "
+                           "When disenchanting is the best sale, 'Sold/day' = how many of the item a day the sales of its main material would take.")
         if cin["times"].empty:
             st.caption("No craft times stored yet (the 'Forever craft times' workflow writes them): every recipe uses its profession's typical time or 3 seconds.")
         c1, c2, c3 = st.columns([2, 2, 1])
         only_mine = c1.checkbox("Only recipes I can craft", value=False, key="craft_only_mine", help="Uses 'My professions'.")
         prof_sel = c1.multiselect("Profession", cprofs, key="craft_prof", help="Leave empty for all professions.")
-        outlet = c2.radio("Sell to", ["any", "ah", "vendor"], horizontal=True, key="craft_outlet",
-                          format_func=lambda o: {"any": "Best of both", "ah": "Auction house", "vendor": "Vendor"}[o])
+        outlet = c2.radio("Sell to", ["any", "ah", "vendor", "de"], horizontal=True, key="craft_outlet",
+                          format_func=lambda o: {"any": "Best of all", "ah": "Auction house", "vendor": "Vendor", "de": "Disenchant"}[o])
+        de_only = c2.checkbox("Craft to disenchant: makes a profit that way and beats a vendor", value=False, key="craft_de_only",
+                              help="Every such recipe, even when the auction house pays more: useful for gear that rarely sells there. Best disenchant profit first.")
         min_profit = c3.number_input("Typical profit at least (g)", -100000.0, 100000.0, None, 0.1, key="craft_min_profit", placeholder="any",
                                      help="Empty = every recipe, the ones that lose money included (they sort to the bottom).")
         hide_losers = c3.checkbox("Hide recipes that lose money", value=False, key="craft_hide_losers")
@@ -762,7 +787,7 @@ with tab_craft:
         if only_mine and not profs_shown:
             st.info("Tick your professions under 'My professions' to use 'Only recipes I can craft'.")
         cview = CR.craft_view(ct, profs_shown if not (only_mine and not profs_shown) else ["-"], outlet, min_profit, min_pays, min_sold,
-                              vendor_reagents=not hide_vendor, query=cquery, vendor_pass=vendor_pass)
+                              vendor_reagents=not hide_vendor, query=cquery, vendor_pass=vendor_pass, disenchant=de_only)
         priced = ct[ct["profit_typ"].notna()]
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("Recipes priced", f"{len(priced):,} of {len(ct):,}")
@@ -788,10 +813,10 @@ with tab_craft:
                 row_batch = int(r["Batch"]) if pd.notna(r["Batch"]) else 1
                 most = ct.set_index("recipe_id").at[csel, "batch_most"]
                 bd = CR.breakdown(csel, cbook, cregs, cin["items"], chist, cdays, cbook_all, ccut, cvend, buy_targets, cin["times"], mine, cmode, ovr,
-                                  max(row_batch, 1) if (cbatch is not None or ccap) else None, most)
+                                  max(row_batch, 1) if (cbatch is not None or ccap) else None, most, CR.disenchanting(cin["items"], *de_args))
                 st.markdown(f"**{r['Item crafted']}**")
                 watch_toggle("recipe", csel, "craft")
-                if r["Sell to"] != CR.VENDOR:
+                if r["Sell to"] == CR.AH:
                     st.caption(WL.post_text(post_row(int(ct.set_index("recipe_id").at[csel, "crafted_item_id"]))))
                 st.caption(CR.plan_text(bd["cycles"], bd["craft_s"], bd["gph"]))
                 st.caption(CR.batch_text(bd["batch"], bd["batch_profit"], cbatch is None and not ccap, pd.notna(most) and bd["batch"] == most))
@@ -824,6 +849,54 @@ with tab_craft:
         st.dataframe(gold_text(vf), hide_index=True, **WIDE, column_config=column_config(vf))
         auctionator_export(vf, f"WMD Vendor flips {HOUSE}")
     st.caption("Vendor prices are Forever's own (from Blizzard's item data); compare one or two with a vendor in game.")
+
+# ---------------------------------------------------------------- Disenchant (v0.7.83): gear listed for less than its materials sell for
+with tab_de:
+    st.write("Weapons and armor listed on this house for less than their dust, essences, shards or crystals sell for. Buy at or under 'Pay at most', disenchant, sell the materials.")
+    de_gear, de_ids, de_book = DE.gear_table(cin["items"]), DE.material_ids(cin["items"]), load("de_now", HOUSE)
+    e1, e2, e3 = st.columns(3)
+    de_margin = e1.slider("Profit over what you pay, at least (%)", 0, 100, 15, 5, key="de_margin", help="Sets 'Pay at most'. Some room is wise: the odds are averages and material prices move.") / 100.0
+    salv = e2.checkbox("I use an Arcane Salvager", value=bool(DE_SALV_Q), key="de_salv", help="The camp item that makes disenchanting more efficient (Enchanting 140). Sit by the fire for a minute; the buff lasts an hour.")
+    salv_bonus = e3.number_input("Extra materials from it (%)", 0.0, 100.0, DE_BONUS_Q, 1.0, key="de_bonus", help="The game gives no number and nobody has published one, so it starts at 0. Fill in what you measure.")
+    try:
+        st.query_params["salv"] = f"{float(salv_bonus or 0):g}" if salv else ""
+    except Exception:
+        pass
+    de_qual = e1.multiselect("Quality", [DE.UNCOMMON, DE.RARE, DE.EPIC], key="de_quality", help="Leave empty for all.")
+    de_query = e2.text_input("Item contains", key="de_query")
+    de_sure = e3.checkbox("Hide what is not confirmed", value=False, key="de_sure", help="Epics: nobody has confirmed how many crystals they give.")
+    dcut = HFL.FEES["neutral_cut"] if (HMAP.get(HOUSE) or {}).get("faction") == "neutral" else HFL.FEES["faction_cut"]
+    dhist, _ = CR.history(cin["daily"], HOUSE)
+    de_typ = dhist.groupby("item_id")["price_day"].median() if len(dhist) else pd.Series(dtype="float64")
+    de_price = DE.lower_of(CR.now_prices(load("book_now", HOUSE)), de_typ)
+    used = float(salv_bonus or 0) / 100.0 if salv else 0.0
+    if de_gear.empty or not de_ids:
+        st.info("No item data found. The 'Forever tables' workflow writes it (tables/forever_items.csv.gz).")
+    elif de_book.empty:
+        st.info("No gear listings stored for this house yet. The next refresh with new auction data writes them (about once an hour).")
+    else:
+        dt = DE.bargains(de_book, de_gear, DE.worth(DE.units(de_gear, de_ids, used), de_price, dcut), de_margin)
+        dt = dt[(dt["Quality"].isin(de_qual) if de_qual else True) & dt["Item"].astype(str).str.lower().str.contains(de_query.strip().lower(), regex=False) & ((dt["Note"] == "") | (not de_sure))]
+        st.caption(f"Listings as of {lib.et_text(de_book['ts'].max())}. About half of such bargains are gone by the next hourly snapshot, so check the live price. Worth = the average materials at the lower of "
+                   f"their price now and their typical price, after the {dcut:.0%} cut.")
+        st.caption("Every value is an estimate: the odds are published ones that nobody has confirmed on Forever, and single items swing a lot around the average. Epics count as one Nexus Crystal.")
+        if dt.empty:
+            st.info("Nothing is listed far enough under its value right now.")
+        else:
+            salv_cost = DE.salvager_cost(de_ids, de_price) if salv else 0.0
+            n1, n2, n3 = st.columns(3)
+            n1.metric("Gear at or under 'Pay at most'", f"{int(dt['Listed at that price or less (units)'].sum()):,}")
+            n2.metric("Gold needed to buy it all", lib.gsc(float(dt["Cost (g)"].sum())))
+            n3.metric("Profit if all materials sell", lib.gsc(float(dt["Profit (g)"].sum()) - (salv_cost if salv_cost == salv_cost else 0.0)),
+                      help="After the cut" + (", less the materials of one Arcane Salvager." if salv else "."))
+            dshow = dt.drop(columns=["_id"])
+            st.dataframe(gold_text(dshow), hide_index=True, height=520, **WIDE, column_config=column_config(dshow))
+            auctionator_export(dt, f"WMD Disenchant {HOUSE}", exact=False)
+    if de_ids:
+        with st.expander("What gear turns into, and what that is worth here"):
+            ot = DE.odds_table(de_ids, de_price, dcut, used)
+            st.dataframe(gold_text(ot), hide_index=True, **WIDE, column_config=column_config(ot))
+            st.caption("By item level, not the level needed to wear it. Gear the game files mark as not disenchantable (enchanter-made wands, most PvP rewards) is left out everywhere.")
 
 # ---------------------------------------------------------------- Watch list (v0.7.72, Phase 1: kept in the page address; Phase 2 adds saved lists and alerts)
 with tab_watch:

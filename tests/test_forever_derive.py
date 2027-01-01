@@ -116,18 +116,47 @@ class TestForeverDerive(DeriveFixture):
         self.with_recipes()
         asked = []
 
-        def newest(store, source, now, ids, names):
-            asked.append((source, set(ids)))
-            return pd.DataFrame({"item_id": [50], "price_gold": [2.0], "quantity": [1], "listings": [1], "ts": [pd.Timestamp(now).tz_localize(None)]})
-        with mock.patch.object(FDV.G, "newest", newest):
+        def newest_file(store, source, now):
+            asked.append(source)
+            return b"file", pd.Timestamp(now).tz_localize(None)
+
+        def now_of(f, ids, names):
+            self.assertEqual((f[0], set(ids)), (b"file", {50}))
+            return pd.DataFrame({"item_id": [50], "price_gold": [2.0], "quantity": [1], "listings": [1], "ts": [f[1]]})
+        with mock.patch.object(FDV.G, "newest_file", newest_file), mock.patch.object(FDV.G, "now_of", now_of):
             r = self.go(save=True)
         self.assertEqual(r["code"], 0)
-        self.assertEqual(asked, [(FV.source_name(h, False), {50}) for h in (110, 113, 116)])
+        self.assertEqual(asked, [FV.source_name(h, False) for h in (110, 113, 116)])
+        self.assertNotIn(FDV.key_for(110, "de_now"), r["files"])                # the item table holds nothing that can be disenchanted
         self.assertEqual(self.table(113, "gear_now")["price_gold"].tolist(), [2.0])
+
+    def test_the_newest_listings_to_disenchant_are_stored_and_emptied_when_gone(self):
+        self.with_recipes()
+        items = pd.DataFrame({"item_id": [1001, 1002, 50], "name": ["Large Glowing Shard", "Pretend Herb", "Blue Vest"], "quality": ["Uncommon", "Common", "Rare"],
+                              "item_class": ["Tradeskill", "Tradeskill", "Armor"], "item_level": [40, 1, 40]})
+        write(self.root, T.KEYS["items"], T.to_csv_gz(T.tidy(items, "items")))
+        listed = [pd.DataFrame({"id": [1, 2], "item_id": [50, 50], "buyout": [100, 10 ** 12], "quantity": [1, 1]})]
+        none = pd.DataFrame()
+        with mock.patch.object(FDV.G, "newest_file", lambda store, source, now: (b"file", pd.Timestamp(now).tz_localize(None))), \
+                mock.patch.object(FDV.G, "now_of", lambda f, ids, names: none), mock.patch.object(FDV.G, "read_hour", lambda data, ids, columns=None: listed[0][listed[0]["item_id"].isin(ids)]):
+            r = self.go(save=True)
+            self.assertEqual(r["code"], 0, r["text"])
+            self.assertEqual(self.table(110, "de_now")[["item_id", "price_gold"]].values.tolist(), [[50, 0.01]])        # the one far over its value is not stored
+            listed[0] = listed[0].iloc[:0]
+            self.go(save=True)
+            self.assertTrue(self.table(110, "de_now").empty)
+
+    def test_a_material_that_is_not_listed_now_counts_at_its_usual_price(self):
+        u = pd.DataFrame({1: [1.0]}, index=[50])
+        hour = pd.DataFrame({"id": [1], "item_id": [50], "buyout": [10_000], "quantity": [1]})
+        book = pd.DataFrame({"item_id": [2], "price_gold": [9.0]})
+        with mock.patch.object(FDV.G, "read_hour", lambda data, ids, columns=None: hour[hour["item_id"].isin(ids)]):
+            self.assertEqual(len(FDV.disenchant_now((b"", "2027-01-01"), u, book, pd.Series({1: 3.0}))), 1)
+            self.assertEqual(len(FDV.disenchant_now((b"", "2027-01-01"), u, book, pd.Series(dtype="float64"))), 0)
 
     def test_a_gear_problem_is_reported_and_costs_nothing_else(self):
         self.with_recipes()
-        with mock.patch.object(FDV.G, "newest", side_effect=OSError("no answer")):
+        with mock.patch.object(FDV.G, "newest_file", side_effect=OSError("no answer")):
             r = self.go(save=True)
         self.assertEqual(r["code"], 1)                                          # so the failure alert sees it
         self.assertEqual(r["saved"], [110, 113, 116])

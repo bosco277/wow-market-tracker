@@ -10,10 +10,10 @@ on:
   workflow_dispatch:
     inputs:
       report:
-        description: "health, or gear (what the regular auctions hold; uses the newest packed days, 7 unless days says otherwise)"
+        description: "health; gear (what the regular auctions hold; the newest packed days, 7 unless days says otherwise); or disenchant (would disenchanting pay)"
         default: "health"
       houses:
-        description: "gear report only: which houses (all, or numbers such as 110,119)"
+        description: "gear and disenchant reports only: which houses (all, or numbers such as 110,119)"
         default: "all"
       compare_hours:
         description: "Hours of commodity files to download for the price comparison between houses (0 = skip it; more hours = more files)"
@@ -53,6 +53,8 @@ jobs:
           if [ "$REPORT" = "gear" ]; then
             if [ "$DAYS" = "0" ]; then DAYS=7; fi
             python tools/forever_gear_report.py --houses "$HOUSES" --days "$DAYS" --out out | tee out_health.txt
+          elif [ "$REPORT" = "disenchant" ]; then
+            python tools/forever_disenchant_report.py --houses "$HOUSES" --out out | tee out_health.txt
           else
             python tools/forever_health.py --compare-hours "$COMPARE_HOURS" --days "$DAYS" --out out | tee out_health.txt
           fi
