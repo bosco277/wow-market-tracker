@@ -5,8 +5,9 @@ Newest entry first. Each entry starts with what waits for the owner.
 ## Jan 1 2027 (daytime: everything merged and switched on)
 
 **Waiting for the owner**
-1. Merge `claude/gear-ranking` (v0.7.82): gear without a sale on a typical day is listed below everything profitable that does sell. Nothing to run afterwards.
-   Disenchanting: a design is proposed (report-only check on branch `claude/disenchant-report`); nothing is built in the app until the owner agrees.
+1. Merge `claude/disenchant` (v0.7.83): disenchanting in the Crafting tab and a new Disenchant tab. Nothing to run afterwards; the tab fills with the next refresh that has new auction data.
+   Three things only the game can tell, all useful and none urgent: how many crystals an epic gives; what about 100 greens give with the Arcane Salvager buff, and without it; and whether Devilcore
+   Gauntlets or Girdle of Arcane Insight can be disenchanted at all (they would stand out, but they are not in the game files and were never seen listed).
 2. Retail is off, so the Cloudflare timers that start the retail jobs "Daily Data Compaction" and "Daily chain" can be removed whenever convenient; their runs now do nothing. Keep the ones
    for "Hourly Auction Extractor" and "Forever derive".
 3. Still open, no rush: should the app also list items to buy for resale? And should "either way" become "lean: buy now" for 7 days ahead when the chance is 50 to 70%?
@@ -41,6 +42,14 @@ Newest entry first. Each entry starts with what waits for the owner.
 - Not checked: the tab in the live app with real gear data.
 - Merged pull request 8 (v0.7.81, with pull request 7 inside) at the owner's word, then ran "Forever daily tables" once with gear = only, save = yes: 12 houses stored, same counts as the trial.
 - The owner agreed that gear without sales should rank lower: built as v0.7.82. All 1,246 tests passed.
+- Merged pull request 9 (v0.7.82) at the owner's word, 4:37 PM Eastern. The 4:30 PM round was the first with new data since the gear change: all 12 houses stored, so "Profit now" for gear is filled.
+
+**Disenchanting: built, at the owner's word** (`analysis/2027-01-01-disenchanting`)
+- Crafting to disenchant: at no Salvager bonus 25 to 70 recipes a house make a profit that way and beat a vendor. In the big houses it is mostly low-level boots and helms, about 20 to 30 silver each.
+- Buying to disenchant is small today: 13 to 501 listings in a big house are 15%+ under their value, worth under 18 gold in all. Most are gone by the next hour.
+- The Arcane Salvager decides it: with 25% extra materials the same houses would have 5,600 to 7,400 such listings, worth 680 to 1,240 gold. Nobody has published the real number.
+- Judgment calls: gear the game files do not hold counts as fine once it was seen on the auction house; a material that is not listed right now counts at its usual price; the disenchant profit column always shows.
+- Runs, all report-only: three disenchant reports and one refresh of two houses. All 1,271 tests passed. The page was tried on this PC with made-up data, not with real data.
 
 **Next, in the order agreed**: saved watch lists, then Discord alerts, and the rest of the retail test in late January.
 

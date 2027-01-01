@@ -1355,3 +1355,18 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   - Not in it: gear with a random suffix (Watch list, later), vendor flips of gear (worth 1 to 4 gold per house), gear on the Market and Buy targets tabs.
 * v0.7.82 (Jan 1 2027): GEAR WITHOUT SALES RANKS LOWER (Crafting tab, the owner's choice). Gear whose best sale is the auction house, with 0 sold on a typical day even at the high count, is listed after
   every profitable recipe that does sell and before the recipes that lose money (craft.ranked). Only the order changes, in both modes (profit per craft, gold per hour); no price, profit or sales number does.
+* v0.7.83 (Jan 1 2027): DISENCHANTING, as agreed with the owner. Nothing changes in the Crafting tab's prices, profits or best sale until "I can disenchant" is ticked (de=1 in the page address).
+  - disenchant.py (repo root: the app does not load engine/). What an item turns into depends on item level, quality, and weapon or armor. The groups come from Forever's client (ItemDisenchantLoot, build
+    1.60.1.71619); THE ODDS DO NOT. Greens up to 60 use a published table that does not say it was measured on Forever; blues, epics and levels 61+ follow the older games. Epics from item level 56 count as
+    1 Nexus Crystal and are marked unconfirmed (owner's choice).
+  - engine/forever_disenchant_flags.csv: the client's "cannot be disenchanted" mark (ItemSparse Flags_0, 0x8000) for 5,214 green to epic weapons and armor; 1,619 cannot. Items the client's table does not hold
+    count as fine once seen on the auction house: of 1,145 bind-on-equip pieces it does hold, 11 cannot. Not in the table and never listed = "Not checked", never picked as the best sale.
+  - Value = average materials x the lower of their price now and their typical price, less the cut. In the Crafting tab: typical material prices, after the cut, as for every other sale.
+  - Crafting tab: new columns "Disenchant profit, typical (g)" and "Disenchant note" (20 columns now), always filled, whatever the box says; "Sell to: Disenchant"; the filter "Craft to disenchant" = makes a
+    profit disenchanted and beats a vendor, also when the auction house pays more (owner's wish).
+  - New tab Disenchant: gear listed at or under "Pay at most" (value / (1 + margin), margin 15%), an Auctionator list, the odds used.
+  - Arcane Salvager (salv=<percent>): an extra share of materials that the player sets, 0% to begin with, because its size is published nowhere. Its materials (2 Vision Dust, 1 Lesser Nether Essence) are taken
+    off once per shopping round or batch.
+  - New table engine/h<house>/de_now.parquet: the newest listings of gear that can be disenchanted, by price level, up to 2.5x its value (5 to 101 KB a house). Stored by every derive run that finds a new hour.
+    A material that is not listed right now counts at its usual price.
+  - Measured on all 12 houses: analysis/2027-01-01-disenchanting. Report: "Forever health check" with report = disenchant.
