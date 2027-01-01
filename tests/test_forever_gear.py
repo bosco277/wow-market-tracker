@@ -115,6 +115,20 @@ class TestListings(unittest.TestCase):
         G.listings(runs, t)
         self.assertLess(time.time() - t0, 20)                    # matching every old listing against every new one took many minutes
 
+    def test_where_it_dropped_does_not_make_another_item_but_the_suffix_does(self):
+        names = G.suffix_names()
+        self.assertEqual((names[12722], names[12718]), ("of the Bear", "of the Eagle"))
+        it = [{"id": 5, "bonus_lists": [12722], "modifiers": [{"type": 28, "value": 1}], "context": 3}, {"id": 5, "bonus_lists": [12722]}, {"id": 5, "bonus_lists": [12718]}, {"id": 5}]
+        k = G.keys(pd.DataFrame({"variant": list("abcd"), "item_id": 5, "item": it}), names)
+        self.assertEqual(k.to_dict(), {"a": "5|of the Bear", "b": "5|of the Bear", "c": "5|of the Eagle", "d": "5|"})
+
+    def test_who_leaves(self):
+        a = lambda i, p: (i, {"id": 50}, p, "LONG")
+        runs, ex, t, l = day([hour(0, [a(1, 5.0), a(2, 6.0), a(3, 9.0), (4, {"id": 70}, 1.0, "LONG")]), hour(1, [a(2, 6.0), a(3, 9.0)]), hour(2, [a(2, 6.0)])])
+        x = G.exits(runs, l.reset_index(), t, G.keys(ex, {})).set_index(["place", "gone"])["hours"].to_dict()
+        # hour 0: id 1 was under the cheapest that stayed and is gone; id 2 is the cheapest that stays; id 3 dearer, stays; id 4 had no company. hour 1: id 2 stays, id 3 (dearer) is gone
+        self.assertEqual(x, {("cheapest", "gone"): 1, ("cheapest", "stays"): 2, ("dearer", "stays"): 1, ("alone", "gone"): 1, ("dearer", "gone"): 1})
+
     def test_products(self):
         low = G.hourly_lowest(self.runs, self.t, [50, 70, 80])
         p = G.product_table(low, self.l.reset_index(), self.t, [50, 70, 80]).set_index("item_id")

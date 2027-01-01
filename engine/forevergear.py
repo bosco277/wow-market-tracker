@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 from collections import deque
 from typing import Dict, Iterable, Sequence, Tuple
 
@@ -128,6 +129,49 @@ def versions(examples: pd.DataFrame) -> pd.DataFrame:
     ex = examples.drop_duplicates("variant")
     d = [describe(x) for x in ex["item"]]
     return pd.DataFrame({"variant": ex["variant"].to_numpy(), "item_id": ex["item_id"].to_numpy(), "bonus": [x[0] for x in d], "mods": [x[1] for x in d], "other": [x[2] for x in d]})
+
+
+SUFFIX_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "forever_suffixes.csv")
+
+
+def suffix_names(path: str = SUFFIX_FILE) -> Dict[int, str]:
+    """{bonus number: suffix} ("of the Bear"), from Forever's own client tables (ItemBonus type 5 -> ItemNameDescription, wago.tools)."""
+    d = pd.read_csv(path)
+    return dict(zip(d["bonus_id"].astype(int), d["suffix"].astype(str)))
+
+
+def keys(examples: pd.DataFrame, names: Dict[int, str]) -> pd.Series:
+    """{version: "item id|suffix"}: what a buyer sees as the same thing. Modifier 28 (a content tuning id: where the item dropped) and the context are left out: they split one item into dozens of
+    versions without changing it. Bonus numbers that are not a suffix stay in the key."""
+    v = versions(examples)
+    k = [f"{i}|{'+'.join(names.get(b, str(b)) for b in bonus)}" for i, bonus in zip(v["item_id"], v["bonus"])]
+    return pd.Series(k, index=v["variant"].to_numpy(), dtype=object)
+
+
+def exits(runs: pd.DataFrame, lst: pd.DataFrame, times: Sequence, key: pd.Series) -> pd.DataFrame:
+    """Who leaves? One row per (time left, place, gone): listing-hours counted over every pair of snapshots an hour or so apart.
+      place  cheapest: priced at or under the cheapest listing of the same thing that is still there in the next snapshot; dearer: above it; alone: nothing of the kind stays
+      gone   stays / reposted / gone
+    A buyer takes the cheapest; someone who takes a listing down can do it at any price. So the extra rate at which the cheapest disappear, over the dearer ones, is buying."""
+    times = np.unique(np.asarray(times, dtype="datetime64[ns]"))
+    r = runs[runs["price"].notna()]
+    a, b = np.searchsorted(times, r["first"].to_numpy("datetime64[ns]")), np.searchsorted(times, r["last"].to_numpy("datetime64[ns]"))
+    n = b - a + 1
+    k = (np.repeat(a, n) + (np.arange(n.sum()) - np.repeat(np.cumsum(n) - n, n))).astype("int32")
+    code = pd.factorize(r["variant"].map(key))[0]
+    at = np.searchsorted(lst["id"].to_numpy(), r["id"].to_numpy())                     # lst comes sorted by id
+    end = np.searchsorted(times, lst["last"].to_numpy("datetime64[ns]"))[at]
+    e = pd.DataFrame({"g": np.repeat(code, n).astype("int64") * len(times) + k, "k": k, "price": np.repeat(r["price"].to_numpy(), n), "left": np.repeat(pd.Categorical(r["left"]).codes, n),
+                      "end": np.repeat(end, n), "re": np.repeat((lst["fate"].to_numpy() == "relisted")[at], n)})
+    ok = np.append(np.diff(times) <= MAX_GAP.to_timedelta64(), False)
+    e = e[ok[e["k"].to_numpy()]]
+    stay = e["end"] > e["k"]
+    low = e[stay].groupby("g")["price"].min()
+    ref = low.reindex(e["g"]).to_numpy()
+    e["place"] = np.where(np.isnan(ref), "alone", np.where(e["price"].to_numpy() <= ref, "cheapest", "dearer"))
+    e["gone"] = np.where(stay, "stays", np.where(e["re"], "reposted", "gone"))
+    e["left"] = np.asarray(pd.Categorical(r["left"]).categories)[e["left"].to_numpy()]
+    return e.groupby(["left", "place", "gone"]).size().rename("hours").reset_index()
 
 
 def product_table(low: pd.DataFrame, lst: pd.DataFrame, times: Sequence, products: Iterable[int], tz: str = "America/New_York") -> pd.DataFrame:

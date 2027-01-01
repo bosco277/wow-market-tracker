@@ -12,6 +12,9 @@ on:
       report:
         description: "health, or gear (what the regular auctions hold; uses the newest packed days, 7 unless days says otherwise)"
         default: "health"
+      houses:
+        description: "gear report only: which houses (all, or numbers such as 110,119)"
+        default: "all"
       compare_hours:
         description: "Hours of commodity files to download for the price comparison between houses (0 = skip it; more hours = more files)"
         default: "48"
@@ -43,12 +46,13 @@ jobs:
           COMPARE_HOURS: ${{ inputs.compare_hours || '48' }}
           DAYS: ${{ inputs.days || '0' }}
           REPORT: ${{ inputs.report || 'health' }}
+          HOUSES: ${{ inputs.houses || 'all' }}
         run: |
           set -o pipefail
           mkdir -p out
           if [ "$REPORT" = "gear" ]; then
             if [ "$DAYS" = "0" ]; then DAYS=7; fi
-            python tools/forever_gear_report.py --days "$DAYS" --out out | tee out_health.txt
+            python tools/forever_gear_report.py --houses "$HOUSES" --days "$DAYS" --out out | tee out_health.txt
           else
             python tools/forever_health.py --compare-hours "$COMPARE_HOURS" --days "$DAYS" --out out | tee out_health.txt
           fi
