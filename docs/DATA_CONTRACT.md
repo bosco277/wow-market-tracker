@@ -1382,3 +1382,14 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
 - MEASURED Jan 1 2027, no version, nothing in the app changed: gear sales counts against the owner's real trades (analysis/2027-01-01-sales-check). sold_low_day had 14% of 1,264 real purchases (90% range 8 to
   21%), sold_high_day 47% (40 to 53%); 34% were in no hourly snapshot. So sold_high_day is NOT an upper bound. How many taken-down listings it includes is unknown, so no scale factor is derived.
   Commodity sales could not be tested: the trades are 0.02 to 0.05% of the sales counted.
+- v0.7.85 (Jan 1 2027) the app reloads its own files when they change (app.py: _fresh_files). Right after v0.7.84 was merged the Disenchant tab stopped with a TypeError: Streamlit ran the new app.py while the
+  old disenchant.py was still in memory (the page passed five values, the old function took four). Each run now compares every file's time and size with those it was loaded with, and loads it again when they
+  differ. No number changes.
+- v0.7.86 (Jan 1 2027) GEAR SALES USE THE HIGH COUNT (Crafting tab, the owner's choice after the check above). "Sold/day (units)" for gear = sold_high_day, and with it the sales filter, days to sell, the
+  sales cap and the suggested batch (at most one day of the high count, at least 1). The low count stays visible as "Gear sold/day, cautious count (units)"; "at most" is gone, because real trades were missing
+  from the high count about half the time. craft_table: column sold_high is replaced by sold_low (blank for everything that is not gear). The stored tables and every other item are unchanged.
+  Purchases made to disenchant, which the add-on lists apart, do not explain the result: 15% and 47% of those 1,076, 11% and 45% of the other 188.
+  Is the high count inflated by listings that were only taken down? Little, by this yardstick (houses 110 and 111, 5 days, items of recipes): listings dearer than the cheapest leave early at 0.9 to 1.0% an hour,
+  the cheapest at 20 to 24%. If sellers take the cheapest down as rarely as dearer ones, 4 to 5% of the high count is that.
+  Effect (typical profit unchanged everywhere, every item that is not gear unchanged): in the big houses typical gear sales of profitable recipes go from 1 to 8 to 12 a day, the average suggested batch from 5 to 7
+  up to 22 to 33 pieces. All sellers together: one player sells only a share of it, which the app now says.

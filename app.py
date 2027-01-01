@@ -3,7 +3,26 @@ Pick a ruleset, then an auction house; every tab shows that house (houses are ne
 
 Every estimate is shown as low - best - high with a confidence label. Nothing here is advice to buy; the ranges are the point.
 Click a row in the Market or Flips table to see that item's charts below it."""
+import importlib
 import os
+import sys
+
+
+def _fresh_files(names=("disenchant", "craft", "watch", "houseflip", "forever_lib", "lib")):
+    """Load the app's own files, again when one has changed since it was loaded (v0.7.85). After a merge Streamlit runs the new app.py at once but can keep the old copies of these in memory, and a
+    page that calls a function the new way then fails on the old one. In order: craft uses disenchant."""
+    for name in names:
+        f = os.stat(os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".py"))
+        stamp = (f.st_mtime_ns, f.st_size)
+        m = sys.modules.get(name)
+        if m is None:
+            m = importlib.import_module(name)
+        elif getattr(m, "_file_stamp", None) != stamp:
+            m = importlib.reload(m)
+        m._file_stamp = stamp
+
+
+_fresh_files()
 
 import craft as CR
 import disenchant as DE
@@ -749,8 +768,8 @@ with tab_craft:
                        f"listings. 'Cycles' = presses of Create per craft, the reagents you craft included; 'Gold/hour, typical' = typical profit per hour of "
                        f"casting (Forever's own cast times; buying, mailing and posting not counted). Auction house cut on this house: {ccut:.0%} (checked in game Dec 1).")
             if chist["sold_high_day"].notna().any():
-                st.caption("Gear sales are an estimate. Blizzard does not say whether a listing was bought or taken down, so for gear 'Sold/day' is the low count and 'Gear sold/day, at most' the high one. "
-                           "A suggested batch of gear is held to the low count, because every piece needs its own buyer. Gear with no sale on a typical day is listed below everything profitable that does sell: its profit is only an asking price. Gear that was not listed on enough days keeps its vendor price.")
+                st.caption("Gear sales are an estimate. Blizzard does not say whether a listing was bought or taken down, so this is a count of listings that left the way sold ones do. Checked against about 1,300 real trades, 'Sold/day' saw a little under half of them and the 'cautious count' about one in seven, so gear can sell better than shown. "
+                           "It counts all sellers together, not your share. A suggested batch of gear is held to one day of it, so start smaller: every piece needs its own buyer. Gear with no sale on a typical day is listed below everything profitable that does sell: its profit is only an asking price. Gear that was not listed on enough days keeps its vendor price.")
             if ct["de_value_typ"].notna().any():
                 st.caption("'Disenchant profit' = what the craft's dust, essences, shards or crystals sell for after the cut, less the cost to craft. It is an average: the odds were checked against about "
                            "1,400 real disenchants on Forever, but single items swing a lot. Epics count as one Nexus Crystal, which nobody has confirmed. " +

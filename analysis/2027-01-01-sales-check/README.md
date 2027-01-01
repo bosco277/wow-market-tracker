@@ -16,5 +16,6 @@ The owner's add-on logs real purchases and sales with their exact times. `sales_
 
 **Limits**
 - The purchases are one player's bargains: 76 items on 20 days, mostly cheap greens. Bargains go faster than ordinary listings, so the share never seen is probably lower for gear in general.
-- Nothing here says how often the counts include a listing that was only taken down. So real sales cannot be worked out by doubling the high count.
+- The trades do not show how often the counts include a listing that was only taken down. Another yardstick says rarely: dearer listings leave early at about 1% an hour, the cheapest at 20 to 24%, so about 5%
+  of the high count (`taken_down.txt`). Real sales still cannot be worked out by doubling the high count: these trades are one player's.
 - 32 purchases of several pieces at once are left out: the add-on keeps one price for all of them, which fits no single listing. Counting them had made "never seen" 51%.

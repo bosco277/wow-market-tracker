@@ -543,7 +543,7 @@ class TestCraftingTab(unittest.TestCase):
         st = run_app(d, houses_json=HOUSES_JSON, selected_row=0, only_for="Profit, typical (g)", query={"wr": "110:11"})
         r = next(x for x, k in st.seen if "Profit, typical (g)" in x).set_index("Item crafted").loc["Shirt (Sew Shirt)"]
         self.assertEqual(r["Sell to"], "Auction house")
-        self.assertEqual((r["Sold/day (units)"], r["Gear sold/day, at most (units)"]), (3.0, 8.0))
+        self.assertEqual((r["Sold/day (units)"], r["Gear sold/day, cautious count (units)"]), (8.0, 3.0))
         said = " ".join(str(a[0]) for n_, a, k in Any.calls if n_ == "caption" and a)
         self.assertIn("Gear sales are an estimate", said)
         sell = next(x for x, k in st.seen if "Per craft after cut, typical (g)" in x)
@@ -576,6 +576,25 @@ class TestCraftingTab(unittest.TestCase):
         self.assertEqual((st.query_params.get("de"), st.query_params.get("salv")), ("1", "1"))                     # an older address with a percentage still means: used
         lst = next(str(a[0]) for n, a, k in Any.calls if n == "code" and a and str(a[0]).startswith("WMD Disenchant 110"))
         self.assertTrue(lst.endswith("^Shirt"), lst)                                                    # no quotes, so a search also finds suffixed versions
+
+    def test_an_old_copy_of_a_file_left_in_memory_is_loaded_again(self):
+        """What happened after v0.7.84 was merged: the new app.py met the old disenchant.py, whose bargains() took one value fewer."""
+        import disenchant as DE
+
+        def old(now, gear, values, margin):
+            raise AssertionError("the old function was called")
+        for stamp in (None, (1, 1)):                                                                    # loaded before the app kept stamps; loaded from an earlier version of the file
+            DE.bargains = old
+            if stamp is None:
+                DE.__dict__.pop("_file_stamp", None)
+            else:
+                DE._file_stamp = stamp
+            st = run_app(self.disenchant_data(quality="Uncommon"), houses_json=HOUSES_JSON, selected_row=None, query={"salv": "1"})
+            self.assertTrue(any("Pay at most (g)" in x for x, k in st.seen))
+            self.assertIsNot(sys.modules["disenchant"].bargains, old)
+        kept = sys.modules["disenchant"].bargains
+        run_app(self.disenchant_data(quality="Uncommon"), houses_json=HOUSES_JSON, selected_row=None)
+        self.assertIs(sys.modules["disenchant"].bargains, kept)                                         # nothing changed: nothing is loaded again
 
     def test_without_the_tick_disenchanting_is_only_a_figure(self):
         st = run_app(self.disenchant_data(), houses_json=HOUSES_JSON, selected_row=0, only_for="Profit, typical (g)")

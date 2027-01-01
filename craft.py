@@ -534,13 +534,13 @@ def craft_table(book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataF
     batch = crafts at a time; None = suggested per recipe (suggest_batch: the most total profit at current listings). batch_profit_now = that batch's total
     at current listings (buying walks up the listings). cap = (multiplier, days): when given, an auction-house batch is cut to observed sales/day x
     multiplier x days (sales are a lower bound, so the cap is off unless asked for).
-    Gear (hist rows with sold_high_day, see with_gear): sold_day is the low sales count and sold_high the high one; a suggested batch is held to batch_most = what the low count says sells in
-    a day, at least 1, because every piece needs its own buyer.
+    Gear (hist rows with sold_high_day, see with_gear): sold_day is the high sales count and sold_low the low one (v0.7.86: the high one fits real trades better, and both are too low); a suggested batch is held to
+    batch_most = what sells in a day, at least 1, because every piece needs its own buyer.
     Disenchanting (de, see disenchanting()): de_value_typ / de_profit_typ / de_profit_now are filled for everything that can be disenchanted. It becomes the best sale only when the player can
     disenchant (de['compete']), it pays more than the auction house and the vendor, and the item is in the game files or has been seen listed (see disenchant.py). sold_day is then how many of the item a day the main
     material's sales would take, and batch_profit_now has one Arcane Salvager taken off when one is used on green gear."""
     cols = ["recipe_id", "recipe", "profession", "crafted_item_id", "crafted_item", "qty", "label", "best", "sells_typ", "cost_typ", "profit_typ", "margin",
-            "ah_value_typ", "vendor_value", "pays", "days_priced", "profitable_days", "sells_now", "cost_now", "profit_now", "conditions", "sold_day", "sold_high", "batch_most", "units_day",
+            "ah_value_typ", "vendor_value", "pays", "days_priced", "profitable_days", "sells_now", "cost_now", "profit_now", "conditions", "sold_day", "sold_low", "batch_most", "units_day",
             "cycles", "craft_s", "gph", "cooldown_s", "time_source", "batch", "batch_profit_now", "days_to_sell", "vendor_reagents", "crafted_steps", "missing", "bom", "steps",
             "de_value_typ", "de_profit_typ", "de_profit_now", "de_note"]
     if book is None or book.empty:
@@ -578,9 +578,10 @@ def craft_table(book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataF
     sold = hist.groupby("item_id")[["sold_low_day", "units_day"]].median() if len(hist) else pd.DataFrame(columns=["sold_low_day", "units_day"])
     sold_day = sold["sold_low_day"].reindex(prod.to_numpy()).set_axis(b.index)
     high = hist.groupby("item_id")["sold_high_day"].median().dropna() if len(hist) and "sold_high_day" in hist.columns else pd.Series(dtype="float64")
-    sold_high = high.reindex(prod.to_numpy()).set_axis(b.index).mask(best == DISENCHANT)
-    sold_day = sold_day.mask(best == DISENCHANT, dv["sold"])
-    batch_most = (sold_day / qty).apply(np.floor).clip(lower=1).where(sold_high.notna() & (best == AH))
+    high = high.reindex(prod.to_numpy()).set_axis(b.index)
+    sold_low = sold_day.where(high.notna()).mask(best == DISENCHANT)
+    sold_day = high.combine_first(sold_day).mask(best == DISENCHANT, dv["sold"])
+    batch_most = (sold_day / qty).apply(np.floor).clip(lower=1).where(sold_low.notna() & (best == AH))
 
     rows = []
     for rid in b.index:
@@ -625,7 +626,7 @@ def craft_table(book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataF
     out["days_priced"] = n.astype(int)
     out["profitable_days"] = [f"{int(a)} of {int(c)}" if c else "" for a, c in zip(k, n)]
     out["sold_day"] = sold_day
-    out["sold_high"] = sold_high
+    out["sold_low"] = sold_low
     out["batch_most"] = batch_most
     out["units_day"] = sold["units_day"].reindex(prod.to_numpy()).to_numpy()
     out["cooldown_s"] = cdown.reindex(b.index).fillna(0.0)
@@ -702,15 +703,15 @@ def craft_table(book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataF
 
 
 def ranked(t: pd.DataFrame, by: str) -> pd.DataFrame:
-    """Best first by `by`; recipes without a price last. Gear that sells on the auction house in theory only (0 sold on a typical day even at the high count) comes after every profitable
+    """Best first by `by`; recipes without a price last. Gear that sells on the auction house in theory only (0 sold on a typical day) comes after every profitable
     recipe that does sell, and before the ones that lose money: its profit is an asking price (v0.7.82, the owner's choice)."""
-    unsold = (t["best"] == AH) & (_num(t["sold_high"]) == 0) & (_num(t[by]) > 0)
+    unsold = (t["best"] == AH) & t["sold_low"].notna() & (_num(t["sold_day"]) == 0) & (_num(t[by]) > 0)
     group = np.where(_num(t[by]).isna(), 3, np.where(unsold, 1, np.where(_num(t[by]) > 0, 0, 2)))
     return t.assign(_g=group).sort_values(["_g", by], ascending=[True, False], na_position="last", kind="mergesort").drop(columns="_g").reset_index(drop=True)
 
 
 VIEW_COLUMNS = ["Item crafted", "Profession", "Sell to", "Sells for, typical (g)", "Cost to craft, typical (g)", "Profit, typical (g)", "Disenchant profit, typical (g)", "Margin, typical (%)",
-                "Profitable days", "Profit now, one craft (g)", "Current Price Conditions", "Sold/day (units)", "Gear sold/day, at most (units)", "Cycles", "Gold/hour, typical (g)", "Batch",
+                "Profitable days", "Profit now, one craft (g)", "Current Price Conditions", "Sold/day (units)", "Gear sold/day, cautious count (units)", "Cycles", "Gold/hour, typical (g)", "Batch",
                 "Batch profit now (g)", "Days to sell", "Vendor reagents", "Disenchant note"]
 
 
@@ -760,7 +761,7 @@ def craft_view(t: pd.DataFrame, professions: Optional[Iterable[str]] = None, out
                          "Profit, typical (g)": v["profit_typ"].to_numpy(), "Disenchant profit, typical (g)": v["de_profit_typ"].to_numpy(), "Margin, typical (%)": v["margin"].to_numpy() * 100.0,
                          "Profitable days": v["profitable_days"].to_numpy(), "Profit now, one craft (g)": v["profit_now"].to_numpy(),
                          "Current Price Conditions": v["conditions"].to_numpy(), "Sold/day (units)": v["sold_day"].to_numpy(),
-                         "Gear sold/day, at most (units)": v["sold_high"].to_numpy(),
+                         "Gear sold/day, cautious count (units)": v["sold_low"].to_numpy(),
                          "Cycles": v["cycles"].to_numpy(), "Gold/hour, typical (g)": v["gph"].to_numpy(), "Batch": v["batch"].astype(int).to_numpy(),
                          "Batch profit now (g)": v["batch_profit_now"].to_numpy(), "Days to sell": v["days_to_sell"].to_numpy(),
                          "Vendor reagents": v["vendor_reagents"].to_numpy(), "Disenchant note": v["de_note"].to_numpy()}).reset_index(drop=True)
@@ -879,8 +880,8 @@ def batch_text(k: int, total: float, suggested: bool, held: bool = False) -> str
         return "Suggested batch: none right now. At the current listings even one craft's reagents cost more than it sells for (or a reagent is not listed)."
     t = f"{total:,.2f}g" if total is not None and np.isfinite(total) else "no total (a reagent is not listed deep enough)"
     if suggested and held:
-        return (f"Suggested batch: {k:,} craft{'s' if k != 1 else ''}, {t} profit in all at the current listings. Held to the low estimate of what sells in a day, because every piece of gear "
-                "needs its own buyer.")
+        return (f"Suggested batch: {k:,} craft{'s' if k != 1 else ''}, {t} profit in all at the current listings. Held to our estimate of what all sellers together sell in a day. "
+                "Every piece needs its own buyer and others list too, so start smaller.")
     if suggested:
         return (f"Suggested batch: {k:,} craft{'s' if k != 1 else ''}, {t} profit in all at the current listings. It stops where the next craft's reagents "
                 "would cost more than one craft sells for; how fast you can sell them is in 'Days to sell'.")
