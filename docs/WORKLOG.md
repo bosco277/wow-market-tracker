@@ -5,9 +5,8 @@ Newest entry first. Each entry starts with what waits for the owner.
 ## Jan 1 2027 (daytime: everything merged and switched on)
 
 **Waiting for the owner**
-1. Merge `claude/gear-auctions` (v0.7.80, the gear report), then `claude/gear-prices` (v0.7.81, gear prices in the Crafting tab). The second contains the first.
-   After that, one run of "Forever daily tables" with gear = only and save = yes fills the gear prices at once; otherwise they come with the next daily run (about 1:30 PM Eastern). Claude can start it.
-   To decide: should gear without a single sale seen still be ranked by its asking price, as now, or sort below gear that sells?
+1. Merge `claude/gear-ranking` (v0.7.82): gear without a sale on a typical day is listed below everything profitable that does sell. Nothing to run afterwards.
+   Disenchanting: a design is proposed (report-only check on branch `claude/disenchant-report`); nothing is built in the app until the owner agrees.
 2. Retail is off, so the Cloudflare timers that start the retail jobs "Daily Data Compaction" and "Daily chain" can be removed whenever convenient; their runs now do nothing. Keep the ones
    for "Hourly Auction Extractor" and "Forever derive".
 3. Still open, no rush: should the app also list items to buy for resale? And should "either way" become "lean: buy now" for 7 days ahead when the chance is 50 to 70%?
@@ -40,6 +39,8 @@ Newest entry first. Each entry starts with what waits for the owner.
 - The most profitable gear is thin: one or two copies up, often no sale on a typical day. That profit is an asking price.
 - Judgment calls: a day of low-count sales is the most a suggested batch may be; a day needs 12+ hours with a listing, as for every other item.
 - Not checked: the tab in the live app with real gear data.
+- Merged pull request 8 (v0.7.81, with pull request 7 inside) at the owner's word, then ran "Forever daily tables" once with gear = only, save = yes: 12 houses stored, same counts as the trial.
+- The owner agreed that gear without sales should rank lower: built as v0.7.82. All 1,246 tests passed.
 
 **Next, in the order agreed**: saved watch lists, then Discord alerts, and the rest of the retail test in late January.
 
