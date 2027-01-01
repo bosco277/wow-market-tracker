@@ -68,6 +68,27 @@ class TestPostWhen(unittest.TestCase):
         self.assertEqual((r["weekday_verdict"], r["best_weekday"]), ("rhythm", "Tue"))
         self.assertAlmostEqual(r["weekday_lift_test"], 0.06, delta=0.01)
 
+    def test_a_steady_drift_is_not_a_rhythm(self):
+        # v0.7.73: an item that falls (or rises) a little every hour used to be "best" just after midnight and on Mondays (or Sundays), on every half of the data
+        for pct in (-0.05, -0.01, 0.03):
+            h = history(days=49, items={5: FLAT})
+            h["floor_gold"] *= np.exp(np.log1p(pct) * np.arange(len(h)) / 24.0)
+            r = PW.post_when(h).iloc[0]
+            self.assertEqual((r["verdict"], r["weekday_verdict"]), ("none", "none"), pct)
+
+    def test_a_falling_item_still_shows_its_real_rhythm(self):
+        h = history(days=49, items={1: EVENING})
+        h["floor_gold"] *= np.exp(np.log1p(-0.03) * np.arange(len(h)) / 24.0)
+        r = PW.post_when(h).iloc[0]
+        self.assertEqual((r["verdict"], r["best_start"]), ("rhythm", 20))
+        self.assertAlmostEqual(r["lift_test"], 0.05, delta=0.01)
+
+    def test_a_weekday_must_hold_every_graded_week(self):
+        one_bad_week = lambda d, h, w: (1.0 if d >= 42 else 1.06) if w == 1 else 1.0      # noqa: E731
+        weeks = PW.post_when(history(days=56, items={4: TUESDAY})).iloc[0]
+        self.assertEqual((weeks["weekday_verdict"], weeks["best_weekday"]), ("rhythm", "Tue"))
+        self.assertEqual(PW.post_when(history(days=56, items={4: one_bad_week})).iloc[0]["weekday_verdict"], "none")
+
     def test_words(self):
         self.assertEqual(PW.hour_label(20), "8 PM - 11 PM")
         self.assertEqual(PW.hour_label(23), "11 PM - 2 AM")

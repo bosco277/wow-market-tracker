@@ -64,7 +64,7 @@ class CompactFixture(unittest.TestCase):
         return FC.run(a, self.store, now=now, reader=pickle.loads, writer=pwriter, preader=preader, commit=self.commit)
 
     def tree(self):
-        return sorted(os.path.relpath(os.path.join(d, n), self.root) for d, _, ns in os.walk(self.root) for n in ns)
+        return sorted(os.path.relpath(os.path.join(d, n), self.root).replace(os.sep, "/") for d, _, ns in os.walk(self.root) for n in ns)      # dataset keys use / on every system
 
 
 class TestCompact(CompactFixture):

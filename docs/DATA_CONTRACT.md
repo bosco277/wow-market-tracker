@@ -1244,3 +1244,12 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
     plus a reagents table; Auctionator lists of whatever is at 'Buy now'. Item details and recipe breakdowns show the when-to-post sentence.
   - Phase 2 (agreed, not built): gear auctions in the data; sign-in with per-person saved lists (anonymous code, nothing naming the person) and a target price
     per item; price alerts to Discord (email if easier), timed to the hourly pulls.
+* v0.7.73 (Dec 31): v0.7.72 reviewed before it was merged; two faults fixed, nothing else changed.
+  - When to post: each price is now compared with the 25 hours around it (weekday: the 7 days around it), not with its calendar day or week. With the old yardstick any
+    item whose price drifted looked "best" just after midnight and on Mondays (falling) or Sundays (rising). A weekday now also needs replication >= 0.70 and must run
+    high in every graded week (3+). Made-up markets with NO rhythm, 49 days, 150 items each, share wrongly given a best weekday: no drift 8.7% -> 1.3%, jumpy 30% ->
+    1.3%, falling 1% a day 44% -> 1.3%, falling 3% or 5% a day 100% -> 0%, rising 3% a day 98% -> 0%. Wrong best hour when falling 5% a day: 44.7% -> 0%. A planted
+    evening rhythm is still found, also on a falling item. It mattered now: the weekday part switches on at 42 days of history and about 49 exist.
+  - Watch list: an item added with the box came back after 'Stop watching' once that box was emptied, and a remembered tick could undo a change made on another tab. Clicks
+    now change the list (on_change) and the saved list decides what every tick shows. Two watched things with one name show their ids in 'Stop watching'.
+  - Tests: tests/test_watch_app.py drives the real app with Streamlit's test runner. test_forever_compact compared paths with "/" and failed on Windows; fixed.

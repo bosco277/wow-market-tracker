@@ -47,6 +47,13 @@ def toggle(lists: Dict[int, List[int]], house: int, item: int, on: bool) -> Dict
     return {h: v for h, v in out.items() if v}
 
 
+def labels(ids: Iterable[int], names: Iterable[str]) -> Dict[str, int]:
+    """{name: id} for the 'Stop watching' box; when two watched things share a name, each shows its id, so removing one never removes the other."""
+    pairs = [(int(i), str(n)) for i, n in zip(ids, names)]
+    seen = [n for _, n in pairs]
+    return {(n if seen.count(n) == 1 else f"{n} ({i})"): i for i, n in pairs}
+
+
 ITEM_COLUMNS = ["Item", "Typical price (g)", "Price now (g)", "Current Price Conditions", "Lowest in the last 7 days (g)", "Stock-up price (g)",
                 "Chance in 3 days (%)", "Buy now", "Sold/day (units)", "When to post", "Note"]
 

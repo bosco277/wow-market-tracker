@@ -24,6 +24,9 @@ class TestLists(unittest.TestCase):
         self.assertEqual(WL.toggle(d, 110, 14342, True)[110], [14342, 12360])
         self.assertEqual(WL.parse(""), {})
 
+    def test_two_items_with_one_name_can_be_told_apart(self):
+        self.assertEqual(WL.labels([1, 2, 3], ["Ore", "Ring", "Ring"]), {"Ore": 1, "Ring (2)": 2, "Ring (3)": 3})
+
     def test_words(self):
         self.assertEqual(WL.hour_label(20), "8 PM - 11 PM")
         self.assertEqual(WL.short_post({"verdict": "rhythm", "best_start": 20, "window": 3, "lift_test": 0.032}), "8 PM - 11 PM (+3.2%)")

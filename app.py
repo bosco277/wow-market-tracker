@@ -175,12 +175,28 @@ def watch_save(kind: str, lists: dict):
 
 
 def watch_toggle(kind: str, wid: int, where: str):
-    """A 'Watch' tick for one item or recipe on this house; ticking adds it to the Watch list tab (kept in the page address)."""
-    cur = int(wid) in WATCH[kind].get(HOUSE, [])
-    on = st.checkbox(f"Watch this {kind} on house {HOUSE}", value=cur, key=f"watch_{kind}_{HOUSE}_{int(wid)}_{where}",
-                     help="Adds it to the Watch list tab. The list is kept in the page address: bookmark the page to keep it.")
-    if bool(on) != cur:
-        watch_save(kind, WL.toggle(WATCH[kind], HOUSE, int(wid), bool(on)))
+    """A 'Watch' tick for one item or recipe on this house; ticking adds it to the Watch list tab (kept in the page address). The saved list decides what every tick
+    shows, and only a click changes the list (v0.7.73): a tick remembered by the browser used to undo 'Stop watching', or the same item's tick on another tab."""
+    key = f"watch_{kind}_{HOUSE}_{int(wid)}_{where}"
+
+    def clicked():
+        watch_save(kind, WL.toggle(WATCH[kind], HOUSE, int(wid), bool(st.session_state.get(key))))
+    st.session_state[key] = int(wid) in WATCH[kind].get(HOUSE, [])
+    st.checkbox(f"Watch this {kind} on house {HOUSE}", key=key, on_change=clicked,
+                help="Adds it to the Watch list tab. The list is kept in the page address: bookmark the page to keep it.")
+
+
+def watch_stop(kind: str, ids_by_label: dict):
+    """The 'Stop watching' box: what is picked leaves this house's list, and the box empties itself."""
+    key = f"watch_drop_{kind}s_{HOUSE}"
+
+    def picked():
+        lists = WATCH[kind]
+        for label in st.session_state.get(key) or []:
+            lists = WL.toggle(lists, HOUSE, ids_by_label[label], False)
+        watch_save(kind, lists)
+        st.session_state[key] = []
+    st.multiselect("Stop watching", list(ids_by_label), key=key, on_change=picked)
 
 
 def post_row(item_id: int):
@@ -804,9 +820,13 @@ with tab_watch:
         by_name = {}
         for i, n in sorted(wnames.items(), key=lambda x: x[1].lower()):
             by_name.setdefault(f"{n} ({i})", i)
-        choice = st.selectbox("Add an item to watch (type to search)", ["(choose an item)"] + list(by_name), index=0, key=f"watch_add_{HOUSE}")
-        if choice and choice != "(choose an item)" and by_name[choice] not in WATCH["item"].get(HOUSE, []):
-            watch_save("item", WL.toggle(WATCH["item"], HOUSE, by_name[choice], True))
+
+        def add_watched():
+            choice = st.session_state.get(f"watch_add_{HOUSE}")
+            if choice in by_name:
+                watch_save("item", WL.toggle(WATCH["item"], HOUSE, by_name[choice], True))
+            st.session_state[f"watch_add_{HOUSE}"] = "(choose an item)"            # the box empties itself, so a later 'Stop watching' is not undone
+        st.selectbox("Add an item to watch (type to search)", ["(choose an item)"] + list(by_name), index=0, key=f"watch_add_{HOUSE}", on_change=add_watched)
     wi, wr = WATCH["item"].get(HOUSE, []), WATCH["recipe"].get(HOUSE, [])
     st.subheader("Watched items")
     if not wi:
@@ -827,11 +847,7 @@ with tab_watch:
                    "its price reliably runs higher (US Eastern), or 'no reliable hour'.")
         if wv["Buy now"].any():
             auctionator_export(wv[wv["Buy now"]], f"WMD Watch buy now {HOUSE}")
-        drop = st.multiselect("Stop watching", wv["Item"].tolist(), key=f"watch_drop_items_{HOUSE}")
-        if drop:
-            keep = {h: list(v) for h, v in WATCH["item"].items()}
-            keep[HOUSE] = [i for i, n in zip(wv["_id"], wv["Item"]) if n not in drop]
-            watch_save("item", {h: v for h, v in keep.items() if v})
+        watch_stop("item", WL.labels(wv["_id"], wv["Item"]))
     st.subheader("Watched recipes")
     if not wr:
         st.info("No recipes watched on this house yet (tick 'Watch this recipe' in a recipe's breakdown on the Crafting tab).")
@@ -847,11 +863,7 @@ with tab_watch:
                 st.dataframe(gold_text(gv), hide_index=True, **WIDE, column_config=column_config(gv))
                 if gv["Buy now"].any():
                     auctionator_export(gv[gv["Buy now"]].rename(columns={"Reagent": "Item"}), f"WMD Watch reagents {HOUSE}")
-            dropr = st.multiselect("Stop watching", rv["Item crafted"].tolist(), key=f"watch_drop_recipes_{HOUSE}")
-            if dropr:
-                keep = {h: list(v) for h, v in WATCH["recipe"].items()}
-                keep[HOUSE] = [i for i, n in zip(rv["_id"], rv["Item crafted"]) if n not in dropr]
-                watch_save("recipe", {h: v for h, v in keep.items() if v})
+            watch_stop("recipe", WL.labels(rv["_id"], rv["Item crafted"]))
     st.caption("Your lists live in this page's address: bookmark the page to keep them. Sharing the link gives the other person a copy of your lists. "
                "Phase 2 will save lists per person (with a sign-in) and send price alerts to Discord.")
 

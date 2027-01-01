@@ -3,14 +3,17 @@
 From one house's hourly history (hourly/h<house>/h_YYYY-MM-DD.parquet: item_id, ts in UTC, floor_gold = the lowest listing that hour, with blip / wipe /
 long-gap flags). For selling, a higher lowest listing at an hour means you can list higher then. Per item:
 
-  1. Each usable hour's lowest price divided by that US Eastern day's median lowest price: 1.03 = 3% above the day's typical.
+  1. Each usable hour's lowest price divided by the median of the 25 hours around it (12 before, 12 after): 1.03 = 3% above what it was around then. v0.7.73: it used
+     to be the calendar day's median, and then any item whose price was steadily falling "ran higher" just after midnight, every day, and passed the test below.
   2. The best `window` hours in a row (wrapping past midnight) are LEARNED on the first half of the days and GRADED on the second half: the lift there is the number
      to trust, because a pattern that does not repeat comes out near zero on days it was not learned from. 'Replication' = the correlation of the 24 hourly
      values between the two halves (about 0 = noise, near 1 = a repeating rhythm).
   3. Verdict 'rhythm' only when the graded lift is at least MIN_LIFT and replication at least MIN_REPLICATION, with MIN_DAYS of history; otherwise 'none' (or
      'too few days'). The app says "no reliable hour" for 'none' rather than pointing at noise.
-Day of week works the same way (each day's median against its week's median, learned on the first half of the weeks), but only once WEEKDAY_DAYS of history
-exist; before that it reports how many more days it needs.
+Day of week works the same way (each day's median against the median of the 7 days around it, learned on the first half of the weeks), but only once WEEKDAY_DAYS of
+history exist; before that it reports how many more days it needs. A weekday is claimed only when the graded lift is at least MIN_LIFT, the seven weekday values repeat
+between the halves (MIN_WEEKDAY_REPLICATION) AND that weekday ran high in every single graded week: a handful of weeks is a small sample (v0.7.73; before, the lift alone
+was enough, and the calendar week as the yardstick made Monday the "best day" of every falling item).
 This looks at prices only: the hourly history has no sales per hour.
 """
 import json
@@ -26,6 +29,8 @@ MIN_HOURS_PER_DAY = 12
 MIN_LIFT = 0.02
 MIN_REPLICATION = 0.50     # 0.30 let about 6% of pure-noise items through as a "rhythm"; 0.50 about 0.5% (v0.7.72 check)
 WEEKDAY_DAYS = 42
+MIN_WEEKDAY_REPLICATION = 0.70
+MIN_WEEKDAY_WEEKS = 3      # graded weeks that must hold the named weekday
 COLUMNS = ["item_id", "days", "verdict", "best_start", "window", "lift_learn", "lift_test", "replication", "hour_profile",
            "weekday_verdict", "best_weekday", "weekday_lift_test", "weekday_days_needed"]
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -42,8 +47,23 @@ def _usable(hl: pd.DataFrame) -> pd.DataFrame:
     d = d.assign(day=ts.dt.strftime("%Y-%m-%d"), hour=ts.dt.hour, weekday=ts.dt.weekday, floor_gold=d["floor_gold"].astype(float))
     n = d.groupby(["item_id", "day"])["floor_gold"].transform("size")
     d = d[n >= MIN_HOURS_PER_DAY]
-    d["ratio"] = d["floor_gold"] / d.groupby(["item_id", "day"])["floor_gold"].transform("median")
+    d["slot"] = ts.reindex(d.index).dt.tz_convert("UTC").dt.floor("h")
+    d["ratio"] = np.nan
+    for _, pos in d.groupby("item_id").indices.items():
+        g = d.iloc[pos]
+        d.iloc[pos, d.columns.get_loc("ratio")] = g["floor_gold"].to_numpy() / _around(g.groupby("slot")["floor_gold"].median(), "h", 25, 18).reindex(g["slot"]).to_numpy()
     return d
+
+
+def _around(s: pd.Series, freq: str, window: int, need: int) -> pd.Series:
+    """The median of the `window` steps centred on each step (at least `need` readings). Blank at the two ends, where the window would be one-sided and a drifting price
+    would look high or low for no other reason."""
+    grid = s.reindex(pd.date_range(s.index.min(), s.index.max(), freq=freq))
+    base = grid.rolling(window, center=True, min_periods=need).median()
+    half = window // 2
+    base.iloc[:half] = np.nan
+    base.iloc[len(base) - half:] = np.nan
+    return base
 
 
 def _windows(profile: np.ndarray, window: int) -> np.ndarray:
@@ -80,17 +100,24 @@ def _weekday_one(g: pd.DataFrame, n_days: int) -> dict:
     if n_days < WEEKDAY_DAYS:
         return out
     dm = g.groupby(["day", "weekday"])["floor_gold"].median().reset_index()
-    dm["week"] = pd.to_datetime(dm["day"]).dt.to_period("W-SUN").astype(str)
-    dm["r"] = dm["floor_gold"] / dm.groupby("week")["floor_gold"].transform("median")
+    dm["date"] = pd.to_datetime(dm["day"])
+    dm["week"] = dm["date"].dt.to_period("W-SUN").astype(str)
+    dm["r"] = dm["floor_gold"].to_numpy() / _around(dm.set_index("date")["floor_gold"], "D", 7, 6).reindex(dm["date"]).to_numpy()
+    dm = dm[dm["r"].notna()]
     weeks = sorted(dm["week"].unique())
     half = len(weeks) // 2
+    later = dm[dm["week"].isin(weeks[half:])]
     a = dm[dm["week"].isin(weeks[:half])].groupby("weekday")["r"].median().reindex(range(7))
-    b = dm[dm["week"].isin(weeks[half:])].groupby("weekday")["r"].median().reindex(range(7))
+    b = later.groupby("weekday")["r"].median().reindex(range(7))
     if a.notna().sum() < 7 or b.notna().sum() < 7:
         return out
     wd = int(a.idxmax())
     lift = float(b[wd] - 1.0)
-    out.update(best_weekday=WEEKDAYS[wd], weekday_lift_test=lift, weekday_verdict="rhythm" if lift >= MIN_LIFT else "none")
+    each = later.loc[later["weekday"] == wd, "r"]
+    rep = float(np.corrcoef(a, b)[0, 1]) if a.std() > 0 and b.std() > 0 else 0.0
+    holds = len(each) >= MIN_WEEKDAY_WEEKS and bool((each > 1.0).all())
+    out.update(best_weekday=WEEKDAYS[wd], weekday_lift_test=lift,
+               weekday_verdict="rhythm" if (lift >= MIN_LIFT and rep >= MIN_WEEKDAY_REPLICATION and holds) else "none")
     return out
 
 
