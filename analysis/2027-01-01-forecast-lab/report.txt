@@ -1,0 +1,648 @@
+### forever forecast lab
+run at 2027-01-01 05:36 UTC; houses 110, 111, 113, 114, 116, 117, 119, 120, 121, 123, 124, 125; up to 60 stored days; REPORT ONLY (this job cannot store anything)
+read 14,847,911 hourly rows and 696,710 daily rows in 9 s
+
+################ forecasts made at 00:00 US Eastern
+  1-day: trained on 146,173 cases up to Dec 01, tested on 87,215 from Dec 09
+  1-day: trained on 150,000 cases up to Dec 08, tested on 88,460 from Dec 16
+  1-day: trained on 150,000 cases up to Dec 15, tested on 88,867 from Dec 23
+  3-day: trained on 97,007 cases up to Nov 27, tested on 85,090 from Dec 09
+  3-day: trained on 150,000 cases up to Dec 04, tested on 86,167 from Dec 16
+  3-day: trained on 150,000 cases up to Dec 11, tested on 61,778 from Dec 23
+  7-day: trained on 9,688 cases up to Nov 19, tested on 82,170 from Dec 09; blank in training: r7
+  7-day: trained on 83,836 cases up to Nov 26, tested on 83,038 from Dec 16
+  7-day: trained on 150,000 cases up to Dec 03, tested on 11,949 from Dec 23
+
+12 houses, 1,505 items, evenings Nov 18 to Dec 30; 34 signals.
+
+### 1 verdicts (proven = beats its bar by a clear margin, on most of the unseen days and in every week)
+  PROVEN        price 1 day                   misses 12% less than 'tonight's price stays put', better on 100% of days
+  PROVEN        10% cheaper within 1 day      skill +18% over the past rate of similar items (+18% at telling items apart), better on 100% of days; its top tenth came true 94% (all: 51%)
+  PROVEN        10% higher in 1 day           skill +12% over the past rate of similar items (+14% at telling items apart), better on 100% of days; its top tenth came true 48% (all: 14%)
+  not proven    gold 1 day                    its picks made +14.0% a trade (typical -1.8%), up on 100% of days; buying everything made -12.8%
+  PROVEN        price 3 days                  misses 21% less than 'tonight's price stays put', better on 100% of days
+  PROVEN        10% cheaper within 3 days     skill +23% over the past rate of similar items (+23% at telling items apart), better on 100% of days; its top tenth came true 98% (all: 68%)
+  PROVEN        10% higher in 3 days          skill +16% over the past rate of similar items (+16% at telling items apart), better on 100% of days; its top tenth came true 71% (all: 29%)
+  PROVEN        gold 3 days                   its picks made +32.4% a trade (typical +17.3%), up on 100% of days; buying everything made -12.0%
+  PROVEN        price 7 days                  misses 19% less than 'tonight's price stays put', better on 100% of days
+  PROVEN        10% cheaper within 7 days     skill +25% over the past rate of similar items (+27% at telling items apart), better on 100% of days; its top tenth came true 99% (all: 77%)
+  PROVEN        10% higher in 7 days          skill +10% over the past rate of similar items (+11% at telling items apart), better on 100% of days; its top tenth came true 68% (all: 32%)
+  PROVEN        gold 7 days                   its picks made +22.7% a trade (typical +8.3%), up on 100% of days; buying everything made -13.8%
+
+### 2 the price 1 day ahead (21 unseen evenings)
+  'typical miss' of tonight's price is how much a price normally moves; below 1.000 = closer than assuming no change
+  method                          cases typical miss average miss vs stays put days won
+  tonight's price stays put     264,542         5.4%        22.0%        1.000       0%
+  today's middle price          264,542        11.3%        31.5%        1.378       0%
+  recent average                264,542        18.8%        36.2%        1.555       0%
+  pullback (best of retail)     264,542         8.1%        21.9%        0.996      57%
+  model, all signals            264,542         5.3%        19.1%        0.881     100%
+  50% range, stays put : held 54%, typical width 13% of the price (score 0.1854, lower is better)
+  80% range, stays put : held 81%, typical width 78% of the price (score 0.1442, lower is better)
+  50% range, model     : held 54%, typical width 15% of the price (score 0.1537, lower is better)
+  80% range, model     : held 81%, typical width 57% of the price (score 0.1051, lower is better)
+  under 10s      155,993 cases: model 0.906 of 'stays put' (average miss 23% -> 21%)
+  10s to 1g       82,231 cases: model 0.838 of 'stays put' (average miss 20% -> 17%)
+  1g to 10g       20,903 cases: model 0.831 of 'stays put' (average miss 18% -> 14%)
+  10g to 100g      5,340 cases: model 0.900 of 'stays put' (average miss 16% -> 14%)
+  chance it is 10%+ cheaper within 1 day(s): happened 51%; skill +18.2%; the model's top tenth 94%
+    said -> came true: 5% -> 3%, 15% -> 14%, 25% -> 26%, 35% -> 38%, 45% -> 48%, 55% -> 58%, 65% -> 67%, 75% -> 77%, 85% -> 86%, 94% -> 95%
+  chance it is 10%+ higher in 1 day(s): happened 14%; skill +12.1%; the model's top tenth 48%
+    said -> came true: 5% -> 4%, 14% -> 12%, 25% -> 19%, 35% -> 26%, 45% -> 34%, 55% -> 43%, 64% -> 56%, 74% -> 70%, 83% -> 83%
+  needing the item anyway: waiting up to 1 day(s) for 10% off instead of buying now changed the price paid by ('wait' is said from a 70% chance)
+    the model says wait             74,119 cases (28%): average   -7.5%, typical  -10.0%, cheaper 93%, good days 100%
+    it does not                    190,423 cases (72%): average   +4.5%, typical   -0.4%, cheaper 54%, good days 0%
+    as many, by past rate           74,119 cases (28%): average   -1.0%, typical  -10.0%, cheaper 82%, good days 90%
+  in gold: buy at once (20 units), sell 1 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      93,215 trades: average  -12.8%, typical  -12.7%, paid 12%, good days 0%
+    biggest dip (simple rule)        4,672 trades: average   +7.7%, typical   -7.5%, paid 32%, good days 95%
+    model: best expected price       4,672 trades: average   +1.7%, typical   -5.2%, paid 32%, good days 67%
+    model: best chance of a rise     4,672 trades: average  +14.0%, typical   -1.8%, paid 47%, good days 100%
+  in gold: buy 2 to 6 hours later (20 units), sell 1 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      92,811 trades: average  -11.1%, typical   -9.2%, paid 8%, good days 0%
+    biggest dip (simple rule)        4,652 trades: average   -5.0%, typical   -9.1%, paid 17%, good days 5%
+    model: best expected price       4,652 trades: average   -6.8%, typical   -7.1%, paid 15%, good days 0%
+    model: best chance of a rise     4,652 trades: average   -4.9%, typical   -7.5%, paid 21%, good days 0%
+  in gold: buy 6 to 12 hours later (20 units), sell 1 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      92,690 trades: average  -11.2%, typical   -8.0%, paid 5%, good days 0%
+    biggest dip (simple rule)        4,644 trades: average  -10.5%, typical  -10.1%, paid 10%, good days 0%
+    model: best expected price       4,644 trades: average  -10.2%, typical   -8.0%, paid 8%, good days 0%
+    model: best chance of a rise     4,644 trades: average  -10.1%, typical   -9.2%, paid 11%, good days 0%
+
+### 2 the price 3 days ahead (19 unseen evenings)
+  'typical miss' of tonight's price is how much a price normally moves; below 1.000 = closer than assuming no change
+  method                          cases typical miss average miss vs stays put days won
+  tonight's price stays put     233,035        24.4%        52.3%        1.000       0%
+  today's middle price          233,035        23.5%        50.3%        0.969      95%
+  recent average                233,035        22.9%        43.7%        0.862     100%
+  pullback (best of retail)     233,035        21.1%        43.8%        0.863     100%
+  model, all signals            233,035        19.0%        39.3%        0.788     100%
+  50% range, stays put : held 50%, typical width 63% of the price (score 0.3676, lower is better)
+  80% range, stays put : held 80%, typical width 215% of the price (score 0.2392, lower is better)
+  50% range, model     : held 51%, typical width 49% of the price (score 0.2787, lower is better)
+  80% range, model     : held 81%, typical width 138% of the price (score 0.1752, lower is better)
+  under 10s      137,644 cases: model 0.824 of 'stays put' (average miss 54% -> 42%)
+  10s to 1g       72,116 cases: model 0.732 of 'stays put' (average miss 52% -> 36%)
+  1g to 10g       18,553 cases: model 0.726 of 'stays put' (average miss 45% -> 31%)
+  10g to 100g      4,663 cases: model 0.784 of 'stays put' (average miss 38% -> 28%)
+  chance it is 10%+ cheaper within 3 day(s): happened 68%; skill +22.7%; the model's top tenth 98%
+    said -> came true: 5% -> 3%, 15% -> 11%, 25% -> 24%, 35% -> 37%, 45% -> 49%, 55% -> 59%, 65% -> 67%, 75% -> 76%, 85% -> 85%, 96% -> 95%
+  chance it is 10%+ higher in 3 day(s): happened 29%; skill +15.8%; the model's top tenth 71%
+    said -> came true: 6% -> 5%, 15% -> 14%, 25% -> 22%, 35% -> 31%, 45% -> 39%, 55% -> 48%, 65% -> 58%, 75% -> 70%, 84% -> 84%, 91% -> 95%
+  needing the item anyway: waiting up to 3 day(s) for 10% off instead of buying now changed the price paid by ('wait' is said from a 70% chance)
+    the model says wait            136,934 cases (59%): average   -5.6%, typical  -10.0%, cheaper 92%, good days 100%
+    it does not                     96,101 cases (41%): average  +13.3%, typical   -0.0%, cheaper 50%, good days 0%
+    as many, by past rate          136,934 cases (59%): average   -0.8%, typical  -10.0%, cheaper 85%, good days 84%
+  in gold: buy at once (20 units), sell 3 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      83,713 trades: average  -12.0%, typical  -14.3%, paid 26%, good days 0%
+    biggest dip (simple rule)        4,195 trades: average  +24.5%, typical   +8.3%, paid 57%, good days 100%
+    model: best expected price       4,195 trades: average  +35.5%, typical  +19.5%, paid 69%, good days 100%
+    model: best chance of a rise     4,195 trades: average  +32.4%, typical  +17.3%, paid 68%, good days 100%
+  in gold: buy 2 to 6 hours later (20 units), sell 3 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      83,367 trades: average   -9.3%, typical  -12.2%, paid 28%, good days 0%
+    biggest dip (simple rule)        4,177 trades: average  +15.3%, typical   -0.7%, paid 49%, good days 95%
+    model: best expected price       4,177 trades: average  +20.2%, typical   +5.8%, paid 55%, good days 100%
+    model: best chance of a rise     4,177 trades: average  +17.6%, typical   +3.1%, paid 53%, good days 100%
+  in gold: buy 6 to 12 hours later (20 units), sell 3 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      83,287 trades: average   -9.1%, typical  -12.1%, paid 28%, good days 0%
+    biggest dip (simple rule)        4,175 trades: average  +11.2%, typical   -5.1%, paid 45%, good days 95%
+    model: best expected price       4,175 trades: average  +14.1%, typical   -1.5%, paid 49%, good days 100%
+    model: best chance of a rise     4,175 trades: average  +11.9%, typical   -2.7%, paid 48%, good days 100%
+
+### 2 the price 7 days ahead (15 unseen evenings)
+  'typical miss' of tonight's price is how much a price normally moves; below 1.000 = closer than assuming no change
+  method                          cases typical miss average miss vs stays put days won
+  tonight's price stays put     177,157        30.1%        61.0%        1.000       0%
+  today's middle price          177,157        28.6%        57.8%        0.958      93%
+  recent average                177,157        26.8%        49.8%        0.849     100%
+  pullback (best of retail)     177,157        26.0%        51.7%        0.875     100%
+  model, all signals            177,157        24.3%        46.7%        0.806     100%
+  50% range, stays put : held 48%, typical width 73% of the price (score 0.4173, lower is better)
+  80% range, stays put : held 78%, typical width 265% of the price (score 0.2657, lower is better)
+  50% range, model     : held 52%, typical width 63% of the price (score 0.3207, lower is better)
+  80% range, model     : held 79%, typical width 181% of the price (score 0.2043, lower is better)
+  under 10s      104,773 cases: model 0.849 of 'stays put' (average miss 60% -> 49%)
+  10s to 1g       54,461 cases: model 0.748 of 'stays put' (average miss 64% -> 45%)
+  1g to 10g       14,394 cases: model 0.735 of 'stays put' (average miss 60% -> 41%)
+  10g to 100g      3,496 cases: model 0.750 of 'stays put' (average miss 52% -> 37%)
+  chance it is 10%+ cheaper within 7 day(s): happened 77%; skill +25.2%; the model's top tenth 99%
+    said -> came true: 6% -> 3%, 15% -> 8%, 25% -> 15%, 35% -> 23%, 45% -> 33%, 55% -> 45%, 65% -> 57%, 75% -> 69%, 86% -> 81%, 97% -> 94%
+  chance it is 10%+ higher in 7 day(s): happened 32%; skill +10.4%; the model's top tenth 68%
+    said -> came true: 6% -> 5%, 15% -> 14%, 25% -> 22%, 35% -> 29%, 45% -> 37%, 55% -> 45%, 65% -> 55%, 74% -> 66%, 84% -> 80%, 91% -> 94%
+  needing the item anyway: waiting up to 7 day(s) for 10% off instead of buying now changed the price paid by ('wait' is said from a 70% chance)
+    the model says wait            138,910 cases (78%): average   -5.2%, typical  -10.0%, cheaper 92%, good days 100%
+    it does not                     38,247 cases (22%): average  +14.3%, typical   +0.0%, cheaper 39%, good days 0%
+    as many, by past rate          138,910 cases (78%): average   -3.3%, typical  -10.0%, cheaper 88%, good days 100%
+  in gold: buy at once (20 units), sell 7 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      66,064 trades: average  -13.8%, typical  -16.4%, paid 26%, good days 0%
+    biggest dip (simple rule)        3,310 trades: average  +16.3%, typical   +1.3%, paid 51%, good days 93%
+    model: best expected price       3,310 trades: average  +26.7%, typical  +11.7%, paid 62%, good days 100%
+    model: best chance of a rise     3,310 trades: average  +22.7%, typical   +8.3%, paid 59%, good days 100%
+  in gold: buy 2 to 6 hours later (20 units), sell 7 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      65,817 trades: average  -11.0%, typical  -14.2%, paid 28%, good days 0%
+    biggest dip (simple rule)        3,298 trades: average   +8.8%, typical   -5.4%, paid 45%, good days 73%
+    model: best expected price       3,298 trades: average  +14.5%, typical   +1.3%, paid 51%, good days 100%
+    model: best chance of a rise     3,298 trades: average  +10.5%, typical   -1.7%, paid 48%, good days 93%
+  in gold: buy 6 to 12 hours later (20 units), sell 7 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      65,775 trades: average  -10.6%, typical  -14.0%, paid 28%, good days 0%
+    biggest dip (simple rule)        3,296 trades: average   +4.9%, typical  -10.0%, paid 41%, good days 73%
+    model: best expected price       3,296 trades: average   +9.3%, typical   -4.7%, paid 46%, good days 87%
+    model: best chance of a rise     3,296 trades: average   +5.7%, typical   -6.7%, paid 43%, good days 73%
+
+### 3 what the 3-day price model leans on (how much worse it gets without each signal)
+  distance from its recent average                     +10.8%
+  distance from its 7-day middle                       +9.7%
+  price against the other houses                       +6.3%
+  height above its 14-day low                          +3.6%
+  tonight against last night                           +1.4%
+  price level                                          +0.9%
+  stock against its normal level                       +0.5%
+  share of stock seen sold                             +0.4%
+  jumpiness                                            +0.4%
+  hours with sales                                     +0.4%
+
+Read with care: 'in gold' assumes the units sell at the lowest listing of that day; slow sellers may not. Items on the same day move together, so days count, not cases.
+
+################ forecasts made at 06:00 US Eastern
+  1-day: trained on 150,000 cases up to Dec 02, tested on 87,459 from Dec 10
+  1-day: trained on 150,000 cases up to Dec 09, tested on 88,700 from Dec 17
+  1-day: trained on 150,000 cases up to Dec 16, tested on 88,993 from Dec 24
+  3-day: trained on 107,135 cases up to Nov 28, tested on 85,521 from Dec 10
+  3-day: trained on 150,000 cases up to Dec 05, tested on 86,521 from Dec 17
+  3-day: trained on 150,000 cases up to Dec 12, tested on 62,084 from Dec 24
+  7-day: trained on 18,702 cases up to Nov 20, tested on 82,745 from Dec 10; blank in training: r7
+  7-day: trained on 93,823 cases up to Nov 27, tested on 83,686 from Dec 17
+  7-day: trained on 150,000 cases up to Dec 04, tested on 12,042 from Dec 24
+
+12 houses, 1,505 items, evenings Nov 19 to Dec 31; 34 signals.
+
+### 1 verdicts (proven = beats its bar by a clear margin, on most of the unseen days and in every week)
+  PROVEN        price 1 day                   misses 13% less than 'tonight's price stays put', better on 100% of days
+  PROVEN        10% cheaper within 1 day      skill +18% over the past rate of similar items (+18% at telling items apart), better on 100% of days; its top tenth came true 94% (all: 50%)
+  PROVEN        10% higher in 1 day           skill +14% over the past rate of similar items (+16% at telling items apart), better on 100% of days; its top tenth came true 51% (all: 15%)
+  PROVEN        gold 1 day                    its picks made +14.1% a trade (typical +0.5%), up on 100% of days; buying everything made -12.3%
+  PROVEN        price 3 days                  misses 21% less than 'tonight's price stays put', better on 100% of days
+  PROVEN        10% cheaper within 3 days     skill +22% over the past rate of similar items (+22% at telling items apart), better on 100% of days; its top tenth came true 98% (all: 67%)
+  PROVEN        10% higher in 3 days          skill +16% over the past rate of similar items (+17% at telling items apart), better on 100% of days; its top tenth came true 73% (all: 30%)
+  PROVEN        gold 3 days                   its picks made +31.6% a trade (typical +17.2%), up on 100% of days; buying everything made -11.4%
+  PROVEN        price 7 days                  misses 19% less than 'tonight's price stays put', better on 100% of days
+  PROVEN        10% cheaper within 7 days     skill +25% over the past rate of similar items (+26% at telling items apart), better on 100% of days; its top tenth came true 99% (all: 76%)
+  PROVEN        10% higher in 7 days          skill +10% over the past rate of similar items (+11% at telling items apart), better on 100% of days; its top tenth came true 68% (all: 33%)
+  PROVEN        gold 7 days                   its picks made +22.1% a trade (typical +7.8%), up on 100% of days; buying everything made -13.0%
+
+### 2 the price 1 day ahead (21 unseen evenings)
+  'typical miss' of tonight's price is how much a price normally moves; below 1.000 = closer than assuming no change
+  method                          cases typical miss average miss vs stays put days won
+  tonight's price stays put     265,152         5.3%        22.1%        1.000       0%
+  today's middle price          265,152        10.4%        29.4%        1.288       0%
+  recent average                265,152        18.0%        35.0%        1.500       0%
+  pullback (best of retail)     265,152         8.1%        22.0%        0.996      48%
+  model, all signals            265,152         5.3%        19.1%        0.874     100%
+  50% range, stays put : held 53%, typical width 12% of the price (score 0.1884, lower is better)
+  80% range, stays put : held 81%, typical width 77% of the price (score 0.1464, lower is better)
+  50% range, model     : held 52%, typical width 16% of the price (score 0.1525, lower is better)
+  80% range, model     : held 81%, typical width 55% of the price (score 0.1046, lower is better)
+  under 10s      156,674 cases: model 0.896 of 'stays put' (average miss 23% -> 21%)
+  10s to 1g       82,452 cases: model 0.835 of 'stays put' (average miss 21% -> 17%)
+  1g to 10g       20,613 cases: model 0.829 of 'stays put' (average miss 19% -> 15%)
+  10g to 100g      5,349 cases: model 0.883 of 'stays put' (average miss 18% -> 16%)
+  chance it is 10%+ cheaper within 1 day(s): happened 50%; skill +18.0%; the model's top tenth 94%
+    said -> came true: 5% -> 3%, 15% -> 15%, 25% -> 27%, 35% -> 38%, 45% -> 47%, 55% -> 57%, 65% -> 67%, 75% -> 76%, 85% -> 85%, 94% -> 94%
+  chance it is 10%+ higher in 1 day(s): happened 15%; skill +14.5%; the model's top tenth 51%
+    said -> came true: 5% -> 4%, 14% -> 12%, 25% -> 19%, 35% -> 27%, 45% -> 35%, 55% -> 46%, 64% -> 58%, 74% -> 74%, 83% -> 88%
+  needing the item anyway: waiting up to 1 day(s) for 10% off instead of buying now changed the price paid by ('wait' is said from a 70% chance)
+    the model says wait             73,320 cases (28%): average   -7.5%, typical  -10.0%, cheaper 92%, good days 100%
+    it does not                    191,832 cases (72%): average   +4.7%, typical   -0.2%, cheaper 53%, good days 0%
+    as many, by past rate           73,320 cases (28%): average   -0.9%, typical  -10.0%, cheaper 81%, good days 76%
+  in gold: buy at once (20 units), sell 1 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      92,935 trades: average  -12.3%, typical  -11.4%, paid 13%, good days 0%
+    biggest dip (simple rule)        4,657 trades: average   +8.5%, typical   -6.1%, paid 35%, good days 90%
+    model: best expected price       4,657 trades: average   +3.7%, typical   -4.6%, paid 38%, good days 86%
+    model: best chance of a rise     4,657 trades: average  +14.1%, typical   +0.5%, paid 51%, good days 100%
+  in gold: buy 2 to 6 hours later (20 units), sell 1 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      92,419 trades: average  -12.2%, typical  -10.3%, paid 10%, good days 0%
+    biggest dip (simple rule)        4,628 trades: average   -2.6%, typical   -8.9%, paid 22%, good days 24%
+    model: best expected price       4,628 trades: average   -6.1%, typical   -7.3%, paid 20%, good days 0%
+    model: best chance of a rise     4,628 trades: average   -1.9%, typical   -6.6%, paid 28%, good days 19%
+  in gold: buy 6 to 12 hours later (20 units), sell 1 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      92,707 trades: average  -11.6%, typical   -8.8%, paid 7%, good days 0%
+    biggest dip (simple rule)        4,646 trades: average  -11.9%, typical  -11.7%, paid 11%, good days 0%
+    model: best expected price       4,646 trades: average  -12.6%, typical  -10.9%, paid 9%, good days 0%
+    model: best chance of a rise     4,646 trades: average  -13.1%, typical  -12.4%, paid 11%, good days 0%
+
+### 2 the price 3 days ahead (19 unseen evenings)
+  'typical miss' of tonight's price is how much a price normally moves; below 1.000 = closer than assuming no change
+  method                          cases typical miss average miss vs stays put days won
+  tonight's price stays put     234,126        23.8%        52.1%        1.000       0%
+  today's middle price          234,126        22.6%        49.0%        0.952     100%
+  recent average                234,126        22.2%        42.9%        0.851     100%
+  pullback (best of retail)     234,126        20.8%        43.5%        0.861     100%
+  model, all signals            234,126        18.8%        39.0%        0.785     100%
+  50% range, stays put : held 50%, typical width 62% of the price (score 0.3672, lower is better)
+  80% range, stays put : held 80%, typical width 208% of the price (score 0.2393, lower is better)
+  50% range, model     : held 51%, typical width 47% of the price (score 0.2757, lower is better)
+  80% range, model     : held 80%, typical width 133% of the price (score 0.1742, lower is better)
+  under 10s      138,549 cases: model 0.818 of 'stays put' (average miss 53% -> 42%)
+  10s to 1g       72,523 cases: model 0.735 of 'stays put' (average miss 51% -> 36%)
+  1g to 10g       18,331 cases: model 0.725 of 'stays put' (average miss 45% -> 31%)
+  10g to 100g      4,673 cases: model 0.782 of 'stays put' (average miss 41% -> 31%)
+  chance it is 10%+ cheaper within 3 day(s): happened 67%; skill +21.5%; the model's top tenth 98%
+    said -> came true: 5% -> 3%, 15% -> 12%, 25% -> 26%, 35% -> 38%, 45% -> 49%, 55% -> 58%, 65% -> 66%, 75% -> 74%, 85% -> 85%, 95% -> 95%
+  chance it is 10%+ higher in 3 day(s): happened 30%; skill +16.0%; the model's top tenth 73%
+    said -> came true: 6% -> 5%, 15% -> 14%, 25% -> 22%, 35% -> 30%, 45% -> 38%, 55% -> 47%, 65% -> 58%, 75% -> 68%, 84% -> 81%, 91% -> 94%
+  needing the item anyway: waiting up to 3 day(s) for 10% off instead of buying now changed the price paid by ('wait' is said from a 70% chance)
+    the model says wait            135,118 cases (58%): average   -5.4%, typical  -10.0%, cheaper 91%, good days 100%
+    it does not                     99,008 cases (42%): average  +13.4%, typical   +0.0%, cheaper 50%, good days 0%
+    as many, by past rate          135,118 cases (58%): average   -0.4%, typical  -10.0%, cheaper 85%, good days 68%
+  in gold: buy at once (20 units), sell 3 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      83,575 trades: average  -11.4%, typical  -13.0%, paid 27%, good days 0%
+    biggest dip (simple rule)        4,189 trades: average  +23.9%, typical   +8.8%, paid 58%, good days 100%
+    model: best expected price       4,189 trades: average  +33.1%, typical  +18.7%, paid 68%, good days 100%
+    model: best chance of a rise     4,189 trades: average  +31.6%, typical  +17.2%, paid 69%, good days 100%
+  in gold: buy 2 to 6 hours later (20 units), sell 3 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      83,154 trades: average  -10.6%, typical  -12.7%, paid 27%, good days 0%
+    biggest dip (simple rule)        4,164 trades: average  +14.8%, typical   +0.2%, paid 50%, good days 100%
+    model: best expected price       4,164 trades: average  +21.2%, typical   +7.3%, paid 57%, good days 100%
+    model: best chance of a rise     4,164 trades: average  +19.2%, typical   +6.3%, paid 56%, good days 100%
+  in gold: buy 6 to 12 hours later (20 units), sell 3 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      83,386 trades: average   -9.7%, typical  -12.5%, paid 27%, good days 0%
+    biggest dip (simple rule)        4,178 trades: average   +7.4%, typical   -5.5%, paid 44%, good days 79%
+    model: best expected price       4,178 trades: average  +11.4%, typical   -3.0%, paid 47%, good days 95%
+    model: best chance of a rise     4,178 trades: average   +9.1%, typical   -4.4%, paid 46%, good days 84%
+
+### 2 the price 7 days ahead (15 unseen evenings)
+  'typical miss' of tonight's price is how much a price normally moves; below 1.000 = closer than assuming no change
+  method                          cases typical miss average miss vs stays put days won
+  tonight's price stays put     178,473        29.5%        60.5%        1.000       0%
+  today's middle price          178,473        27.7%        56.4%        0.946     100%
+  recent average                178,473        26.3%        49.0%        0.843     100%
+  pullback (best of retail)     178,473        25.6%        51.5%        0.878     100%
+  model, all signals            178,473        24.4%        46.5%        0.808     100%
+  50% range, stays put : held 49%, typical width 70% of the price (score 0.4149, lower is better)
+  80% range, stays put : held 78%, typical width 253% of the price (score 0.2653, lower is better)
+  50% range, model     : held 51%, typical width 61% of the price (score 0.3184, lower is better)
+  80% range, model     : held 80%, typical width 172% of the price (score 0.2016, lower is better)
+  under 10s      105,751 cases: model 0.847 of 'stays put' (average miss 59% -> 48%)
+  10s to 1g       54,948 cases: model 0.754 of 'stays put' (average miss 63% -> 45%)
+  1g to 10g       14,211 cases: model 0.749 of 'stays put' (average miss 60% -> 42%)
+  10g to 100g      3,535 cases: model 0.769 of 'stays put' (average miss 52% -> 38%)
+  chance it is 10%+ cheaper within 7 day(s): happened 76%; skill +25.1%; the model's top tenth 99%
+    said -> came true: 6% -> 4%, 15% -> 12%, 25% -> 20%, 35% -> 30%, 45% -> 43%, 55% -> 54%, 65% -> 65%, 75% -> 75%, 86% -> 84%, 96% -> 95%
+  chance it is 10%+ higher in 7 day(s): happened 33%; skill +9.5%; the model's top tenth 68%
+    said -> came true: 6% -> 6%, 15% -> 13%, 25% -> 22%, 35% -> 29%, 45% -> 36%, 55% -> 44%, 65% -> 54%, 75% -> 64%, 84% -> 79%, 91% -> 94%
+  needing the item anyway: waiting up to 7 day(s) for 10% off instead of buying now changed the price paid by ('wait' is said from a 70% chance)
+    the model says wait            131,949 cases (74%): average   -5.6%, typical  -10.0%, cheaper 92%, good days 100%
+    it does not                     46,524 cases (26%): average  +13.6%, typical   +0.0%, cheaper 44%, good days 0%
+    as many, by past rate          131,949 cases (74%): average   -3.3%, typical  -10.0%, cheaper 89%, good days 100%
+  in gold: buy at once (20 units), sell 7 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      65,908 trades: average  -13.0%, typical  -15.2%, paid 27%, good days 0%
+    biggest dip (simple rule)        3,303 trades: average  +16.4%, typical   +1.0%, paid 51%, good days 87%
+    model: best expected price       3,303 trades: average  +25.7%, typical  +10.8%, paid 61%, good days 100%
+    model: best chance of a rise     3,303 trades: average  +22.1%, typical   +7.8%, paid 59%, good days 100%
+  in gold: buy 2 to 6 hours later (20 units), sell 7 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      65,596 trades: average  -12.1%, typical  -14.9%, paid 27%, good days 0%
+    biggest dip (simple rule)        3,286 trades: average   +8.1%, typical   -6.8%, paid 43%, good days 73%
+    model: best expected price       3,286 trades: average  +14.6%, typical   +0.0%, paid 50%, good days 93%
+    model: best chance of a rise     3,286 trades: average  +11.1%, typical   -2.3%, paid 48%, good days 87%
+  in gold: buy 6 to 12 hours later (20 units), sell 7 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      65,773 trades: average  -11.1%, typical  -14.3%, paid 28%, good days 0%
+    biggest dip (simple rule)        3,294 trades: average   +2.1%, typical  -11.9%, paid 39%, good days 53%
+    model: best expected price       3,294 trades: average   +5.9%, typical   -6.7%, paid 43%, good days 80%
+    model: best chance of a rise     3,294 trades: average   +2.6%, typical   -8.1%, paid 41%, good days 80%
+
+### 3 what the 3-day price model leans on (how much worse it gets without each signal)
+  distance from its 7-day middle                       +10.6%
+  distance from its recent average                     +10.0%
+  price against the other houses                       +7.3%
+  height above its 14-day low                          +2.8%
+  stock against its normal level                       +0.7%
+  tonight against last night                           +0.6%
+  stock                                                +0.5%
+  share of stock seen sold                             +0.5%
+  price level                                          +0.4%
+  jumpiness                                            +0.4%
+
+Read with care: 'in gold' assumes the units sell at the lowest listing of that day; slow sellers may not. Items on the same day move together, so days count, not cases.
+
+################ forecasts made at 12:00 US Eastern
+  1-day: trained on 143,895 cases up to Dec 02, tested on 86,594 from Dec 10
+  1-day: trained on 150,000 cases up to Dec 09, tested on 87,770 from Dec 17
+  1-day: trained on 150,000 cases up to Dec 16, tested on 87,795 from Dec 24
+  3-day: trained on 106,756 cases up to Nov 28, tested on 84,636 from Dec 10
+  3-day: trained on 150,000 cases up to Dec 05, tested on 85,685 from Dec 17
+  3-day: trained on 150,000 cases up to Dec 12, tested on 61,587 from Dec 24
+  7-day: trained on 18,918 cases up to Nov 20, tested on 81,923 from Dec 10; blank in training: r7
+  7-day: trained on 93,406 cases up to Nov 27, tested on 82,916 from Dec 17
+  7-day: trained on 150,000 cases up to Dec 04, tested on 11,904 from Dec 24
+
+12 houses, 1,505 items, evenings Nov 19 to Dec 30; 34 signals.
+
+### 1 verdicts (proven = beats its bar by a clear margin, on most of the unseen days and in every week)
+  PROVEN        price 1 day                   misses 16% less than 'tonight's price stays put', better on 100% of days
+  PROVEN        10% cheaper within 1 day      skill +19% over the past rate of similar items (+19% at telling items apart), better on 100% of days; its top tenth came true 95% (all: 51%)
+  PROVEN        10% higher in 1 day           skill +15% over the past rate of similar items (+16% at telling items apart), better on 100% of days; its top tenth came true 53% (all: 16%)
+  PROVEN        gold 1 day                    its picks made +18.7% a trade (typical +3.5%), up on 100% of days; buying everything made -12.4%
+  PROVEN        price 3 days                  misses 22% less than 'tonight's price stays put', better on 100% of days
+  PROVEN        10% cheaper within 3 days     skill +22% over the past rate of similar items (+23% at telling items apart), better on 100% of days; its top tenth came true 99% (all: 68%)
+  PROVEN        10% higher in 3 days          skill +15% over the past rate of similar items (+16% at telling items apart), better on 100% of days; its top tenth came true 71% (all: 29%)
+  PROVEN        gold 3 days                   its picks made +31.0% a trade (typical +16.3%), up on 100% of days; buying everything made -11.5%
+  PROVEN        price 7 days                  misses 20% less than 'tonight's price stays put', better on 100% of days
+  PROVEN        10% cheaper within 7 days     skill +26% over the past rate of similar items (+27% at telling items apart), better on 100% of days; its top tenth came true 99% (all: 77%)
+  PROVEN        10% higher in 7 days          skill +10% over the past rate of similar items (+12% at telling items apart), better on 100% of days; its top tenth came true 69% (all: 32%)
+  PROVEN        gold 7 days                   its picks made +24.6% a trade (typical +10.3%), up on 100% of days; buying everything made -13.3%
+
+### 2 the price 1 day ahead (21 unseen evenings)
+  'typical miss' of tonight's price is how much a price normally moves; below 1.000 = closer than assuming no change
+  method                          cases typical miss average miss vs stays put days won
+  tonight's price stays put     262,159         8.0%        27.4%        1.000       0%
+  today's middle price          262,159        11.1%        30.3%        1.092       0%
+  recent average                262,159        18.2%        35.2%        1.246       0%
+  pullback (best of retail)     262,159        10.4%        26.4%        0.969      95%
+  model, all signals            262,159         7.3%        22.5%        0.837     100%
+  50% range, stays put : held 53%, typical width 18% of the price (score 0.2230, lower is better)
+  80% range, stays put : held 81%, typical width 102% of the price (score 0.1675, lower is better)
+  50% range, model     : held 52%, typical width 21% of the price (score 0.1759, lower is better)
+  80% range, model     : held 81%, typical width 69% of the price (score 0.1183, lower is better)
+  under 10s      154,252 cases: model 0.862 of 'stays put' (average miss 29% -> 24%)
+  10s to 1g       81,882 cases: model 0.795 of 'stays put' (average miss 26% -> 20%)
+  1g to 10g       20,558 cases: model 0.783 of 'stays put' (average miss 24% -> 18%)
+  10g to 100g      5,390 cases: model 0.846 of 'stays put' (average miss 25% -> 21%)
+  chance it is 10%+ cheaper within 1 day(s): happened 51%; skill +18.5%; the model's top tenth 95%
+    said -> came true: 5% -> 3%, 15% -> 14%, 25% -> 26%, 35% -> 37%, 45% -> 46%, 55% -> 56%, 65% -> 66%, 75% -> 76%, 85% -> 85%, 94% -> 95%
+  chance it is 10%+ higher in 1 day(s): happened 16%; skill +15.2%; the model's top tenth 53%
+    said -> came true: 5% -> 4%, 14% -> 12%, 25% -> 21%, 35% -> 29%, 45% -> 37%, 55% -> 47%, 64% -> 58%, 74% -> 71%, 84% -> 87%
+  needing the item anyway: waiting up to 1 day(s) for 10% off instead of buying now changed the price paid by ('wait' is said from a 70% chance)
+    the model says wait             79,552 cases (30%): average   -7.2%, typical  -10.0%, cheaper 92%, good days 100%
+    it does not                    182,607 cases (70%): average   +6.3%, typical   -0.4%, cheaper 54%, good days 0%
+    as many, by past rate           79,552 cases (30%): average   -1.0%, typical  -10.0%, cheaper 82%, good days 81%
+  in gold: buy at once (20 units), sell 1 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      92,875 trades: average  -12.4%, typical  -12.5%, paid 16%, good days 0%
+    biggest dip (simple rule)        4,655 trades: average  +12.3%, typical   -5.3%, paid 40%, good days 95%
+    model: best expected price       4,655 trades: average  +12.9%, typical   -0.3%, paid 50%, good days 95%
+    model: best chance of a rise     4,655 trades: average  +18.7%, typical   +3.5%, paid 55%, good days 100%
+  in gold: buy 2 to 6 hours later (20 units), sell 1 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      92,639 trades: average  -11.5%, typical  -10.9%, paid 13%, good days 0%
+    biggest dip (simple rule)        4,640 trades: average   -1.2%, typical   -9.5%, paid 25%, good days 38%
+    model: best expected price       4,640 trades: average   -2.7%, typical   -7.4%, paid 27%, good days 29%
+    model: best chance of a rise     4,640 trades: average   -1.4%, typical   -7.9%, paid 28%, good days 38%
+  in gold: buy 6 to 12 hours later (20 units), sell 1 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      92,698 trades: average  -11.7%, typical   -9.5%, paid 7%, good days 0%
+    biggest dip (simple rule)        4,646 trades: average  -10.9%, typical  -12.0%, paid 11%, good days 0%
+    model: best expected price       4,646 trades: average  -11.1%, typical  -10.5%, paid 10%, good days 0%
+    model: best chance of a rise     4,646 trades: average  -11.7%, typical  -11.9%, paid 11%, good days 0%
+
+### 2 the price 3 days ahead (19 unseen evenings)
+  'typical miss' of tonight's price is how much a price normally moves; below 1.000 = closer than assuming no change
+  method                          cases typical miss average miss vs stays put days won
+  tonight's price stays put     231,908        24.7%        53.4%        1.000       0%
+  today's middle price          231,908        22.8%        49.5%        0.939     100%
+  recent average                231,908        22.4%        43.1%        0.837     100%
+  pullback (best of retail)     231,908        21.1%        44.2%        0.855     100%
+  model, all signals            231,908        19.2%        39.6%        0.779     100%
+  50% range, stays put : held 51%, typical width 64% of the price (score 0.3729, lower is better)
+  80% range, stays put : held 80%, typical width 219% of the price (score 0.2419, lower is better)
+  50% range, model     : held 50%, typical width 49% of the price (score 0.2793, lower is better)
+  80% range, model     : held 80%, typical width 137% of the price (score 0.1764, lower is better)
+  under 10s      136,690 cases: model 0.815 of 'stays put' (average miss 54% -> 43%)
+  10s to 1g       72,184 cases: model 0.726 of 'stays put' (average miss 53% -> 36%)
+  1g to 10g       18,258 cases: model 0.712 of 'stays put' (average miss 48% -> 32%)
+  10g to 100g      4,711 cases: model 0.782 of 'stays put' (average miss 42% -> 32%)
+  chance it is 10%+ cheaper within 3 day(s): happened 68%; skill +22.3%; the model's top tenth 99%
+    said -> came true: 5% -> 3%, 15% -> 12%, 25% -> 25%, 35% -> 38%, 45% -> 50%, 55% -> 59%, 65% -> 66%, 75% -> 76%, 85% -> 85%, 96% -> 96%
+  chance it is 10%+ higher in 3 day(s): happened 29%; skill +15.1%; the model's top tenth 71%
+    said -> came true: 6% -> 5%, 15% -> 14%, 25% -> 23%, 35% -> 30%, 45% -> 38%, 55% -> 47%, 65% -> 58%, 75% -> 70%, 84% -> 82%, 91% -> 93%
+  needing the item anyway: waiting up to 3 day(s) for 10% off instead of buying now changed the price paid by ('wait' is said from a 70% chance)
+    the model says wait            133,816 cases (58%): average   -5.6%, typical  -10.0%, cheaper 92%, good days 100%
+    it does not                     98,092 cases (42%): average  +12.9%, typical   -0.1%, cheaper 51%, good days 0%
+    as many, by past rate          133,816 cases (58%): average   -1.1%, typical  -10.0%, cheaper 85%, good days 89%
+  in gold: buy at once (20 units), sell 3 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      83,715 trades: average  -11.5%, typical  -13.1%, paid 28%, good days 0%
+    biggest dip (simple rule)        4,196 trades: average  +23.7%, typical   +9.5%, paid 59%, good days 100%
+    model: best expected price       4,196 trades: average  +32.6%, typical  +17.9%, paid 69%, good days 100%
+    model: best chance of a rise     4,196 trades: average  +31.0%, typical  +16.3%, paid 69%, good days 100%
+  in gold: buy 2 to 6 hours later (20 units), sell 3 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      83,516 trades: average   -9.9%, typical  -12.4%, paid 28%, good days 0%
+    biggest dip (simple rule)        4,184 trades: average  +13.2%, typical   -0.1%, paid 50%, good days 100%
+    model: best expected price       4,184 trades: average  +17.1%, typical   +4.6%, paid 54%, good days 100%
+    model: best chance of a rise     4,184 trades: average  +14.7%, typical   +2.4%, paid 53%, good days 95%
+  in gold: buy 6 to 12 hours later (20 units), sell 3 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      83,568 trades: average   -9.2%, typical  -12.4%, paid 27%, good days 0%
+    biggest dip (simple rule)        4,187 trades: average   +5.8%, typical   -8.6%, paid 42%, good days 74%
+    model: best expected price       4,187 trades: average   +7.8%, typical   -6.1%, paid 44%, good days 89%
+    model: best chance of a rise     4,187 trades: average   +5.5%, typical   -7.1%, paid 43%, good days 79%
+
+### 2 the price 7 days ahead (15 unseen evenings)
+  'typical miss' of tonight's price is how much a price normally moves; below 1.000 = closer than assuming no change
+  method                          cases typical miss average miss vs stays put days won
+  tonight's price stays put     176,743        29.9%        61.3%        1.000       0%
+  today's middle price          176,743        27.7%        56.9%        0.942     100%
+  recent average                176,743        26.3%        49.3%        0.838     100%
+  pullback (best of retail)     176,743        25.9%        52.0%        0.876     100%
+  model, all signals            176,743        24.2%        46.8%        0.803     100%
+  50% range, stays put : held 49%, typical width 72% of the price (score 0.4175, lower is better)
+  80% range, stays put : held 79%, typical width 261% of the price (score 0.2656, lower is better)
+  50% range, model     : held 52%, typical width 62% of the price (score 0.3193, lower is better)
+  80% range, model     : held 81%, typical width 179% of the price (score 0.2017, lower is better)
+  under 10s      104,466 cases: model 0.843 of 'stays put' (average miss 60% -> 49%)
+  10s to 1g       54,531 cases: model 0.750 of 'stays put' (average miss 64% -> 45%)
+  1g to 10g       14,150 cases: model 0.732 of 'stays put' (average miss 62% -> 42%)
+  10g to 100g      3,549 cases: model 0.766 of 'stays put' (average miss 53% -> 38%)
+  chance it is 10%+ cheaper within 7 day(s): happened 77%; skill +25.7%; the model's top tenth 99%
+    said -> came true: 6% -> 4%, 15% -> 12%, 25% -> 21%, 35% -> 32%, 45% -> 44%, 55% -> 56%, 65% -> 66%, 75% -> 75%, 86% -> 84%, 97% -> 95%
+  chance it is 10%+ higher in 7 day(s): happened 32%; skill +10.5%; the model's top tenth 69%
+    said -> came true: 6% -> 5%, 15% -> 14%, 25% -> 22%, 35% -> 29%, 45% -> 36%, 55% -> 46%, 65% -> 56%, 74% -> 68%, 83% -> 82%, 91% -> 96%
+  needing the item anyway: waiting up to 7 day(s) for 10% off instead of buying now changed the price paid by ('wait' is said from a 70% chance)
+    the model says wait            131,829 cases (75%): average   -5.8%, typical  -10.0%, cheaper 93%, good days 100%
+    it does not                     44,914 cases (25%): average  +13.2%, typical   +0.0%, cheaper 44%, good days 0%
+    as many, by past rate          131,829 cases (75%): average   -3.7%, typical  -10.0%, cheaper 89%, good days 100%
+  in gold: buy at once (20 units), sell 7 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      65,890 trades: average  -13.3%, typical  -15.5%, paid 27%, good days 0%
+    biggest dip (simple rule)        3,301 trades: average  +15.3%, typical   -0.7%, paid 50%, good days 87%
+    model: best expected price       3,301 trades: average  +26.6%, typical  +11.6%, paid 61%, good days 100%
+    model: best chance of a rise     3,301 trades: average  +24.6%, typical  +10.3%, paid 61%, good days 100%
+  in gold: buy 2 to 6 hours later (20 units), sell 7 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      65,749 trades: average  -11.4%, typical  -14.6%, paid 28%, good days 0%
+    biggest dip (simple rule)        3,294 trades: average   +6.4%, typical   -8.0%, paid 43%, good days 67%
+    model: best expected price       3,294 trades: average  +12.8%, typical   -1.1%, paid 49%, good days 93%
+    model: best chance of a rise     3,294 trades: average   +9.9%, typical   -1.6%, paid 48%, good days 93%
+  in gold: buy 6 to 12 hours later (20 units), sell 7 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      65,784 trades: average  -10.5%, typical  -14.0%, paid 28%, good days 0%
+    biggest dip (simple rule)        3,294 trades: average   -0.1%, typical  -14.6%, paid 38%, good days 53%
+    model: best expected price       3,294 trades: average   +4.4%, typical   -8.5%, paid 42%, good days 60%
+    model: best chance of a rise     3,294 trades: average   +2.4%, typical   -8.4%, paid 42%, good days 73%
+
+### 3 what the 3-day price model leans on (how much worse it gets without each signal)
+  distance from its recent average                     +13.9%
+  distance from its 7-day middle                       +7.6%
+  price against the other houses                       +7.3%
+  height above its 14-day low                          +3.5%
+  jumpiness                                            +1.1%
+  7-day move                                           +1.0%
+  how far it dipped today                              +0.5%
+  stock against its normal level                       +0.5%
+  tonight's price against the day                      +0.4%
+  share of stock seen sold                             +0.4%
+
+Read with care: 'in gold' assumes the units sell at the lowest listing of that day; slow sellers may not. Items on the same day move together, so days count, not cases.
+
+################ forecasts made at 18:00 US Eastern
+  1-day: trained on 150,000 cases up to Dec 02, tested on 87,077 from Dec 10
+  1-day: trained on 150,000 cases up to Dec 09, tested on 88,395 from Dec 17
+  1-day: trained on 150,000 cases up to Dec 16, tested on 87,839 from Dec 24
+  3-day: trained on 107,489 cases up to Nov 28, tested on 84,894 from Dec 10
+  3-day: trained on 150,000 cases up to Dec 05, tested on 86,060 from Dec 17
+  3-day: trained on 150,000 cases up to Dec 12, tested on 60,990 from Dec 24
+  7-day: trained on 19,003 cases up to Nov 20, tested on 81,949 from Dec 10; blank in training: r7
+  7-day: trained on 93,949 cases up to Nov 27, tested on 83,043 from Dec 17
+  7-day: trained on 150,000 cases up to Dec 04, tested on 11,168 from Dec 24
+
+12 houses, 1,505 items, evenings Nov 19 to Dec 30; 34 signals.
+
+### 1 verdicts (proven = beats its bar by a clear margin, on most of the unseen days and in every week)
+  PROVEN        price 1 day                   misses 15% less than 'tonight's price stays put', better on 100% of days
+  PROVEN        10% cheaper within 1 day      skill +19% over the past rate of similar items (+19% at telling items apart), better on 100% of days; its top tenth came true 95% (all: 50%)
+  PROVEN        10% higher in 1 day           skill +15% over the past rate of similar items (+15% at telling items apart), better on 100% of days; its top tenth came true 51% (all: 16%)
+  PROVEN        gold 1 day                    its picks made +21.0% a trade (typical +4.0%), up on 100% of days; buying everything made -11.7%
+  PROVEN        price 3 days                  misses 21% less than 'tonight's price stays put', better on 100% of days
+  PROVEN        10% cheaper within 3 days     skill +22% over the past rate of similar items (+23% at telling items apart), better on 100% of days; its top tenth came true 98% (all: 68%)
+  PROVEN        10% higher in 3 days          skill +15% over the past rate of similar items (+16% at telling items apart), better on 100% of days; its top tenth came true 70% (all: 29%)
+  PROVEN        gold 3 days                   its picks made +33.5% a trade (typical +17.9%), up on 100% of days; buying everything made -10.5%
+  PROVEN        price 7 days                  misses 20% less than 'tonight's price stays put', better on 100% of days
+  PROVEN        10% cheaper within 7 days     skill +26% over the past rate of similar items (+27% at telling items apart), better on 100% of days; its top tenth came true 99% (all: 77%)
+  PROVEN        10% higher in 7 days          skill +11% over the past rate of similar items (+12% at telling items apart), better on 100% of days; its top tenth came true 68% (all: 32%)
+  PROVEN        gold 7 days                   its picks made +27.5% a trade (typical +11.8%), up on 100% of days; buying everything made -12.3%
+
+### 2 the price 1 day ahead (21 unseen evenings)
+  'typical miss' of tonight's price is how much a price normally moves; below 1.000 = closer than assuming no change
+  method                          cases typical miss average miss vs stays put days won
+  tonight's price stays put     263,311         7.5%        26.3%        1.000       0%
+  today's middle price          263,311        11.7%        32.2%        1.195       0%
+  recent average                263,311        18.8%        36.3%        1.325       0%
+  pullback (best of retail)     263,311        10.0%        25.8%        0.981      90%
+  model, all signals            263,311         6.8%        22.0%        0.850     100%
+  50% range, stays put : held 54%, typical width 16% of the price (score 0.2152, lower is better)
+  80% range, stays put : held 81%, typical width 103% of the price (score 0.1633, lower is better)
+  50% range, model     : held 54%, typical width 20% of the price (score 0.1725, lower is better)
+  80% range, model     : held 81%, typical width 67% of the price (score 0.1164, lower is better)
+  under 10s      154,842 cases: model 0.872 of 'stays put' (average miss 28% -> 24%)
+  10s to 1g       82,527 cases: model 0.810 of 'stays put' (average miss 24% -> 19%)
+  1g to 10g       20,491 cases: model 0.817 of 'stays put' (average miss 22% -> 17%)
+  10g to 100g      5,381 cases: model 0.861 of 'stays put' (average miss 21% -> 18%)
+  chance it is 10%+ cheaper within 1 day(s): happened 50%; skill +18.9%; the model's top tenth 95%
+    said -> came true: 5% -> 3%, 15% -> 13%, 25% -> 24%, 35% -> 35%, 45% -> 45%, 55% -> 55%, 65% -> 65%, 75% -> 74%, 85% -> 84%, 94% -> 94%
+  chance it is 10%+ higher in 1 day(s): happened 16%; skill +15.1%; the model's top tenth 51%
+    said -> came true: 5% -> 4%, 14% -> 13%, 25% -> 21%, 35% -> 30%, 45% -> 39%, 55% -> 49%, 64% -> 60%, 74% -> 73%, 83% -> 88%
+  needing the item anyway: waiting up to 1 day(s) for 10% off instead of buying now changed the price paid by ('wait' is said from a 70% chance)
+    the model says wait             82,629 cases (31%): average   -7.0%, typical  -10.0%, cheaper 92%, good days 100%
+    it does not                    180,682 cases (69%): average   +6.3%, typical   -0.3%, cheaper 54%, good days 0%
+    as many, by past rate           82,629 cases (31%): average   -1.0%, typical  -10.0%, cheaper 82%, good days 81%
+  in gold: buy at once (20 units), sell 1 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      93,555 trades: average  -11.7%, typical  -12.2%, paid 17%, good days 0%
+    biggest dip (simple rule)        4,688 trades: average  +12.4%, typical   -5.5%, paid 39%, good days 100%
+    model: best expected price       4,688 trades: average  +10.5%, typical   -2.5%, paid 45%, good days 95%
+    model: best chance of a rise     4,688 trades: average  +21.0%, typical   +4.0%, paid 56%, good days 100%
+  in gold: buy 2 to 6 hours later (20 units), sell 1 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      93,324 trades: average  -11.9%, typical  -10.9%, paid 9%, good days 0%
+    biggest dip (simple rule)        4,677 trades: average   -4.4%, typical  -11.1%, paid 17%, good days 5%
+    model: best expected price       4,677 trades: average   -5.3%, typical   -8.3%, paid 19%, good days 5%
+    model: best chance of a rise     4,677 trades: average   -4.2%, typical   -9.5%, paid 21%, good days 10%
+  in gold: buy 6 to 12 hours later (20 units), sell 1 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      93,247 trades: average  -10.4%, typical   -7.4%, paid 5%, good days 0%
+    biggest dip (simple rule)        4,674 trades: average  -10.9%, typical   -9.6%, paid 7%, good days 0%
+    model: best expected price       4,674 trades: average  -10.0%, typical   -7.8%, paid 7%, good days 0%
+    model: best chance of a rise     4,674 trades: average  -10.8%, typical   -9.3%, paid 8%, good days 0%
+
+### 2 the price 3 days ahead (19 unseen evenings)
+  'typical miss' of tonight's price is how much a price normally moves; below 1.000 = closer than assuming no change
+  method                          cases typical miss average miss vs stays put days won
+  tonight's price stays put     231,944        24.9%        53.2%        1.000       0%
+  today's middle price          231,944        23.4%        50.5%        0.958     100%
+  recent average                231,944        22.8%        43.8%        0.851     100%
+  pullback (best of retail)     231,944        21.2%        44.4%        0.860     100%
+  model, all signals            231,944        19.2%        39.9%        0.786     100%
+  50% range, stays put : held 51%, typical width 66% of the price (score 0.3720, lower is better)
+  80% range, stays put : held 80%, typical width 226% of the price (score 0.2415, lower is better)
+  50% range, model     : held 51%, typical width 50% of the price (score 0.2812, lower is better)
+  80% range, model     : held 81%, typical width 140% of the price (score 0.1770, lower is better)
+  under 10s      136,662 cases: model 0.821 of 'stays put' (average miss 55% -> 43%)
+  10s to 1g       72,378 cases: model 0.731 of 'stays put' (average miss 53% -> 36%)
+  1g to 10g       18,146 cases: model 0.724 of 'stays put' (average miss 46% -> 31%)
+  10g to 100g      4,702 cases: model 0.788 of 'stays put' (average miss 40% -> 31%)
+  chance it is 10%+ cheaper within 3 day(s): happened 68%; skill +22.4%; the model's top tenth 98%
+    said -> came true: 5% -> 3%, 15% -> 12%, 25% -> 26%, 35% -> 38%, 45% -> 50%, 55% -> 57%, 65% -> 66%, 75% -> 76%, 85% -> 85%, 96% -> 95%
+  chance it is 10%+ higher in 3 day(s): happened 29%; skill +15.1%; the model's top tenth 70%
+    said -> came true: 6% -> 5%, 15% -> 14%, 25% -> 23%, 35% -> 31%, 45% -> 39%, 55% -> 48%, 65% -> 59%, 74% -> 70%, 84% -> 84%, 92% -> 94%
+  needing the item anyway: waiting up to 3 day(s) for 10% off instead of buying now changed the price paid by ('wait' is said from a 70% chance)
+    the model says wait            133,734 cases (58%): average   -5.7%, typical  -10.0%, cheaper 92%, good days 100%
+    it does not                     98,210 cases (42%): average  +13.0%, typical   -0.2%, cheaper 51%, good days 0%
+    as many, by past rate          133,734 cases (58%): average   -1.4%, typical  -10.0%, cheaper 86%, good days 89%
+  in gold: buy at once (20 units), sell 3 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      84,114 trades: average  -10.5%, typical  -13.0%, paid 28%, good days 0%
+    biggest dip (simple rule)        4,213 trades: average  +25.7%, typical  +10.4%, paid 60%, good days 100%
+    model: best expected price       4,213 trades: average  +35.6%, typical  +19.0%, paid 69%, good days 100%
+    model: best chance of a rise     4,213 trades: average  +33.5%, typical  +17.9%, paid 70%, good days 100%
+  in gold: buy 2 to 6 hours later (20 units), sell 3 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      83,903 trades: average   -9.5%, typical  -12.7%, paid 27%, good days 0%
+    biggest dip (simple rule)        4,203 trades: average  +12.6%, typical   -4.6%, paid 46%, good days 89%
+    model: best expected price       4,203 trades: average  +17.8%, typical   +2.3%, paid 52%, good days 100%
+    model: best chance of a rise     4,203 trades: average  +15.1%, typical   +1.8%, paid 52%, good days 100%
+  in gold: buy 6 to 12 hours later (20 units), sell 3 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      83,858 trades: average   -7.3%, typical  -10.9%, paid 29%, good days 0%
+    biggest dip (simple rule)        4,201 trades: average   +9.1%, typical   -6.5%, paid 43%, good days 84%
+    model: best expected price       4,201 trades: average  +11.7%, typical   -4.6%, paid 46%, good days 100%
+    model: best chance of a rise     4,201 trades: average   +9.3%, typical   -4.7%, paid 46%, good days 100%
+
+### 2 the price 7 days ahead (15 unseen evenings)
+  'typical miss' of tonight's price is how much a price normally moves; below 1.000 = closer than assuming no change
+  method                          cases typical miss average miss vs stays put days won
+  tonight's price stays put     176,160        30.0%        61.1%        1.000       0%
+  today's middle price          176,160        28.3%        57.6%        0.955     100%
+  recent average                176,160        26.7%        49.7%        0.847     100%
+  pullback (best of retail)     176,160        26.0%        51.9%        0.877     100%
+  model, all signals            176,160        24.0%        46.5%        0.801     100%
+  50% range, stays put : held 49%, typical width 78% of the price (score 0.4164, lower is better)
+  80% range, stays put : held 79%, typical width 274% of the price (score 0.2647, lower is better)
+  50% range, model     : held 52%, typical width 62% of the price (score 0.3185, lower is better)
+  80% range, model     : held 82%, typical width 183% of the price (score 0.2013, lower is better)
+  under 10s      104,109 cases: model 0.842 of 'stays put' (average miss 60% -> 49%)
+  10s to 1g       54,530 cases: model 0.746 of 'stays put' (average miss 63% -> 44%)
+  1g to 10g       13,968 cases: model 0.734 of 'stays put' (average miss 59% -> 41%)
+  10g to 100g      3,512 cases: model 0.755 of 'stays put' (average miss 50% -> 36%)
+  chance it is 10%+ cheaper within 7 day(s): happened 77%; skill +26.0%; the model's top tenth 99%
+    said -> came true: 6% -> 4%, 15% -> 11%, 25% -> 20%, 35% -> 32%, 45% -> 45%, 55% -> 56%, 65% -> 65%, 75% -> 75%, 86% -> 84%, 97% -> 95%
+  chance it is 10%+ higher in 7 day(s): happened 32%; skill +10.9%; the model's top tenth 68%
+    said -> came true: 6% -> 6%, 15% -> 14%, 25% -> 23%, 35% -> 30%, 45% -> 38%, 55% -> 46%, 65% -> 57%, 74% -> 67%, 83% -> 81%, 91% -> 99%
+  needing the item anyway: waiting up to 7 day(s) for 10% off instead of buying now changed the price paid by ('wait' is said from a 70% chance)
+    the model says wait            131,717 cases (75%): average   -5.9%, typical  -10.0%, cheaper 93%, good days 100%
+    it does not                     44,443 cases (25%): average  +13.2%, typical   +0.0%, cheaper 45%, good days 0%
+    as many, by past rate          131,717 cases (75%): average   -3.8%, typical  -10.0%, cheaper 89%, good days 100%
+  in gold: buy at once (20 units), sell 7 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      66,104 trades: average  -12.3%, typical  -15.1%, paid 28%, good days 0%
+    biggest dip (simple rule)        3,311 trades: average  +16.3%, typical   +1.8%, paid 52%, good days 93%
+    model: best expected price       3,311 trades: average  +29.9%, typical  +13.1%, paid 64%, good days 100%
+    model: best chance of a rise     3,311 trades: average  +27.5%, typical  +11.8%, paid 63%, good days 100%
+  in gold: buy 2 to 6 hours later (20 units), sell 7 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      65,961 trades: average  -10.9%, typical  -14.4%, paid 28%, good days 0%
+    biggest dip (simple rule)        3,304 trades: average   +4.6%, typical   -9.5%, paid 42%, good days 73%
+    model: best expected price       3,304 trades: average  +13.4%, typical   -0.8%, paid 49%, good days 100%
+    model: best chance of a rise     3,304 trades: average  +10.4%, typical   -1.8%, paid 48%, good days 100%
+  in gold: buy 6 to 12 hours later (20 units), sell 7 day(s) ahead at the lowest listing, after the cut; items from 0.05g seen selling 20+ a day
+    everything                      65,919 trades: average   -8.4%, typical  -12.2%, paid 30%, good days 0%
+    biggest dip (simple rule)        3,303 trades: average   +1.9%, typical  -12.3%, paid 40%, good days 53%
+    model: best expected price       3,303 trades: average   +8.2%, typical   -5.7%, paid 44%, good days 93%
+    model: best chance of a rise     3,303 trades: average   +5.4%, typical   -5.9%, paid 44%, good days 87%
+
+### 3 what the 3-day price model leans on (how much worse it gets without each signal)
+  distance from its 7-day middle                       +11.1%
+  distance from its recent average                     +10.8%
+  price against the other houses                       +6.9%
+  height above its 14-day low                          +3.4%
+  how far it dipped today                              +0.7%
+  share of stock seen sold                             +0.7%
+  tonight against last night                           +0.5%
+  jumpiness                                            +0.5%
+  stock against its normal level                       +0.3%
+  units seen sold                                      +0.3%
+
+Read with care: 'in gold' assumes the units sell at the lowest listing of that day; slow sellers may not. Items on the same day move together, so days count, not cases.
+820 s in all.

@@ -1276,3 +1276,25 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   - Retail switch: repository variable RETAIL_JOBS = off stops the retail fetch, compaction and daily chain; unset = on. Nothing in the app or in any Forever job reads retail data.
     The workflow "Hourly Auction Extractor" must stay: it is Forever's clock. Compaction and the chain can still be started by hand with force = yes. Nothing stored is deleted.
   - The failure alert also watches "Hourly Auction Extractor".
+* v0.7.76 (Jan 1 2027): THE FORECAST LAB, CORRECTED, AND ITS FIRST REAL RESULTS. Nothing in the app changes. The v0.7.74 lab must not be used: its results are false.
+  - The mistake (mine): v0.7.74 measured every forecast against the day's MIDDLE price and "bought" at it, hours after that price was gone. On real data it called all 12 questions
+    proven, with picks making +74% a day. A made-up market whose price wanders hour by hour with nothing to find shows the fault: the old lab "proved" 4 of 4, the new one 0 of 4.
+  - Now everything starts from the price at the forecast hour (median of the last 3 hourly p15 readings, 2+ needed); a trade buys 20 units at once (never under the current depth price)
+    and, as a harder test, 2 to 6 and 6 to 12 hours later. The bar for chances also knows an item's swing inside the day. Signals that are blank in training are left out
+    (scikit-learn 1.9 stops on them). Forecasts can be made at any hour: LabCfg.anchor shifts the clock so that a "day" ends at that hour; signals from the daily table are then one day
+    late, or two before 3 PM. New question: "I need the item anyway: wait for 10% off, or buy now?" (grade_wait).
+  - Honesty checks: changing the future changes no signal and no earlier forecast at 0, 6, 12 and 18; 0 of 96 questions falsely proven on markets with nothing to find, where waiting gains
+    nothing on average.
+  - Results (run 53095329132: 12 houses, 1,505 items, Nov 18 to Dec 31; 21 / 19 / 15 unseen days for 1 / 3 / 7 days ahead; full report in analysis/2027-01-01-forecast-lab). Midnight, 6,
+    noon and 18 give the same picture:
+      price: average miss 12 to 16% / 21 to 22% / 19 to 20% smaller than "stays put", better on every unseen day. But the TYPICAL 1-day miss barely moves (5.4% -> 5.3%).
+      chance of 10%+ cheaper within 1 / 3 / 7 days: skill +18 to 19% / +22 to 23% / +25 to 26% over the past rate of similar items; what is said comes true (said 75%, came true 76%).
+        The 7-day midnight chances between 15% and 75% ran 5 to 12 points too high (its first test week had little to learn from); the other hours were fine.
+      chance of 10%+ higher: +12 to 15% / +15 to 16% / +10 to 11%. Between 25% and 65% it says 3 to 12 points too much.
+      ranges: 50% ranges held 50 to 54%, 80% ranges 79 to 82%. They are wide (3 days ahead the 80% range is about 1.4 times the price): that is the market.
+      waiting: where the model says wait (70%+ chance of 10% off within 3 days; 58% of cases) the price paid fell 5.4 to 5.7% on average and was lower 9 times in 10; for as many items
+        picked by past rate 0.4 to 1.4%. Where it does not, waiting cost 13% more on average. 1 day: -7.0 to -7.5% and +4.5 to +6.3%.
+      gold, top 5% of items by chance of a rise: bought at once and sold 3 days later +31 to 34% a trade on average, typical +16 to 18%, 7 in 10 paid. Bought 2 to 6 hours later the typical
+        trade makes only +2 to 6%, and 6 to 12 hours later it LOSES 3 to 7%. 1-day trades lose unless bought at once. Assumes every unit sells at that day's lowest listing.
+  - What it leans on: distance from the recent average and the 7-day middle, the price on the other houses, height above the 14-day low. Stock and sales add little.
+  - So: forecasts are worth showing, but only fresh ones. A forecast that is half a day old is worth little.

@@ -25,7 +25,7 @@ Honesty rules (each one tested):
 from __future__ import annotations
 
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
@@ -57,6 +57,10 @@ class LabCfg:
     min_price: float = 0.05        # ... among items worth at least 5 silver
     min_sold: float = 20.0         # ... that were seen selling 20+ units the day before, so a stack can be sold again
     seed: int = 7
+
+
+def replace_anchor(cfg: LabCfg, anchor: int) -> LabCfg:
+    return replace(cfg, anchor=int(anchor))
 
 
 def _quiet(fn, *a, **k):
@@ -281,6 +285,48 @@ def _pinball(y, f, q):
     return np.maximum(q * (y - f), (q - 1) * (y - f))
 
 
+def fit_block(panel: pd.DataFrame, test: pd.DataFrame, names: List[str], H: int, b0: pd.Timestamp, cfg: LabCfg = LabCfg(), log=lambda *_: None) -> Optional[pd.DataFrame]:
+    """Forecasts for the test cases by models trained only on cases whose outcome was known before the day b0. None when there is too little to learn from. The app's forecasts
+    (engine/foreverforecast.py) are made by this same function."""
+    known = panel[(panel["day"] + pd.Timedelta(days=H) < b0) & panel[f"y{H}"].notna() & panel[f"drop{H}"].notna()]      # the outcome day itself lies before b0
+    c0 = b0 - pd.Timedelta(days=H + cfg.cal_days)
+    cal, train = known[known["day"] >= c0], known[known["day"] + pd.Timedelta(days=H) < c0]
+    if test.empty or len(train) < cfg.min_train or len(cal) < 200:
+        return None
+    tr = train.iloc[_sample(len(train), cfg.max_rows, cfg.seed)]
+    use = _usable(tr, names)
+    X, Xc, Xt = tr[use].to_numpy(float), cal[use].to_numpy(float), test[use].to_numpy(float)
+    y, yc = np.clip(tr[f"y{H}"].to_numpy(), -2, 2), cal[f"y{H}"].to_numpy()
+    r = test[["house", "item_id", "day", "price", "x_vol", "x_dev25", "trade"]].copy()
+    r["week"] = b0
+    for c, src in (("y", f"y{H}"), ("ret", f"ret{H}"), ("soon", f"soon{H}"), ("later", f"later{H}"), ("drop", f"drop{H}"), ("rise", f"rise{H}")):
+        r[c] = test[src]
+    r["f_stay"] = 0.0
+    r["f_middle"] = test["middle"] - test["price"]
+    r["f_average"] = test["ema25"] - test["price"]
+    r["f_pullback"] = _pullback_x(test) @ _pullback_fit(tr, H)
+    qc, qt = [], []
+    for q in QS:
+        m = _gbm("price", cfg, q).fit(X, y)
+        qc.append(m.predict(Xc)); qt.append(m.predict(Xt))
+    qc, qt = np.sort(np.array(qc), 0), np.sort(np.array(qt), 0)
+    r["f_model"] = qt[2]
+    k = np.digitize(cal["x_vol"], np.nanquantile(cal["x_vol"], [.2, .4, .6, .8]))
+    kt = np.digitize(test["x_vol"], np.nanquantile(cal["x_vol"], [.2, .4, .6, .8]))
+    for nm, lo, hi, cover in (("50", 1, 3, 0.5), ("80", 0, 4, 0.8)):              # ranges widened or narrowed until they held on the last training days
+        s = np.quantile(np.maximum(qc[lo] - yc, yc - qc[hi]), cover)
+        r["lo" + nm], r["hi" + nm] = np.minimum(qt[lo] - s, qt[2]), np.maximum(qt[hi] + s, qt[2])
+        e = [np.quantile(yc[k == j], [(1 - cover) / 2, (1 + cover) / 2]) if (k == j).sum() >= 50 else np.quantile(yc, [(1 - cover) / 2, (1 + cover) / 2]) for j in range(5)]
+        r["slo" + nm], r["shi" + nm] = np.array(e)[kt, 0], np.array(e)[kt, 1]     # the bar for ranges: "stays put", with past misses by jumpiness
+    for ev in ("drop", "rise"):
+        a = tr[f"{ev}{H}"].to_numpy()
+        r["b_" + ev] = _Like(tr, a)(test)
+        r["p_" + ev] = _gbm("chance", cfg).fit(X, a).predict_proba(Xt)[:, 1] if 0 < a.mean() < 1 else a.mean()
+    log(f"  {H}-day: trained on {len(tr):,} cases up to {train['day'].max():%b %d}, {len(test):,} forecasts from {test['day'].min():%b %d}"
+        + (f"; blank in training: {', '.join(n[2:] for n in names if n not in use)}" if len(use) < len(names) else ""))
+    return r
+
+
 def walk_forward(panel: pd.DataFrame, names: List[str], cfg: LabCfg = LabCfg(), log=lambda *_: None) -> Dict[int, pd.DataFrame]:
     """{horizon: every graded case, forecast by models that saw only earlier outcomes}."""
     out = {}
@@ -290,46 +336,9 @@ def walk_forward(panel: pd.DataFrame, names: List[str], cfg: LabCfg = LabCfg(), 
     first = days[0] + pd.Timedelta(days=cfg.first_test)
     for H in cfg.horizons:
         cases = panel[panel[f"y{H}"].notna() & panel[f"drop{H}"].notna() & panel[f"ret{H}"].notna()]
-        got = []
-        for b0 in pd.date_range(first, days[-1], freq=f"{cfg.block}D"):
-            test = cases[(cases["day"] >= b0) & (cases["day"] < b0 + pd.Timedelta(days=cfg.block))]
-            known = cases[cases["day"] + pd.Timedelta(days=H) < b0]                       # the outcome day itself lies before the block
-            c0 = b0 - pd.Timedelta(days=H + cfg.cal_days)
-            cal, train = known[known["day"] >= c0], known[known["day"] + pd.Timedelta(days=H) < c0]
-            if test.empty or len(train) < cfg.min_train or len(cal) < 200:
-                continue
-            tr = train.iloc[_sample(len(train), cfg.max_rows, cfg.seed)]
-            use = _usable(tr, names)
-            X, Xc, Xt = tr[use].to_numpy(float), cal[use].to_numpy(float), test[use].to_numpy(float)
-            y, yc = np.clip(tr[f"y{H}"].to_numpy(), -2, 2), cal[f"y{H}"].to_numpy()
-            r = test[["house", "item_id", "day", "price", "x_vol", "x_dev25"]].copy()
-            r["week"] = b0
-            r["y"], r["ret"], r["soon"], r["later"], r["trade"] = test[f"y{H}"], test[f"ret{H}"], test[f"soon{H}"], test[f"later{H}"], test["trade"]
-            r["f_stay"] = 0.0
-            r["f_middle"] = test["middle"] - test["price"]
-            r["f_average"] = test["ema25"] - test["price"]
-            r["f_pullback"] = _pullback_x(test) @ _pullback_fit(tr, H)
-            qc, qt = [], []
-            for q in QS:
-                m = _gbm("price", cfg, q).fit(X, y)
-                qc.append(m.predict(Xc)); qt.append(m.predict(Xt))
-            qc, qt = np.sort(np.array(qc), 0), np.sort(np.array(qt), 0)
-            r["f_model"] = qt[2]
-            k = np.digitize(cal["x_vol"], np.nanquantile(cal["x_vol"], [.2, .4, .6, .8]))
-            kt = np.digitize(test["x_vol"], np.nanquantile(cal["x_vol"], [.2, .4, .6, .8]))
-            for nm, lo, hi, cover in (("50", 1, 3, 0.5), ("80", 0, 4, 0.8)):              # ranges widened or narrowed until they held on the last training days
-                s = np.quantile(np.maximum(qc[lo] - yc, yc - qc[hi]), cover)
-                r["lo" + nm], r["hi" + nm] = np.minimum(qt[lo] - s, qt[2]), np.maximum(qt[hi] + s, qt[2])
-                e = [np.quantile(yc[k == j], [(1 - cover) / 2, (1 + cover) / 2]) if (k == j).sum() >= 50 else np.quantile(yc, [(1 - cover) / 2, (1 + cover) / 2]) for j in range(5)]
-                r["slo" + nm], r["shi" + nm] = np.array(e)[kt, 0], np.array(e)[kt, 1]     # the bar for ranges: "stays put", with past misses by jumpiness
-            for ev in ("drop", "rise"):
-                a = tr[f"{ev}{H}"].to_numpy()
-                r[ev] = test[f"{ev}{H}"]
-                r["b_" + ev] = _Like(tr, a)(test)
-                r["p_" + ev] = _gbm("chance", cfg).fit(X, a).predict_proba(Xt)[:, 1] if 0 < a.mean() < 1 else a.mean()
-            got.append(r)
-            log(f"  {H}-day: trained on {len(tr):,} cases up to {train['day'].max():%b %d}, tested on {len(test):,} from {b0:%b %d}"
-                + (f"; blank in training: {', '.join(n[2:] for n in names if n not in use)}" if len(use) < len(names) else ""))
+        got = [fit_block(cases, cases[(cases["day"] >= b0) & (cases["day"] < b0 + pd.Timedelta(days=cfg.block))], names, H, b0, cfg, log)
+               for b0 in pd.date_range(first, days[-1], freq=f"{cfg.block}D")]
+        got = [r for r in got if r is not None]
         if got:
             out[H] = pd.concat(got, ignore_index=True)
     return out
