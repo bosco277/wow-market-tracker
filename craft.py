@@ -1,6 +1,8 @@
 """Crafting on WoW Forever: what every recipe earns on one auction house, from its price history, and items a vendor pays more for than the auction house asks.
 v0.7.63 first version; v0.7.64 per-craft columns, reagents priced by depth (buy20), a vendor-reagent list, stock-up and max prices per reagent.
 
+v0.7.81 gear priced from its own tables, with a low and a high sales count.
+
 Inputs (all in the Forever dataset; nothing here downloads):
   tables/forever_recipes.csv.gz, tables/forever_reagents.csv.gz   every recipe, what it makes (and how many) and its reagents
   tables/forever_items.csv.gz                                       names, vendor sell price (sell_price_copper) and vendor buy price (purchase_price_copper)

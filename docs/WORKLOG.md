@@ -5,7 +5,9 @@ Newest entry first. Each entry starts with what waits for the owner.
 ## Jan 1 2027 (daytime: everything merged and switched on)
 
 **Waiting for the owner**
-1. Gear auctions: agree on the design in the pull request for `claude/gear-auctions` (v0.7.80) before anything is built. The branch itself only adds the report; nothing in the app changes.
+1. Merge `claude/gear-auctions` (v0.7.80, the gear report), then `claude/gear-prices` (v0.7.81, gear prices in the Crafting tab). The second contains the first.
+   After that, one run of "Forever daily tables" with gear = only and save = yes fills the gear prices at once; otherwise they come with the next daily run (about 1:30 PM Eastern). Claude can start it.
+   To decide: should gear without a single sale seen still be ranked by its asking price, as now, or sort below gear that sells?
 2. Retail is off, so the Cloudflare timers that start the retail jobs "Daily Data Compaction" and "Daily chain" can be removed whenever convenient; their runs now do nothing. Keep the ones
    for "Hourly Auction Extractor" and "Forever derive".
 3. Still open, no rush: should the app also list items to buy for resale? And should "either way" become "lean: buy now" for 7 days ahead when the chance is 50 to 70%?
@@ -32,7 +34,14 @@ Newest entry first. Each entry starts with what waits for the owner.
 - Sales can be seen as a range, not an exact number: listings that disappear early do so almost only from the cheapest price, as buying would.
 - Runs, all report-only: one ran into the 30-minute limit (a slow step, fixed), then 7 days and 3 days.
 
-**Next, in the order agreed**: gear auctions (first a report on what the data holds), then saved watch lists, then Discord alerts, and the rest of the retail test in late January.
+**Gear prices: built, at the owner's word** (`analysis/2027-01-01-gear-prices`)
+- Design agreed: lowest listing after the cut, sales as a low and a high count, batches held to the low count, suffix gear later.
+- Tried report-only on all 12 houses: recipes with a typical profit go from about 265 to 745 to 797 in a big house. Of its 490 to 537 profitable gear recipes, about 300 sell one or more a day at the low count.
+- The most profitable gear is thin: one or two copies up, often no sale on a typical day. That profit is an asking price.
+- Judgment calls: a day of low-count sales is the most a suggested batch may be; a day needs 12+ hours with a listing, as for every other item.
+- Not checked: the tab in the live app with real gear data.
+
+**Next, in the order agreed**: saved watch lists, then Discord alerts, and the rest of the retail test in late January.
 
 **What was found: two faults in v0.7.75, both fixed in pull request 5**
 - GitHub no longer lets a job started by another job's completion keep files for the next run. The half-hourly refresh therefore started again from the morning's full rebuild every time. The

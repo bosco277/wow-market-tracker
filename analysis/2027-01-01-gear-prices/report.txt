@@ -1,0 +1,368 @@
+### forever gear
+run at 2027-01-01 13:40 ET; houses 110, 111, 113, 114, 116, 117, 119, 120, 121, 123, 124, 125; 9 days; REPORT ONLY (save = no)
+
+  house packs files    MB  items days    rows suffix only | priced before    now sold on the AH profitable before    now    s
+    110     9     8   133    913    9   8,057           8 |         1,734  1,936            891               275    794   22
+    111     9     8   150    912    9   7,995           8 |         1,734  1,932            867               257    751   23
+    113     9     8   141    925    9   8,103           8 |         1,733  1,936            895               263    797   23
+    114     9     8   152    912    9   8,014           8 |         1,734  1,928            869               256    745   24
+    116     9     8    10    778    9   4,343           7 |         1,726  1,833            524               277    589   12
+    117     9     8    16    809    9   5,376           8 |         1,731  1,850            632               296    706   11
+    119     9     8    33    791    9   6,738           8 |         1,727  1,865            762               301    805   14
+    120     9     8    22    756    9   6,282           8 |         1,721  1,852            734               289    784   11
+    121     9     8     1    323    9     913           7 |         1,131  1,154            144                90    138    9
+    123     9     8    29    797    9   6,532           8 |         1,733  1,880            764               304    845   13
+    124     9     8    30    805    9   6,690           8 |         1,722  1,860            781               294    816   13
+    125     9     8     1    303    9     865           6 |         1,289  1,309            106               116    158    9
+  'suffix only' = items of recipes that were only seen with a random suffix (left out); 'sold on the AH' = gear recipes whose auction price now beats the vendor
+
+### house 110: 521 gear recipes with a typical profit; 298 of them sell 1+ a day at the low count; 32 without any sale seen; 401 profitable now
+  item                                    sells for      cost    profit       now sold low    high   up batch
+  -- most profit per craft
+  Grovekeeper Mitts                          465.50    227.38    238.12         -      0.0     1.0    1     1
+  Treads of Conviction                       498.75    280.99    217.76     40.35      0.0     4.0    2     1
+  Grovekeeper Leggings                       570.00    378.12    191.88    -12.91      0.0     3.0    2     0
+  Bagh Nakh                                  565.25    404.73    160.52     81.72      0.0     0.0    1     1
+  Grovekeeper Pauldrons                      380.00    227.38    152.62    156.99      0.0     2.0    4     1
+  Grovekeeper Sandals                        379.05    227.38    151.67     61.35      0.0     0.0    1     1
+  Spiritcaller Greaves                       379.05    227.38    151.67     61.35      0.0     0.0    1     1
+  Grovekeeper Grips                          370.50    227.38    143.12    109.80      0.0     0.0    1     1
+  Grovekeeper Boots                          369.55    227.38    142.17     61.35      0.0     1.0    2     1
+  Manaflare Boots                            418.64    280.99    137.65      3.10      0.0     3.0    3     1
+  Arcanite Champion                          513.35    376.00    137.35    117.83      0.0     1.0    2     1
+  Sabatons of Glory                          409.45    272.97    136.48     94.69      0.0     1.0    2     1
+  -- most profit a day at the low sales count
+  Grimstitch Spaulders                       266.00    227.38     38.62     14.80      3.0    15.0    6     3
+  Heavy Thorium Gauntlets                    285.00    177.78    107.22     19.19      1.0     4.0    3     1
+  Pauldrons of Glory                         380.00    272.97    107.03     80.45      1.0     5.0    3     1
+  Shoulders of Glory                         376.20    272.97    103.23     95.17      1.0    13.0    6     1
+  Demonheart Spaulders                       332.50    280.99     51.51     27.81      2.0     7.0    5     2
+  Pauldrons of Conviction                    380.00    280.99     99.01     79.11      1.0     3.0    2     1
+  Greaves of Glory                           361.00    272.97     88.03     43.39      1.0    11.0    4     1
+  Swarmtender's Footpads                      95.00     14.95     80.05     38.09      1.0     1.0    3     1
+  Justice Pauldrons                          346.75    272.97     73.78     90.60      1.0     6.0    4     1
+  Idol of the Ursine Twins                   184.81    122.53     62.28     44.67      1.0     5.0    3     1
+  Wildstalker's Greaves                      285.93    227.38     58.55     61.35      1.0    10.0    4     1
+  Gauntlets of Glory                         387.12    272.97    114.16     41.49      0.5     2.5    2     1
+
+### house 111: 496 gear recipes with a typical profit; 313 of them sell 1+ a day at the low count; 23 without any sale seen; 408 profitable now
+  item                                    sells for      cost    profit       now sold low    high   up batch
+  -- most profit per craft
+  Spiritcaller Pants                         950.00    432.17    517.83    491.37      0.0     1.0    2     1
+  Grovekeeper Spaulders                      467.87    259.12    208.75    189.57      0.0     3.0    2     1
+  Grovekeeper Gauntlets                      463.15    259.12    204.03    201.47      0.0     0.5    1     1
+  Sabatons of Glory                          513.00    309.75    203.25     74.40      0.0     1.0    1     1
+  Azerothium Legplates                       460.75    279.88    180.87         -      0.0     2.5    2     1
+  Pauldrons of Conviction                    499.70    319.90    179.80     52.67      1.0     6.0    2     1
+  Grovekeeper Treads                         430.35    259.12    171.23     56.57      0.0     2.0    2     1
+  Demonheart Boots                           488.93    319.90    169.04    147.67      0.0     9.5    2     1
+  Wildstalker's Gauntlets                    427.61    259.12    168.49     94.57      0.0     1.0    1     1
+  Justice Gauntlets                          475.00    309.75    165.25     62.05      0.0     0.0    1     1
+  Arcanite Champion                          560.50    399.42    161.08      8.97      0.0     0.0    2     1
+  Justice Greaves                            470.25    309.75    160.50    -11.09      0.0     1.0    2     0
+  -- most profit a day at the low sales count
+  Pauldrons of Conviction                    499.70    319.90    179.80     52.67      1.0     6.0    2     1
+  Ironwood Blade                             228.00    199.11     28.89     16.27      5.0    30.0    9     5
+  Spiritcaller Treads                        398.77    259.12    139.64    103.79      1.0     3.0    2     1
+  Pauldrons of Glory                         446.50    309.75    136.75     79.15      1.0     4.0    2     1
+  Greaves of Glory                           389.71    309.75     79.96     50.81      1.5    10.5    4     1
+  Justice Pauldrons                          422.75    309.75    113.00     79.15      1.0     4.0    2     1
+  Wildstalker's Greaves                      370.50    259.12    111.38     61.32      1.0     4.0    2     1
+  Lionheart Helm                             418.00    397.40     20.60     38.91      4.0    20.0    9     4
+  Greenhammer                                237.50    199.99     37.51      0.99      2.0     8.0    3     2
+  Force Reactive Disk                        331.55    299.13     32.42     35.53      2.0     3.0    4     2
+  Spiritcaller Grips                         309.70    259.12     50.58     32.85      1.0     1.0    2     1
+  Fel Cape                                   142.50    117.62     24.88     17.67      2.0    13.0    4     2
+
+### house 113: 537 gear recipes with a typical profit; 326 of them sell 1+ a day at the low count; 15 without any sale seen; 435 profitable now
+  item                                    sells for      cost    profit       now sold low    high   up batch
+  -- most profit per craft
+  Grovekeeper Spaulders                      435.94    225.82    210.13    111.02      0.0     1.0    3     1
+  Spiritcaller Grips                         418.00    225.82    192.18     57.93      0.0     2.0    2     1
+  Grovekeeper Gauntlets                      408.97    225.82    183.16    133.93      1.0     2.0    2     1
+  Arcanite Champion                          579.60    396.51    183.08         -      0.0     0.5    1     1
+  Grovekeeper Stompers                       407.44    225.82    181.63         -      0.0     1.0    2     1
+  Treads of Conviction                       456.95    286.83    170.12     97.67      0.0     3.0    1     1
+  Boots of Conviction                        451.25    286.83    164.42         -      0.0     0.0    1     1
+  Arcanite Reaper                            665.00    501.89    163.11    105.44      0.0     1.0    1     1
+  Spiritcaller Boots                         378.94    225.82    153.13         -      0.0     1.0    2     1
+  Justice Epaulets                           427.50    277.11    150.39     71.03      0.0     2.0    3     1
+  Justice Greaves                            425.60    277.11    148.49    101.43      0.0     3.0    2     1
+  Spiritcaller Greaves                       369.44    225.82    143.63     86.43      0.0     1.0    2     1
+  -- most profit a day at the low sales count
+  Grovekeeper Gauntlets                      408.97    225.82    183.16    133.93      1.0     2.0    2     1
+  Justice Gauntlets                          391.88    277.11    114.76    157.48      1.0     3.5    3     1
+  Spiritcaller Spaulders                     327.75    225.82    101.93     19.90      1.0     6.0    4     1
+  Gauntlets of Glory                         378.10    277.11    100.99    105.66      1.0     6.0    3     1
+  Forest Defender's Axe                      412.62    323.87     88.75     62.65      1.0     8.0    3     1
+  Grimstitch Gloves                          313.50    225.82     87.68     62.60      1.0     7.0    4     1
+  Hyper Deluxe Sniper Rifle Mk XVII          445.56    359.82     85.74     79.71      1.0     5.0    3     1
+  Spiritcaller Mantle                        308.15    225.82     82.33     72.53      1.0     8.0    1     1
+  Felblood Soul Bag                           14.25      7.98      6.27      5.83     13.0    94.0   60    13
+  Manaflare Mantle                           361.00    286.83     74.17     40.56      1.0     5.0    5     1
+  Wildstalker's Spaulders                    295.45    225.82     69.63     78.55      1.0     9.0    5     1
+  Demonheart Spaulders                       353.88    286.83     67.05     71.07      1.0     8.0    7     1
+
+### house 114: 490 gear recipes with a typical profit; 302 of them sell 1+ a day at the low count; 14 without any sale seen; 390 profitable now
+  item                                    sells for      cost    profit       now sold low    high   up batch
+  -- most profit per craft
+  Grovekeeper Handguards                     498.98    264.45    234.53    164.88      0.0     1.0    1     1
+  Justice Gauntlets                          515.37    311.73    203.64     57.80      0.0     1.5    1     1
+  Grovekeeper Treads                         456.42    264.45    191.97    140.90      0.0     3.0    2     1
+  Justice Treads                             475.00    311.73    163.27         -      0.0     1.0    1     1
+  Grimstitch Spaulders                       425.12    264.45    160.68     46.12      0.0     8.0    2     1
+  Justice Leggings                           684.48    526.15    158.33     26.03      0.0     1.0    1     1
+  Pauldrons of Conviction                    475.00    328.09    146.91      9.86      0.0     4.0    2     1
+  Demonheart Boots                           475.00    328.09    146.91      8.92      0.0     4.0    1     1
+  Justice Pauldrons                          454.06    311.73    142.33    137.97      1.0     2.0    2     1
+  Greaves of Glory                           452.20    311.73    140.46     67.30      1.0     5.0    4     1
+  Wildstalker's Greaves                      404.65    264.45    140.20     60.38      0.0     4.0    3     1
+  Justice Sabatons                           451.25    311.73    139.51    -12.50      0.0     1.0    2     0
+  -- most profit a day at the low sales count
+  Evergreen Shield                           252.13    198.54     53.59      8.89      7.0    18.0    9     7
+  Spiritcaller Spaulders                     380.00    264.45    115.55     94.18      2.0     7.0    4     2
+  Swarmtender's Footpads                      55.10     16.45     38.65     39.42      4.0     9.0    4     4
+  Justice Pauldrons                          454.06    311.73    142.33    137.97      1.0     2.0    2     1
+  Greaves of Glory                           452.20    311.73    140.46     67.30      1.0     5.0    4     1
+  Felblood Soul Bag                           21.56     14.41      7.15      8.76     14.0    49.0   40    14
+  Venomspew Footpads                          38.00      6.11     31.89     36.53      3.0     8.0    3     3
+  Broodwatcher's Treaders                     47.50     18.95     28.55     29.16      3.0     4.0    2     3
+  Belt of the Archmage                       408.50    388.99     19.51     20.90      4.0    47.0   10     4
+  Ironwood Blade                             276.45    200.37     76.08      1.92      1.0    14.0   10     1
+  Scalegut Treaders                           47.50      9.84     37.66     19.54      2.0     3.0    4     2
+  Hyper Deluxe Sniper Rifle Mk XVII          465.50    393.64     71.86     47.78      1.0     7.0    3     1
+
+### house 116: 313 gear recipes with a typical profit; 123 of them sell 1+ a day at the low count; 113 without any sale seen; 88 profitable now
+  item                                    sells for      cost    profit       now sold low    high   up batch
+  -- most profit per craft
+  Gauntlets of Glory                         509.95    315.92    194.03         -      0.0     0.0    1     1
+  Belt of the Archmage                       552.50    405.07    147.43         -      0.0     0.0    1     1
+  Totem of Urgency                           267.75    147.87    119.88         -      0.0     0.0    1     1
+  Steadfast Libram                           255.05    147.87    107.18         -      0.0     0.0    1     1
+  Justice Sabatons                           382.50    315.92     66.58         -      0.0     0.0    1     1
+  Swarmtender's Footpads                      72.31     15.74     56.57     56.99      0.0     2.0    2     1
+  Invulnerable Mail                          149.24    101.49     47.76         -      0.0     0.0    1     1
+  Black Dragonscale Helm                     162.09    114.74     47.35     16.78      0.0     1.0    2     1
+  Mantle of the Timbermaw                    292.78    245.77     47.00         -      0.0     0.0    1     0
+  Treads of Conviction                       391.85    348.05     43.80         -      0.0     0.0    1     1
+  Venomspew Footpads                          48.88      8.17     40.71     34.23      0.0     2.0    3     1
+  Swift Flight Bracers                        81.60     42.70     38.90     -0.86      0.0     0.0    1     0
+  -- most profit a day at the low sales count
+  Robe of Winter Night                        51.47     32.48     18.99     11.08      1.0     1.0    3     1
+  Cloudy Windraveled Cover                     5.10      1.53      3.57         -      5.0     5.0    7     5
+  Blue Dragonscale Leggings                   43.07     23.73     19.34         -      0.5     1.0    2     0
+  Ironfeather Leggings                        67.03     53.34     13.69         -      0.5     0.5    1     1
+  EZ-Thro Bronze Mortar                        4.02      1.30      2.72         -      2.5     5.5    4     0
+  Minor Recombobulator                         4.33      0.95      3.38         -      2.0     2.0    1     2
+  Pristine Scorpid Leggings                  115.07    102.09     12.99         -      0.5     1.0    1     0
+  Warbear Helm                                66.21     60.50      5.71         -      1.0     2.5    2     0
+  Robes of Arcana                              2.12      0.83      1.30      0.87      4.0     7.0    8     4
+  Heavy Mithril Axe                            5.85      2.46      3.39         -      1.5     2.0    2     1
+  Shadoweave Mask                              6.29      1.69      4.60      4.53      1.0     2.0    3     1
+  Onyxia Scale Cloak                          29.49     20.50      8.99         -      0.5     0.5    4     0
+
+### house 117: 411 gear recipes with a typical profit; 138 of them sell 1+ a day at the low count; 160 without any sale seen; 231 profitable now
+  item                                    sells for      cost    profit       now sold low    high   up batch
+  -- most profit per craft
+  Sageblade                                  764.99    484.28    280.71         -      0.0     0.0    1     1
+  Wildstalker's Spaulders                    467.43    353.60    113.83         -      0.0     0.0    1     0
+  Timbermaw Tunic                            272.01    216.78     55.22     46.42      0.0     0.0    1     1
+  Manaflare Mantle                           467.50    416.57     50.93         -      0.0     0.0    1     0
+  Libram of Infusion                         203.05    173.13     29.91         -      0.0     0.0    1     0
+  Warbear Helm                                85.00     56.29     28.71     27.45      0.0     1.0    1     1
+  Robe of Winter Night                        68.00     41.88     26.12         -      0.0     0.5    2     1
+  Swarmtender's Footpads                      42.50     16.97     25.53     36.02      1.0     2.0    2     1
+  Venomspew Footpads                          29.75      7.45     22.30     22.37      0.0     3.0    2     1
+  Dawn Armor                                 238.84    217.67     21.17         -      0.0     2.0    2     0
+  Ironfeather Leggings                        72.67     51.67     21.00     26.76      0.0     2.0    2     1
+  Mantle of the Timbermaw                    272.00    251.99     20.01         -      0.0     0.0    1     1
+  -- most profit a day at the low sales count
+  Swarmtender's Footpads                      42.50     16.97     25.53     36.02      1.0     2.0    2     1
+  Cloudy Stormsewn Epaulets                    4.45      0.75      3.70         -      6.0    12.0    6     6
+  Orcish War Leggings                          4.37      3.02      1.35      0.24      9.0    27.0    9     9
+  Ornate Mithril Gloves                        6.66      2.33      4.33      1.93      2.5     5.0    5     2
+  Stormshroud Pants                           21.68     10.89     10.79      7.07      1.0     1.0    4     1
+  Cloudy Stormsewn Cowl                        4.33      1.05      3.28         -      3.0     3.0    6     3
+  Steam Tonk Controller                        6.80      2.00      4.80      4.13      2.0     6.0    2     2
+  Devilsaur Gauntlets                         20.78     11.47      9.31     11.96      1.0     5.0    5     1
+  Timbermaw Brawlers                          85.00     75.88      9.12         -      1.0     2.0    2     1
+  Volcanic Breastplate                        13.12      4.02      9.10      6.85      1.0     2.0    3     1
+  Warbear Harness                             15.27      6.34      8.93      7.78      1.0     2.0    3     1
+  Might of the Timbermaw                      56.07     47.34      8.72         -      1.0     1.0    1     1
+
+### house 119: 504 gear recipes with a typical profit; 251 of them sell 1+ a day at the low count; 94 without any sale seen; 355 profitable now
+  item                                    sells for      cost    profit       now sold low    high   up batch
+  -- most profit per craft
+  Totem of Urgency                           322.24    130.88    191.37    231.32      0.0     0.0    1     1
+  Ironwood Blade                             357.20    175.76    181.44    134.05      0.0     2.0    2     1
+  Evergreen Shield                           332.50    174.16    158.34     50.40      0.0     2.0    1     1
+  Steadfast Libram                           284.05    130.88    153.17     65.37      0.0     1.0    1     1
+  Idol of the Ursine Twins                   283.10    130.88    152.22     65.37      0.0     0.0    2     1
+  Grovekeeper Spaulders                      380.00    228.26    151.74         -      0.0     0.0    1     1
+  Libram of Infusion                         277.77    130.88    146.89     17.13      0.0     4.0    2     1
+  Greenhammer                                308.75    176.56    132.19         -      0.0     2.0    2     1
+  Lionheart Helm                             468.82    337.17    131.65         -      1.0     3.5    1     0
+  Fel Cape                                   223.25    105.30    117.95     51.06      0.0     4.0    1     1
+  Belt of the Archmage                       462.65    345.22    117.43     79.84      0.0     3.0    2     1
+  Martyr's Legplates                         522.50    405.08    117.42         -      0.0     0.0    1     1
+  -- most profit a day at the low sales count
+  Lionheart Helm                             468.82    337.17    131.65         -      1.0     3.5    1     0
+  Felblood Soul Bag                           19.94      9.80     10.14      2.24      4.0     7.0    4     4
+  Robe of Winter Night                        59.73     27.74     32.00     23.26      1.0     6.0    4     1
+  Living Shoulders                            47.50     18.39     29.11     28.45      1.0     2.0    2     1
+  Volcanic Breastplate                         9.50      4.36      5.14         -      3.5     3.5    5     3
+  SAF-T Emergency Ripper: Everlook            38.00     29.07      8.93      5.51      2.0     8.0    4     2
+  Thorium Poleaxe                             37.72     29.45      8.27      9.93      2.0     4.0    4     2
+  Radiant Belt                                10.93      4.82      6.11         -      2.5     3.0    2     2
+  Truesilver Breastplate                      27.07     12.14     14.94      3.72      1.0     1.0    4     1
+  Devilsaur Leggings                          26.96     20.22      6.73      3.00      2.0    16.0    9     2
+  Mongoose Boots                              47.49     21.52     25.98     28.08      0.5     1.5    1     1
+  Black Dragonscale Helm                      99.75     87.84     11.91     29.82      1.0     8.0    5     1
+
+### house 120: 495 gear recipes with a typical profit; 229 of them sell 1+ a day at the low count; 109 without any sale seen; 343 profitable now
+  item                                    sells for      cost    profit       now sold low    high   up batch
+  -- most profit per craft
+  Demonheart Spaulders                       855.00    277.85    577.15         -      0.0     1.0    1     1
+  Demonheart Leggings                        855.52    444.14    411.39         -      0.0     1.0    1     1
+  Mantle of the Timbermaw                    498.75    247.30    251.45    177.98      0.0     0.0    1     1
+  Evergreen Shield                           380.00    172.94    207.06    180.86      0.0     1.0    1     1
+  Idol of Swiftness                          333.23    139.08    194.15         -      0.0     1.0    1     1
+  Forest Defender's Axe                      475.00    299.92    175.08    156.46      0.0     3.5    1     1
+  Martyr's Legplates                         665.64    494.81    170.83         -      0.0     0.0    1     0
+  Elderwild Waistcord                        287.38    131.12    156.25     83.81      0.0     0.0    1     1
+  Centaur Banner Deployment Device           142.50      2.43    140.07      6.08      0.0     0.0    1     1
+  Lionheart Helm                             513.00    379.37    133.63    139.31      0.0     1.0    2     1
+  Spiritcaller Leggings                      486.89    354.28    132.61    -11.49      0.0     0.0    1     0
+  Sageblade                                  570.00    448.73    121.27    134.23      0.5     2.0    1     1
+  -- most profit a day at the low sales count
+  Sageblade                                  570.00    448.73    121.27    134.23      0.5     2.0    1     1
+  Timbermaw Tunic                            212.80    153.94     58.86     52.80      1.0     5.0    2     1
+  Dawn Armor                                 234.65    203.13     31.52     16.28      1.0     5.0    3     1
+  Robe of Winter Night                        60.38     31.39     28.99     25.53      1.0     3.0    2     1
+  Ironfeather Leggings                        71.91     43.66     28.24     27.53      1.0     5.0    5     1
+  Cenarion Herb Bag                            9.26      5.30      3.96      4.46      7.0    44.0   20     7
+  Pristine Scorpid Leggings                  109.25     86.61     22.64      9.15      1.0     4.0    4     1
+  Radiant Belt                                13.30      5.84      7.46      9.09      2.0     2.0    7     2
+  Mooncloth Reagent Bag                       62.22     51.38     10.84      3.91      1.0     2.0    2     1
+  Shining Mithril Helm                         9.50      4.29      5.21         -      2.0     3.0    3     2
+  Mooncloth Bag                               56.76     53.36      3.40    -13.33      3.0    18.0    8     0
+  Arcanite Rod                                76.00     70.97      5.03      5.79      2.0    11.0    8     2
+
+### house 121: 48 gear recipes with a typical profit; 9 of them sell 1+ a day at the low count; 35 without any sale seen; 23 profitable now
+  item                                    sells for      cost    profit       now sold low    high   up batch
+  -- most profit per craft
+  Cloudy Stormsewn Epaulets                   25.50      1.61     23.89         -      0.0     0.0    1     0
+  Azure Stormsewn Epaulets                     8.28      1.61      6.67         -      0.0     0.0    2     0
+  Runecloth Reagent Bag                       11.05      5.63      5.42         -      0.0     0.0    2     0
+  Red Winter Clothes                           6.80      2.91      3.89      2.69      0.0     1.0    2     1
+  Swift Boots                                  4.79      1.08      3.71         -      0.0     0.0    1     1
+  Bright Yellow Shirt                          3.49      0.23      3.26      3.20      0.0     0.0    1     1
+  Tuxedo Pants                                 5.69      2.52      3.17         -      0.0     0.0    1     1
+  Ironforge Breastplate                        4.22      1.16      3.05         -      0.0     0.0    2     0
+  Tuxedo Jacket                                5.95      3.00      2.95         -      0.0     0.0    2     1
+  Green Winter Clothes                         5.74      2.92      2.82         -      9.5     9.5    3     3
+  Herbalist's Gloves                           2.55      0.19      2.36         -      0.0     0.0    1     1
+  Green Holiday Shirt                          2.98      0.94      2.04         -      0.0     0.0    2     1
+  -- most profit a day at the low sales count
+  Green Winter Clothes                         5.74      2.92      2.82         -      9.5     9.5    3     3
+  Nightscape Tunic                             1.35      0.54      0.81         -      3.0     3.0    7     3
+  Hillman's Shoulders                          0.51      0.13      0.38      0.11      5.5     5.5    2     5
+  Green Silk Pack                              2.29      1.41      0.88         -      2.0     4.0    5     2
+  Red Mageweave Bag                            3.08      2.81      0.27     -1.22      3.0    10.0    6     0
+  Tough Scorpid Gloves                         4.46      3.71      0.75         -      1.0     1.0    2     0
+  Heavy Leather Ammo Pouch                     0.63      0.35      0.29      0.61      0.5     1.0    2     1
+  Hillman's Cloak                              0.29      0.22      0.06         -      2.0     2.0    3     2
+  Black Silk Pack                              1.27      1.16      0.11     -0.12      1.0     1.0    2     0
+  Red Linen Bag                                0.17      0.05      0.11         -      1.0     2.0    3     0
+  Cloudy Stormsewn Epaulets                   25.50      1.61     23.89         -      0.0     0.0    1     0
+  Azure Stormsewn Epaulets                     8.28      1.61      6.67         -      0.0     0.0    2     0
+
+### house 123: 544 gear recipes with a typical profit; 294 of them sell 1+ a day at the low count; 91 without any sale seen; 383 profitable now
+  item                                    sells for      cost    profit       now sold low    high   up batch
+  -- most profit per craft
+  Spiritcaller Spaulders                     665.00    183.41    481.59         -      0.0     0.0    1     1
+  Manaflare Mantle                           464.44    242.29    222.14    189.10      0.0     0.0    1     1
+  Demonheart Spaulders                       464.43    242.29    222.13    189.09      0.0     2.0    1     1
+  Mantle of Conviction                       428.45    242.29    186.16    153.12      0.0     2.0    1     1
+  Pauldrons of Conviction                    428.45    242.29    186.16    153.12      0.0     1.0    2     1
+  Evergreen Shield                           332.50    148.74    183.76         -      0.0     1.0    2     1
+  Heavy Thorium Gauntlets                    332.50    152.34    180.16         -      0.0     0.5    1     1
+  Justice Greaves                            399.04    237.05    161.99    133.38      0.0     1.0    1     1
+  Force Reactive Disk                        400.40    239.62    160.78         -      0.0     0.0    1     1
+  Stalwart Helm                              570.00    409.96    160.04     76.28      0.0     1.0    1     1
+  Gloves of Spell Mastery                    475.00    317.62    157.38    138.92      0.0     1.0    2     1
+  Grimstitch Gloves                          332.97    183.41    149.56     64.53      0.0     3.0    2     1
+  -- most profit a day at the low sales count
+  Ironwood Blade                             237.50    152.34     85.16     57.57      1.0     9.0    3     1
+  Hide of the Wild                           142.49    107.37     35.12     29.78      2.0     6.0    6     2
+  Steadfast Libram                           190.00    119.80     70.20         -      0.5     1.0    2     1
+  Felblood Soul Bag                           23.75      6.39     17.36         -      2.0     7.0    3     2
+  Cenarion Herb Bag                            8.46      5.09      3.37      4.00      6.0    24.0   18     6
+  Stormshroud Pants                           28.49      8.33     20.16     17.14      1.0     1.0    3     1
+  EZ-Thro Field Transporter: Gadgetzan        37.99     31.40      6.59    -14.80      3.0    20.0   11     0
+  Mooncloth Reagent Bag                       52.72     42.88      9.84      9.88      2.0     8.0    5     2
+  Warbear Woolies                             13.77      7.26      6.52      7.83      3.0     6.0   10     3
+  Thorium Poleaxe                             47.60     32.23     15.38      4.88      1.0     3.0    2     1
+  Devilsaur Gauntlets                         14.25     10.61      3.64      4.12      4.0    19.0   12     4
+  Volcanic Breastplate                        18.19      3.69     14.50      8.82      1.0     2.0    9     1
+
+### house 124: 523 gear recipes with a typical profit; 229 of them sell 1+ a day at the low count; 132 without any sale seen; 384 profitable now
+  item                                    sells for      cost    profit       now sold low    high   up batch
+  -- most profit per craft
+  Ironwood Blade                             475.00    160.62    314.38    241.25      0.0     0.0    1     1
+  Forest Defender's Axe                      546.38    282.16    264.23         -      0.0     0.0    1     1
+  Lionheart Helm                             594.70    338.76    255.94    101.14      0.0     2.0    3     1
+  Stronghold Gauntlets                       617.50    389.46    228.04    166.01      0.0     0.0    1     1
+  Bottomless Bag                             702.13    499.17    202.96    212.68      0.0     1.5    2     1
+  Belt of the Archmage                       565.25    372.74    192.51    114.10      0.0     6.0    3     1
+  Torch of Light                             380.00    196.77    183.23         -      0.0     0.0    2     1
+  Grimstitch Spaulders                       365.75    201.93    163.82         -      0.0     1.0    1     1
+  Idol of the Ursine Twins                   285.75    127.97    157.78     -1.96      0.0     0.0    1     0
+  Libram of Infusion                         285.00    127.97    157.03         -      0.0     1.0    1     1
+  Evergreen Shield                           313.48    158.58    154.90    108.17      0.0     2.0    2     1
+  Fel Cape                                   232.99    101.59    131.40    113.64      0.0     8.0    3     1
+  -- most profit a day at the low sales count
+  Sageblade                                  521.85    391.89    129.96    106.69      1.0     3.0    2     1
+  Greenhammer                                218.50    161.64     56.86     19.02      1.0     5.0    2     1
+  Felblood Soul Bag                           28.50      7.81     20.69      2.42      2.0     7.0   10     2
+  Cenarion Herb Bag                            9.50      4.69      4.81      6.68      6.0    22.0   28     6
+  Stormshroud Shoulders                       38.93     15.10     23.83     28.92      1.0     4.0    6     1
+  Devilsaur Leggings                          26.51     20.20      6.31      2.68      3.0     8.0   12     3
+  Stormshroud Armor                           38.14     19.45     18.69     24.34      1.0     2.0    3     1
+  Mooncloth Reagent Bag                       60.80     46.11     14.69      7.75      1.0     4.0    5     1
+  Cloak of Warding                            55.84     41.93     13.91     19.38      1.0     1.0    1     1
+  Arcanite Rod                                68.40     61.58      6.82         -      2.0    12.0    9     2
+  Living Shoulders                            34.20     24.11     10.09         -      1.0     2.0    2     1
+  Red Winter Clothes                           6.65      1.91      4.74      5.81      2.0     7.0    6     2
+
+### house 125: 42 gear recipes with a typical profit; 10 of them sell 1+ a day at the low count; 28 without any sale seen; 0 profitable now
+  item                                    sells for      cost    profit       now sold low    high   up batch
+  -- most profit per craft
+  Devilsaur Gauntlets                         20.40     13.42      6.98         -      0.0     0.0    3     0
+  Azure Skyforged Pauldrons                    7.65      2.05      5.60         -      0.0     0.0    2     0
+  Azure Skyforged Helm                         8.07      2.90      5.16         -      0.0     0.0    2     0
+  Azure Stormsewn Epaulets                     5.38      1.28      4.10         -      0.0     0.0    4     0
+  Black Swashbuckler's Shirt                   4.45      0.68      3.77         -      0.0     0.5    1     1
+  Cloudy Windraveled Drapes                    5.47      2.20      3.27         -      0.0     0.0    2     0
+  Cloudy Gustwoven Spaulders                   5.47      2.20      3.27         -      0.0     0.0    3     0
+  Red Winter Clothes                           6.80      4.67      2.13         -      1.0     3.0    7     0
+  Azure Skyforged Wristguards                  1.61      0.20      1.42         -      0.0     0.0    1     1
+  Azure Skyforged Greaves                      1.61      0.28      1.33         -      0.0     0.0    1     1
+  Azure Skyforged Chain                        1.53      0.24      1.29         -      0.0     0.0    1     1
+  Azure Skyforged Chainmail                    1.61      0.33      1.28         -      0.0     0.0    1     1
+  -- most profit a day at the low sales count
+  Red Winter Clothes                           6.80      4.67      2.13         -      1.0     3.0    7     0
+  Golden Rod                                   1.70      0.65      1.05         -      1.5     1.5    8     0
+  Red Mageweave Bag                            2.55      1.91      0.64     -0.29      2.0     7.0    4     0
+  Truesilver Rod                               1.69      0.76      0.93         -      1.0     1.0    7     0
+  Robes of Arcana                              1.94      1.22      0.71         -      1.0     2.0    2     0
+  Green Winter Clothes                         5.10      4.68      0.42         -      1.5     1.5    3     0
+  Hillman's Cloak                              0.51      0.21      0.29     -0.04      1.0     2.0    5     0
+  Mageweave Bag                                1.49      1.30      0.19         -      1.0     1.5    2     1
+  Heavy Leather Ammo Pouch                     0.68      0.33      0.35         -      0.5     0.5    8     1
+  Nightscape Tunic                             0.81      0.68      0.13         -      1.0     1.0    3     1
+  Lesser Wizard Oil                            0.42      0.39      0.03         -      2.0     2.0    6     0
+  Linen Bag                                    0.03      0.03      0.00         -      0.5     0.5    1     0
+
+12 file(s), 692 KB in all
+Report only: nothing stored.
