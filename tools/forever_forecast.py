@@ -8,6 +8,7 @@ The logic is engine/foreverforecast.py and the models are the forecast lab's (en
 Needs HF_TOKEN (write access when saving) and scikit-learn.
 """
 import argparse
+import io
 import os
 import sys
 import time
@@ -91,7 +92,14 @@ def run(args, store, now=None, cfg=None, commit=FT.hf_commit, base_reader=None, 
     live = {}
     if anchor == 0:                                  # only midnight forecasts go on the record: their days are calendar days
         for h in made:
-            led = FC.update_ledger(FDV.from_bytes(FT.read_key(store, FDV.key_for(h, "forecast_ledger"))), FC.ledger_rows(fc, h, day, at), panel, h)
+            try:
+                data = FT.read_key(store, FDV.key_for(h, "forecast_ledger"))
+                old = pd.read_parquet(io.BytesIO(data)) if data else None
+            except Exception as e:                   # a record that cannot be read is never replaced by a fresh one
+                code = 1
+                out(f"  {h}: the record could not be read, so it is left as it is: {FDV.cause(e)}")
+                continue
+            led = FC.update_ledger(old, FC.ledger_rows(fc, h, day, at), panel, h)
             files[FDV.key_for(h, "forecast_ledger")] = FDV.to_bytes(led)
             live[h] = led
     out("")

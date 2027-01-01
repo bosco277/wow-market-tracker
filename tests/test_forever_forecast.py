@@ -171,6 +171,23 @@ class TestTheJob(unittest.TestCase):
         self.assertEqual(sorted(sent[0][0]), sorted(f"engine/h{h}/{n}.parquet" for h in (110, 111, 113, 114) for n in ("forecast_ledger", "forecast_now")))
         self.assertIn("The record starts now", r["text"])
 
+    def test_a_record_that_cannot_be_read_is_never_overwritten(self):
+        self.files["engine/h110/forecast_ledger.parquet"] = b"damaged"
+        r, sent = self.go(save=True)
+        self.assertEqual(r["code"], 1)                                                          # the run fails, so the failure alert opens
+        self.assertNotIn("engine/h110/forecast_ledger.parquet", sent[0][0])
+        self.assertIn("engine/h110/forecast_now.parquet", sent[0][0])
+        self.assertIn("engine/h111/forecast_ledger.parquet", sent[0][0])
+
+    def test_a_second_midnight_adds_to_the_record(self):
+        first = self.go(now=pd.Timestamp("2026-12-16 05:02", tz="UTC").to_pydatetime(), save=True)[1][0][0]
+        self.files.update(first)
+        second = self.go(save=True)[1][0][0]
+        led = pd.read_parquet(io.BytesIO(second["engine/h110/forecast_ledger.parquet"]))
+        self.assertEqual(sorted(led["made_day"].unique()), ["2026-12-15", "2026-12-16"])
+        done = led[(led["made_day"] == "2026-12-15") & (led["horizon"] == 1)]
+        self.assertTrue(len(done) and done["actual"].notna().all())
+
     def test_old_data_makes_no_forecast(self):
         with mock.patch.object(FV, "load_house", side_effect=lambda *a, **k: FV.HouseData(a[1], commodity=mock.Mock(snapshots=[]))):
             r, sent = self.go(now=pd.Timestamp("2026-12-17 23:10", tz="UTC").to_pydatetime(), save=True)
