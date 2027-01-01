@@ -2,7 +2,7 @@
 
     python tools/forever_disenchant_report.py --houses 110,119
 
-Two ways to earn: buy listed gear under its disenchant value, and craft gear to disenchant it. Values: engine/disenchant.py (published odds, an estimate). Started from the workflow
+Two ways to earn: buy listed gear under its disenchant value, and craft gear to disenchant it, both with the app's own calculation (disenchant.py, craft.py). Started from the workflow
 "Forever health check" with report = disenchant. Needs HF_TOKEN (read access is enough).
 """
 import argparse
@@ -18,13 +18,13 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 import craft as CR  # noqa: E402
-from engine import disenchant as DE  # noqa: E402
+import disenchant as DE  # noqa: E402
 from engine import forever as FV  # noqa: E402
 from engine import forevergear as G  # noqa: E402
 from engine import foreverpack as FP  # noqa: E402
 from engine import forevertables as T  # noqa: E402
 from engine.loader import HFStore  # noqa: E402
-from forever_derive import AH_CUTS, from_bytes, house_labels, key_for  # noqa: E402
+from forever_derive import AH_CUTS, disenchant_now, from_bytes, house_labels, key_for, to_bytes  # noqa: E402
 from forever_gear import daily_files, money  # noqa: E402
 import forever_tables as FT  # noqa: E402
 
@@ -42,13 +42,15 @@ def run(args, store, now=None):
     items = CR.read_table(FT.read_key(store, T.KEYS["items"]))
     it = items.dropna(subset=["item_id"]).drop_duplicates("item_id").set_index("item_id")
     it.index = it.index.astype(int)
-    gear = it[it["item_class"].isin(["Weapon", "Armor"])]
-    ids = {n: int(i) for i, n in zip(it.index, it["name"]) if n in DE.MATERIALS}
+    gear, ids = DE.gear_table(items), DE.material_ids(items)
+    U = DE.units(gear, ids)
     book, regs = CR.recipe_book(*(CR.read_table(FT.read_key(store, T.KEYS[k])) for k in ("recipes", "reagents")))
     dailies, vend, labels = daily_files(store, CR.DAYS + 3), CR.vendor_items(items), house_labels(houses)
     out("### forever disenchant report")
     out(f"run at {pd.Timestamp(now).tz_convert(G.TZ):%Y-%m-%d %H:%M} ET; houses {', '.join(map(str, houses))}; REPORT ONLY (this job cannot store anything)")
-    out(f"materials not found by name: {', '.join(sorted(set(DE.MATERIALS) - set(ids))) or 'none'}; gear in the item table: {len(gear):,} ({gear['quality'].astype(str).str.capitalize().value_counts().to_dict()})")
+    out(f"materials not found by name: {', '.join(sorted(set(DE.MATERIALS) - set(ids))) or 'none'}; gear that can be disenchanted: {len(gear):,} ({gear['quality'].value_counts().to_dict()}; notes {gear['note'].value_counts().to_dict()})")
+    twice = it[it["name"].isin(DE.MATERIALS)]["name"].value_counts()
+    out(f"material names that occur more than once: {twice[twice > 1].to_dict() or 'none'}")
     for h in houses:
         t0, cut = time.time(), AH_CUTS.get((labels.get(str(h)) or {}).get("faction"), AH_CUTS["alliance"])
         bn = from_bytes(FT.read_key(store, key_for(h, "book_now")))
@@ -58,9 +60,7 @@ def run(args, store, now=None):
         sold = hist.groupby("item_id")["sold_low_day"].median()
         p_now = {n: float(low.get(i, np.nan)) for n, i in ids.items()}
         p_typ = {n: float(typ.get(i, np.nan)) for n, i in ids.items()}
-        prices = {n: np.nanmin([p_now[n], p_typ[n]]) if np.isfinite([p_now[n], p_typ[n]]).any() else np.nan for n in ids}       # the lower of now and typical: selling takes a while
-        val = {int(i): DE.value(q, c, l, prices, cut) for i, q, c, l in zip(gear.index, gear["quality"], gear["item_class"], pd.to_numeric(gear["item_level"], errors="coerce"))}
-        val = {i: v for i, v in val.items() if v}
+        val = DE.worth(U, DE.lower_of(low, typ), cut).dropna().to_dict()
         out()
         out(f"### house {h}: cut {cut:.0%}; {len(val):,} items with a disenchant value")
         out("  materials (now / typical gold, seen sold a day): " + "; ".join(f"{n} {money(p_now[n])} / {money(p_typ[n])}, {sold.get(ids[n], np.nan):,.0f}" for n in DE.MATERIALS if n in ids))
@@ -70,8 +70,16 @@ def run(args, store, now=None):
             out("  no listings read")
             continue
         ts, o = files[-1]
-        r, _ = G.hour_runs(G.read_hour(store.read_range(o.key, 0, o.size), set(val)), ts)
-        r = r[r["price"].notna()].assign(v=lambda d: d["item_id"].map(val), q=lambda d: d["item_id"].map(gear["quality"]).astype(str).str.capitalize())
+        raw = store.read_range(o.key, 0, o.size)
+        r, _ = G.hour_runs(G.read_hour(raw, set(val)), ts)
+        r = r[r["price"].notna()].assign(v=lambda d: d["item_id"].map(val), q=lambda d: d["item_id"].map(gear["quality"]))
+        t1, dn = time.time(), disenchant_now((raw, ts), U, bn)
+        out(f"  de_now: {len(dn):,} price levels of {dn['item_id'].nunique():,} items, {len(to_bytes(dn)) / 1024:.0f} KB, {time.time() - t1:.1f} s")
+        tab = DE.bargains(dn, gear, pd.Series(val), 0.15)
+        out(f"  Disenchant tab at 15%: {len(tab):,} items, {int(tab['Listed at that price or less (units)'].sum()):,} units, cost {money(tab['Cost (g)'].sum())}g, profit {money(tab['Profit (g)'].sum())}g; "
+            f"without the unconfirmed {money(tab.loc[tab['Note'] == '', 'Profit (g)'].sum())}g")
+        for z in tab.head(8).itertuples(index=False):
+            out(f"      {str(z[1])[:36]:<36} {z[2]:<9} {z[3]:>3g} lowest {money(z[5]):>8} worth {money(z[6]):>8} pay at most {money(z[7]):>8} units {z[8]:>4} profit {money(z[10]):>8}  {z[11]}")
         out(f"  listed now ({pd.Timestamp(ts).tz_localize('UTC').tz_convert(G.TZ):%m-%d %H:%M} ET): {len(r):,} that can be disenchanted")
         for b in BONUSES:
             w = r[r["price"] < r["v"] * (1 + b)]
@@ -93,16 +101,24 @@ def run(args, store, now=None):
                 f"left early {(l['fate'].isin(['left', 'relisted'])).mean() if len(l) else 0:.0%}, ran out {(l['fate'] == 'ran out').mean() if len(l) else 0:.0%}")
         # craft to disenchant, at typical prices
         gd = from_bytes(FT.read_key(store, key_for(h, "gear_daily")))
-        ct = CR.craft_table(book, regs, items, CR.with_gear(hist, days, gd), days, bn, cut, vend)
-        c = ct.assign(de=ct["crafted_item_id"].map(val) * ct["qty"])
-        c = c[c["de"].notna() & c["cost_typ"].notna()]
+        gh, gb = CR.with_gear(hist, days, gd), CR.book_with_gear(bn, from_bytes(FT.read_key(store, key_for(h, "gear_now"))))
+        plain = CR.craft_table(book, regs, items, gh, days, gb, cut, vend)
         for b in BONUSES:
-            x = c[c["de"] * (1 + b) > c["cost_typ"]]
-            y = x[x["de"] * (1 + b) > x["sells_typ"].fillna(0)]
-            out(f"    craft to disenchant, {b:.0%} bonus: {len(x):,} of {len(c):,} recipes pay; for {len(y):,} it beats selling the item")
-        x = c.assign(p=c["de"] - c["cost_typ"]).nlargest(10, "p")
-        for z in x.itertuples():
-            out(f"      {str(z.label)[:38]:<38} cost {money(z.cost_typ):>8} disenchanted {money(z.de):>8} profit {money(z.p):>8} | sold as it is {money(z.sells_typ):>8} ({z.best}), sold/day {money(z.sold_day)}")
+            t = CR.craft_table(book, regs, items, gh, days, gb, cut, vend, de=CR.disenchanting(items, b, True, b > 0))
+            w = CR.craft_view(t, disenchant=True)
+            s = t[t["recipe_id"].isin(w["_id"])]
+            out(f"    craft to disenchant, {b:.0%} bonus: {int(t['de_profit_typ'].notna().sum()):,} recipes have a figure; {len(w):,} make a profit and beat a vendor ({int((s['de_note'] == '').sum()):,} of them confirmed); "
+                f"best sale for {int((t['best'] == CR.DISENCHANT).sum()):,}; profitable recipes {int((plain['profit_typ'] > 0).sum()):,} -> {int((t['profit_typ'] > 0).sum()):,}")
+            if b == 0:
+                same = t[t["best"] != CR.DISENCHANT].set_index("recipe_id")["profit_typ"]
+                ref = plain.set_index("recipe_id")["profit_typ"].reindex(same.index)
+                out(f"    every other recipe keeps its profit: {bool(((same - ref).abs().fillna(0) < 1e-9).all() and (same.isna() == ref.isna()).all())}")
+                show = s.sort_values("de_profit_typ", ascending=False)
+        for name, x in (("confirmed", show[show["de_note"] == ""]), ("not confirmed", show[show["de_note"] != ""])):
+            out(f"    best, {name}:")
+            for z in x.head(8).itertuples():
+                out(f"      {str(z.label)[:38]:<38} cost {money(z.cost_typ):>8} disenchanted {money(z.de_value_typ):>8} profit {money(z.de_profit_typ):>8} now {money(z.de_profit_now):>8} | auction house {money(z.ah_value_typ):>8} "
+                    f"vendor {money(z.vendor_value):>8} | sell to {z.best}; {z.de_note}")
         out(f"    {time.time() - t0:.0f} s")
     return dict(text="\n".join(lines), code=0)
 

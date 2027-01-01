@@ -17,7 +17,7 @@ import json
 import os
 import re
 from collections import deque
-from typing import Dict, Iterable, Sequence, Tuple
+from typing import Dict, Iterable, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -219,13 +219,13 @@ def craft_ids(recipes: pd.DataFrame, reagents: pd.DataFrame) -> set:
     return out
 
 
-def read_hour(data: bytes, ids: Iterable[int]) -> pd.DataFrame:
+def read_hour(data: bytes, ids: Iterable[int], columns: Sequence[str] = HOURLY_COLUMNS) -> pd.DataFrame:
     """The listings of the chosen items in one hourly file, as the fetcher wrote them (only the columns needed)."""
     import pyarrow.compute as pc
     import pyarrow.parquet as pq
     import pyarrow as pa
     f = pq.ParquetFile(io.BytesIO(data))
-    t = f.read(columns=[c for c in HOURLY_COLUMNS if c in f.schema_arrow.names])
+    t = f.read(columns=[c for c in columns if c in f.schema_arrow.names])
     return t.filter(pc.is_in(pc.cast(t["item_id"], pa.int64()), value_set=pa.array(sorted(ids), pa.int64()))).to_pandas()
 
 
@@ -319,16 +319,26 @@ def hour_time(df: pd.DataFrame, fallback) -> pd.Timestamp:
     return pd.Timestamp(fallback)
 
 
-def newest(store, source: str, now, ids: Iterable[int], names: Dict[int, str]) -> pd.DataFrame:
-    """gear_now from the newest hourly file of today or yesterday (UTC); empty when there is none."""
+def newest_file(store, source: str, now) -> Optional[Tuple[bytes, pd.Timestamp]]:
+    """(content, time in its name) of the newest hourly file of today or yesterday (UTC); None when there is none."""
     day = pd.Timestamp(now).tz_localize(None).normalize() if pd.Timestamp(now).tzinfo is None else pd.Timestamp(now).tz_convert("UTC").tz_localize(None).normalize()
     for d in (day, day - pd.Timedelta(days=1)):
         files = hour_files(store, source, d)
         if files:
             name_ts, o = files[-1]
-            df = read_hour(store.read_range(o.key, 0, o.size), ids)
-            return now_table(df, hour_time(df, name_ts), names)
-    return pd.DataFrame(columns=NOW_COLUMNS)
+            return store.read_range(o.key, 0, o.size), name_ts
+    return None
+
+
+def newest(store, source: str, now, ids: Iterable[int], names: Dict[int, str]) -> pd.DataFrame:
+    """gear_now from the newest hourly file; empty when there is none."""
+    f = newest_file(store, source, now)
+    return pd.DataFrame(columns=NOW_COLUMNS) if f is None else now_of(f, ids, names)
+
+
+def now_of(f: Tuple[bytes, pd.Timestamp], ids: Iterable[int], names: Dict[int, str]) -> pd.DataFrame:
+    df = read_hour(f[0], ids)
+    return now_table(df, hour_time(df, f[1]), names)
 
 
 def window(store, source: str, now, days: int, ids: Iterable[int], names: Dict[int, str]) -> Tuple[pd.DataFrame, np.ndarray, dict]:

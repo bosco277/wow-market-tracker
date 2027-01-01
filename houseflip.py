@@ -109,10 +109,11 @@ def assumptions(fees: Dict[str, float] = FEES) -> list:
     ]
 
 
-def auctionator_list(list_name: str, names) -> str:
+def auctionator_list(list_name: str, names, exact: bool = True) -> str:
     """An Auctionator shopping-list import string: the list name, then each item name in quotes, joined by ^ (the format Auctionator exports, for example
     Bronze^"bronze bar"^"tin bar"). Quoted names make Auctionator search for that exact item. Names are kept in the given order, each once; items without a
-    known name ("Item 12345") are left out, and the characters ^ and " are removed from names because the format uses them."""
+    known name ("Item 12345") are left out, and the characters ^ and " are removed from names because the format uses them. exact=False leaves the quotes out, so a search also finds the item
+    with a suffix ("of the Bear")."""
     def clean(t):
         return str(t).replace("^", "").replace('"', "").strip()
     out, seen = [], set()
@@ -123,4 +124,4 @@ def auctionator_list(list_name: str, names) -> str:
             continue
         seen.add(low)
         out.append(c)
-    return clean(list_name) + "".join(f'^"{n}"' for n in out)
+    return clean(list_name) + "".join(f'^"{n}"' if exact else f"^{n}" for n in out)

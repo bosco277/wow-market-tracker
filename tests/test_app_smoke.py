@@ -549,6 +549,46 @@ class TestCraftingTab(unittest.TestCase):
         sell = next(x for x, k in st.seen if "Per craft after cut, typical (g)" in x)
         self.assertAlmostEqual(sell.iloc[0]["Per unit, now (g)"], 9.0)
 
+    def disenchant_data(self):
+        from test_craft import shirt_world
+        items, recipes, reagents, daily, book_now = shirt_world()
+        items.loc[items["item_id"] == 4, ["item_id", "name"]] = [252486, "Shirt"]                       # an id the game files say can be disenchanted
+        recipes["crafted_item_id"] = recipes["crafted_item_id"].replace(4, 252486)
+        d = craft_data()
+        d["_files"].update({"tables/forever_items.csv.gz": gz(items), "tables/forever_recipes.csv.gz": gz(recipes)})
+        d["_files"].update({f"daily/d_{day}.csv.gz": gz(g) for day, g in daily.groupby("day")})
+        ts = pd.Timestamp("2026-11-30 12:22")
+        d["h110"]["book_now"] = book_now.assign(ts=ts)
+        d["h110"]["de_now"] = pd.DataFrame({"item_id": [252486, 252486], "price_gold": [4.0, 9.0], "quantity": [3, 1], "listings": [3, 1], "ts": ts})
+        return d
+
+    def test_the_disenchant_tab_and_the_crafting_figure(self):
+        Any.calls.clear()
+        st = run_app(self.disenchant_data(), houses_json=HOUSES_JSON, selected_row=None, query={"de": "1", "salv": "10"})
+        t = next(x for x, k in st.seen if "Pay at most (g)" in x)
+        self.assertEqual((t.iloc[0]["Item"], t.iloc[0]["Listed at that price or less (units)"]), ("Shirt", 4))
+        self.assertAlmostEqual(t.iloc[0]["Worth disenchanted (g)"], 10 * 0.95 * 1.1)
+        r = next(x for x, k in st.seen if "Profit, typical (g)" in x).set_index("Item crafted").loc["Shirt (Sew Shirt)"]
+        self.assertEqual(r["Sell to"], "Disenchant")
+        self.assertAlmostEqual(r["Sells for, typical (g)"], 10 * 0.95 * 1.1)                            # the Salvager set on the other tab counts here too
+        self.assertEqual((st.query_params.get("de"), st.query_params.get("salv")), ("1", "10"))
+        lst = next(str(a[0]) for n, a, k in Any.calls if n == "code" and a and str(a[0]).startswith("WMD Disenchant 110"))
+        self.assertTrue(lst.endswith("^Shirt"), lst)                                                    # no quotes, so a search also finds suffixed versions
+
+    def test_without_the_tick_disenchanting_is_only_a_figure(self):
+        st = run_app(self.disenchant_data(), houses_json=HOUSES_JSON, selected_row=0, only_for="Profit, typical (g)")
+        r = next(x for x, k in st.seen if "Profit, typical (g)" in x).set_index("Item crafted").loc["Shirt (Sew Shirt)"]
+        self.assertEqual(r["Sell to"], "Vendor")
+        self.assertGreater(r["Disenchant profit, typical (g)"], r["Profit, typical (g)"])
+        self.assertIn("Disenchant", list(next(x for x, k in st.seen if "Per craft after cut, typical (g)" in x)["Sell to"]))
+
+    def test_the_disenchant_tab_explains_when_there_are_no_listings(self):
+        d = self.disenchant_data()
+        del d["h110"]["de_now"]
+        Any.calls.clear()
+        run_app(d, houses_json=HOUSES_JSON, selected_row=None)
+        self.assertTrue(any("No gear listings stored" in str(a[0]) for a, k in named("info")))
+
     def test_unpriced_recipes_and_vendor_flips_are_shown(self):
         st = run_app(craft_data(), houses_json=HOUSES_JSON, selected_row=None)
         unp = next(d for d, k in st.seen if list(d.columns) == ["Item crafted", "Profession", "Missing"])
@@ -618,7 +658,7 @@ class TestCraftingTab(unittest.TestCase):
     def test_every_earlier_tab_is_kept(self):
         with open(os.path.join(_app_dir, "app.py"), encoding="utf-8") as fh:
             src = fh.read()
-        for tab in ("Market", "Buy targets", "Flips", "House flips", "Crafting", "Watch list", "Forecasts", "Confidence"):
+        for tab in ("Market", "Buy targets", "Flips", "House flips", "Crafting", "Disenchant", "Watch list", "Forecasts", "Confidence"):
             self.assertIn(f'"{tab}"', src[src.index("st.tabs(["):src.index("st.tabs([") + 300])
 
     def test_crafting_gold_shows_as_gold_silver_copper_and_stays_numeric(self):

@@ -8,7 +8,8 @@ For each house it loads that house's hourly commodity snapshots (never pooled wi
 the latest order book by price level (book_now, for the House flips tab). Stored in the Forever dataset, one folder per house:
     engine/h<house>/items.parquet, item_hourly.parquet, profile.parquet, flips.parquet, shelves.parquet, calibration.parquet,
                     calibration_history.parquet (this run appended), book_now.parquet,
-                    gear_now.parquet (v0.7.81: the newest listings of gear that recipes make or use, engine/forevergear.py)
+                    gear_now.parquet (v0.7.81: the newest listings of gear that recipes make or use, engine/forevergear.py),
+                    de_now.parquet (v0.7.83: the newest listings of gear that can be disenchanted, up to 2.5x its value, disenchant.py)
     engine/houses.json   which houses were built, when, and their labels (ruleset, faction, confirmed or not) from engine/forevertables.py
 One commit per house as it is built, then the houses list (v0.7.51: an upload failure loses that house only). It reads only the Forever dataset (HF_TOKEN; no Blizzard calls) and never deletes anything.
 Sales figures are LOWER BOUNDS: a listing posted and sold inside one hour is in no snapshot.
@@ -29,6 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
+import disenchant as DE  # noqa: E402
 from engine import __version__ as ENGINE_VERSION  # noqa: E402
 from engine import forever as FV  # noqa: E402
 from engine import forevergear as G  # noqa: E402
@@ -96,6 +98,25 @@ def house_labels(houses) -> dict:
 def gear_ids(store) -> set:
     """The items recipes make or use (for gear_now); empty when the recipe tables are not stored."""
     return G.craft_ids(*(T.from_csv_gz(FT.read_key(store, T.KEYS[k]), k) for k in ("recipes", "reagents")))
+
+
+def disenchantable(store) -> tuple:
+    """(what each item disenchants into, the material ids) for de_now; (None, {}) when the item table is not stored."""
+    data = FT.read_key(store, T.KEYS["items"])
+    if not data:
+        return None, {}
+    items = T.from_csv_gz(data, "items")
+    ids = DE.material_ids(items)
+    u = DE.units(DE.gear_table(items), ids)
+    return (u if len(u) else None), ids
+
+
+def disenchant_now(f: tuple, u: pd.DataFrame, book: pd.DataFrame) -> pd.DataFrame:
+    """de_now from the newest hourly file: listings up to DE.KEEP_UP_TO x what the item is worth at the newest material prices (before the cut)."""
+    low = book.groupby("item_id")["price_gold"].min()
+    ceiling = DE.worth(u, low, 0.0).dropna()
+    df = G.read_hour(f[0], set(ceiling.index), [c for c in G.HOURLY_COLUMNS if c not in ("item", "variant_key", "time_left")])
+    return DE.levels(df, G.hour_time(df, f[1]), ceiling)
 
 
 def item_names(store) -> dict:
@@ -311,6 +332,11 @@ def run(args, store, now=None, base_reader=None, commit=FT.hf_commit, pack_reade
     out("### 1 houses")
     out(f"  {'house':>5} {'snapshots':>9}  {'first (ET)':<11} {'last (ET)':<11} {'items':>6} {'High':>5} {'Med':>5} {'Low':>5} {'flips':>6} {'shelves':>7} {'book items':>10} {'from packs':>10} {'run':>9} {'load s':>6} {'calc s':>6}")
     crafted, suffixes = gear_ids(store), G.suffix_names()
+    try:
+        de_units, _ = disenchantable(store)
+    except Exception as e:
+        de_units, code = None, 1
+        out(f"  gear to disenchant: FAILED, the stored listings stay: {cause(e)}")
     mode = getattr(args, "mode", "full") or "full"
     now_naive = pd.Timestamp(now).tz_convert(None) if pd.Timestamp(now).tzinfo is not None else pd.Timestamp(now)
     cache_dir = getattr(args, "cache_dir", None)
@@ -391,9 +417,12 @@ def run(args, store, now=None, base_reader=None, commit=FT.hf_commit, pack_reade
                     mine[key_for(h, k)] = to_bytes(df)
             if crafted:                              # the newest gear listings (v0.7.81); a problem here costs the house's gear prices only, and the run is marked failed so it is reported
                 try:
-                    gn = G.newest(store, FV.source_name(h, False), now, crafted, suffixes)
+                    newest = G.newest_file(store, FV.source_name(h, False), now)
+                    gn = G.now_of(newest, crafted, suffixes) if newest else []
                     if len(gn):
                         mine[key_for(h, "gear_now")] = to_bytes(gn)
+                    if newest and de_units is not None:          # stored even when empty, so bargains that are gone do not stay on the Disenchant tab
+                        mine[key_for(h, "de_now")] = to_bytes(disenchant_now(newest, de_units, res["book_now"]))
                 except Exception as e:
                     code = 1
                     out(f"        gear listings: FAILED, the stored ones stay: {cause(e)}")

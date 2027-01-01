@@ -10,6 +10,7 @@ A tiny made-up world:
 import os
 import sys
 import unittest
+import unittest.mock
 
 import numpy as np
 import pandas as pd
@@ -55,6 +56,81 @@ def gear(price=9.0, low=3.0, high=8.0, hours=24):
     d = pd.DataFrame({"item_id": 4, "day": ["2026-11-26", "2026-11-27", "2026-11-28"], "hours": hours, "price_day": price, "units_day": 6.0, "sold_low_day": low, "sold_high_day": high})
     n = pd.DataFrame({"item_id": [4, 4], "price_gold": [price, price + 1], "quantity": [2, 1], "listings": [2, 1]})
     return d, n
+
+
+def shirt_world(shard=10.0, shard_now=10.0, quality="Rare"):
+    """The world with the Shirt as level 40 gear, and the shard it disenchants into."""
+    items, recipes, reagents, daily, book_now = world()
+    gear_ids = items["item_id"] == 4
+    items = items.assign(quality=np.where(gear_ids, quality, "Common"), item_class=np.where(gear_ids, "Armor", "Tradeskill"), item_level=40)
+    items = pd.concat([items, pd.DataFrame({"item_id": [90, 91, 92], "name": ["Large Glowing Shard", "Vision Dust", "Lesser Nether Essence"], "sell_price_copper": 0, "purchase_price_copper": 0,
+                                            "quality": "Uncommon", "item_class": "Tradeskill", "item_level": 40})], ignore_index=True)
+    rows = [dict(house=110, kind="commodity", item_id=i, day=d, hours=24, price_day=p, buy20=p, sold_low_day=30, units_day=50) for d in ("2026-11-26", "2026-11-27", "2026-11-28")
+            for i, p in ((90, shard), (91, 0.1), (92, 0.5))]
+    book = pd.concat([book_now.assign(quantity=1000), pd.DataFrame({"item_id": [90, 91, 92], "price_gold": [shard_now, 0.1, 0.5], "quantity": 1000, "listings": 1})], ignore_index=True)
+    return items, recipes, reagents, pd.concat([daily, pd.DataFrame(rows)], ignore_index=True), book
+
+
+class TestDisenchant(unittest.TestCase):
+    """v0.7.83: disenchanting as a third way to sell a craft. The Shirt (recipe 11) costs 3.6 and sells to a vendor for 5."""
+
+    def go(self, can=True, bonus=0.0, salvager=False, known=True, gear_rows=(None, None), **kw):
+        items, recipes, reagents, daily, book_now = shirt_world(**{k: kw.pop(k) for k in ("shard", "shard_now", "quality") if k in kw})
+        book, regs = C.recipe_book(recipes, reagents)
+        hist, days = C.history(daily, 110)
+        with unittest.mock.patch.object(C.DE, "flags", return_value={4: True} if known else {}):
+            de = C.disenchanting(items, bonus, can, salvager)
+        args = (book, regs, items, C.with_gear(hist, days, gear_rows[0]), days, C.book_with_gear(book_now, gear_rows[1]), CUT, C.vendor_items(items))
+        return C.craft_table(*args, de=de, **kw).set_index("recipe_id"), args, de
+
+    def test_it_is_the_best_sale_when_it_pays_most_and_the_player_can(self):
+        r = self.go()[0].loc[11]
+        self.assertEqual(r["best"], C.DISENCHANT)
+        self.assertAlmostEqual(r["sells_typ"], 9.5)
+        self.assertAlmostEqual(r["profit_typ"], 9.5 - r["cost_typ"])
+        self.assertAlmostEqual(r["de_profit_typ"], r["profit_typ"])
+        self.assertAlmostEqual(r["sells_now"], 9.5)
+        self.assertEqual(r["sold_day"], 30.0)                                                 # one shard each, 30 shards sold a day
+        self.assertEqual(r["profitable_days"], "3 of 3")
+
+    def test_otherwise_the_figure_is_shown_and_nothing_else_changes(self):
+        items, recipes, reagents, daily, book_now = shirt_world()
+        t, args, _ = self.go(can=False)
+        ref = C.craft_table(*args).set_index("recipe_id")
+        cols = [c for c in ref.columns if not c.startswith("de_")]
+        pd.testing.assert_frame_equal(t[cols], ref[cols])
+        self.assertEqual(t.loc[11, "best"], C.VENDOR)
+        self.assertAlmostEqual(t.loc[11, "de_value_typ"], 9.5)
+        self.assertTrue(ref["de_profit_typ"].isna().all())
+        self.assertTrue(t.drop(index=11)["de_value_typ"].isna().all())
+
+    def test_an_item_the_game_files_do_not_hold_never_becomes_the_best_sale(self):
+        r = self.go(known=False)[0].loc[11]
+        self.assertEqual((r["best"], r["de_note"]), (C.VENDOR, C.DE.UNCHECKED))
+        self.assertAlmostEqual(r["de_value_typ"], 9.5)
+
+    def test_craft_to_disenchant_also_lists_what_the_auction_house_pays_more_for(self):
+        t = self.go(gear_rows=gear(price=20.0))[0].reset_index()
+        self.assertEqual(t.set_index("recipe_id").loc[11, "best"], C.AH)
+        self.assertEqual(C.craft_view(t, disenchant=True)["_id"].tolist(), [11])
+        low = self.go(shard=5.0, gear_rows=gear(price=20.0))[0].reset_index()                  # 4.75 makes a profit but is under the vendor's 5
+        self.assertGreater(low.set_index("recipe_id").loc[11, "de_profit_typ"], 0)
+        self.assertTrue(C.craft_view(low, disenchant=True).empty)
+        self.assertEqual(C.craft_view(self.go()[0].reset_index(), outlet="de")["_id"].tolist(), [11])
+
+    def test_the_salvager_adds_materials_and_costs_one_per_batch(self):
+        plain, more = self.go(batch=2)[0].loc[11], self.go(batch=2, bonus=0.1, salvager=True)[0].loc[11]
+        self.assertAlmostEqual(more["sells_typ"], 9.5 * 1.1)
+        self.assertAlmostEqual(more["batch_profit_now"] - plain["batch_profit_now"], 2 * 0.95 - 0.7)      # two dust at 0.1 and an essence at 0.5
+        self.assertAlmostEqual(self.go(bonus=0.1)[0].loc[11, "sells_typ"], 9.5)                # no salvager, no bonus
+
+    def test_the_breakdown_agrees_with_the_table(self):
+        t, args, de = self.go(bonus=0.1, salvager=True)
+        bd = C.breakdown(11, *args, batch=None, de=de)
+        self.assertEqual(bd["selling"]["Sell to"].tolist(), [C.AH, C.VENDOR, C.DISENCHANT])
+        self.assertAlmostEqual(bd["sells_typ"], t.loc[11, "sells_typ"])
+        self.assertEqual(bd["batch"], t.loc[11, "batch"])
+        self.assertAlmostEqual(bd["batch_profit"], t.loc[11, "batch_profit_now"])
 
 
 class TestGear(unittest.TestCase):
@@ -254,7 +330,7 @@ class TestViews(unittest.TestCase):
         t, _ = build()
         v = C.craft_view(t.reset_index())
         self.assertEqual(list(v.columns), ["_id"] + C.VIEW_COLUMNS)
-        self.assertEqual(len(C.VIEW_COLUMNS), 18)                                   # v0.7.81: + Gear sold/day, at most; v0.7.68: 12 + Cycles, Gold/hour, Batch, Batch profit, Days to sell
+        self.assertEqual(len(C.VIEW_COLUMNS), 20)                                   # v0.7.83: + Disenchant profit, Disenchant note; v0.7.81: + Gear sold/day, at most; v0.7.68: 12 + Cycles, Gold/hour, Batch, Batch profit, Days to sell
         self.assertEqual(list(v["_id"]), [11, 13, 10])
         tt = t.reset_index()
         self.assertEqual(list(C.craft_view(tt, outlet="vendor")["_id"]), [11])
