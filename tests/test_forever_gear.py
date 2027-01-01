@@ -33,7 +33,7 @@ def hour(k, rows, start=T0):
 
 
 def packed(frames):
-    return FP.parquet_reader(FP.parquet_writer(*FP.pack(frames, [f"hour_{k:02d}_20.parquet" for k in range(len(frames))])))
+    return G.read_pack(FP.parquet_writer(*FP.pack(frames, [f"hour_{k:02d}_20.parquet" for k in range(len(frames))])))
 
 
 def day(frames):
@@ -96,6 +96,24 @@ class TestListings(unittest.TestCase):
         v = G.versions(self.ex)
         self.assertEqual(sorted(v.loc[v["item_id"] == 50, "bonus"]), [(3, 7), (9,)])
         self.assertEqual(G.describe({"id": 1, "modifiers": [{"type": 9, "value": 2}], "context": 4}), ((), ((9, 2),), ("context",)))
+
+    def test_the_quick_reader_reads_what_the_pack_reader_reads(self):
+        data = FP.parquet_writer(*FP.pack(self.frames, [str(k) for k in range(4)]))
+        (a, ma), (b, mb) = FP.parquet_reader(data), G.read_pack(data)
+        pd.testing.assert_frame_equal(a.drop(columns="item"), b[a.columns].drop(columns="item"))
+        pd.testing.assert_frame_equal(ma["files"], mb["files"])
+        one = lambda x: G.versions(x.rename(columns={"variant_key": "variant"}).dropna(subset=["item"])).set_index("variant").sort_index()
+        pd.testing.assert_frame_equal(one(a), one(b))
+
+    def test_a_market_full_of_the_same_item_does_not_take_forever(self):
+        import time
+        n, rng = 60_000, np.random.default_rng(1)
+        t = pd.date_range("2026-12-25", periods=168, freq="h").to_numpy("datetime64[ns]")
+        a = rng.integers(0, 168, n)
+        runs = pd.DataFrame({"id": np.arange(n), "item_id": 1, "variant": "1", "first": t[a], "last": t[np.minimum(a + rng.integers(0, 24, n), 167)], "quantity": 1, "price": 1.0, "left": "LONG"})
+        t0 = time.time()
+        G.listings(runs, t)
+        self.assertLess(time.time() - t0, 20)                    # matching every old listing against every new one took many minutes
 
     def test_products(self):
         low = G.hourly_lowest(self.runs, self.t, [50, 70, 80])

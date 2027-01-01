@@ -11,7 +11,10 @@ Version = variant_key: the item id plus a fingerprint of everything else Blizzar
 """
 from __future__ import annotations
 
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+import io
+import json
+from collections import deque
+from typing import Dict, Iterable, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -20,6 +23,23 @@ GOLD = 10_000.0
 LONG = ("LONG", "VERY_LONG")           # Blizzard's buckets: SHORT under 30 minutes, MEDIUM to 2 hours, LONG to 12, VERY_LONG above
 MAX_GAP = pd.Timedelta(hours=1.75)     # a longer hole between two snapshots can hide an expiry, so nothing is concluded from it
 RUN_COLUMNS = ["id", "item_id", "variant", "first", "last", "quantity", "price", "left"]
+
+
+def read_pack(data: bytes) -> Tuple[pd.DataFrame, dict]:
+    """foreverpack.parquet_reader, but the raw `item` is only unpacked once per version: a big house repeats the same few thousand items over more than a million runs."""
+    import base64
+    import pyarrow.parquet as pq
+    t = pq.read_table(io.BytesIO(data))
+    m = json.loads(t.schema.metadata[b"forever_pack"].decode("utf-8"))
+    m["files"] = pd.read_parquet(io.BytesIO(base64.b64decode(m.pop("files_parquet_b64"))))
+    if not {"item", "variant_key"} <= set(t.column_names):
+        return t.to_pandas(), m
+    runs = t.drop(["item"]).to_pandas().reset_index(drop=True)
+    first = np.flatnonzero(~runs["variant_key"].duplicated().to_numpy())
+    item = np.full(len(runs), None, dtype=object)
+    item[first] = np.fromiter(t["item"].take(first).to_pylist(), dtype=object, count=len(first))
+    runs["item"] = item
+    return runs, m
 
 
 def file_times(meta: dict) -> np.ndarray:
@@ -40,7 +60,7 @@ def read_runs(runs: pd.DataFrame, meta: dict) -> Tuple[pd.DataFrame, pd.DataFram
     qty, left = pd.to_numeric(r["quantity"], errors="coerce").fillna(1).clip(lower=1), r["time_left"]
     out = pd.DataFrame({"id": r["id"].astype("int64"), "item_id": r["item_id"].astype("int64"), "variant": r["variant_key"].astype(str), "first": t[r["k_first"].to_numpy()],
                         "last": t[r["k_last"].to_numpy()], "quantity": qty.astype("int64"), "price": (buyout / qty / GOLD).where(buyout > 0), "left": left.astype(str)})
-    ex = r.assign(variant=r["variant_key"].astype(str)).drop_duplicates("variant")[["variant", "item_id", "item"]]
+    ex = r.loc[r["item"].notna()].assign(variant=lambda d: d["variant_key"].astype(str)).drop_duplicates("variant")[["variant", "item_id", "item"]]
     return out.reset_index(drop=True), ex.reset_index(drop=True), t[~np.isnat(t)]
 
 
@@ -61,20 +81,17 @@ def listings(runs: pd.DataFrame, times: Sequence) -> pd.DataFrame:
     # the same version and quantity posted in the snapshot where this one is gone, or the one after: one new listing explains one old one
     after = times[np.minimum(i + 2, len(times) - 1)]
     new = out.loc[out["known_start"], ["variant", "quantity", "first"]].sort_values("first")
-    pool: Dict[tuple, List] = {}
-    for k, f in zip(zip(new["variant"], new["quantity"]), new["first"].to_numpy("datetime64[ns]")):
-        pool.setdefault(k, []).append(f)
-    cols = (out["variant"].to_numpy(), out["quantity"].to_numpy(), nxt, after)
+    pool: Dict[tuple, deque] = {}
+    for k, f in zip(zip(new["variant"], new["quantity"]), new["first"].to_numpy("datetime64[ns]").astype("int64")):
+        pool.setdefault(k, deque()).append(f)
+    variant, quantity, lo, hi = out["variant"].to_numpy(), out["quantity"].to_numpy(), nxt.astype("int64"), after.astype("int64")
     for j in np.flatnonzero(fate == "left")[np.argsort(out["last"].to_numpy()[fate == "left"], kind="stable")]:
-        p = pool.get((cols[0][j], cols[1][j]))
-        if p:
-            for a, f in enumerate(p):
-                if f > cols[3][j]:
-                    break
-                if f >= cols[2][j]:
-                    fate[j] = "relisted"
-                    del p[a]
-                    break
+        p = pool.get((variant[j], quantity[j]))
+        while p and p[0] < lo[j]:                                 # the old listings come in time order, so a new one posted before this one was gone is of no use to any later one either
+            p.popleft()
+        if p and p[0] <= hi[j]:
+            fate[j] = "relisted"
+            p.popleft()
     out["fate"] = fate
     return out
 

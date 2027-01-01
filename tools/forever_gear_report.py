@@ -42,7 +42,7 @@ def read_days(store, house, days):
     objs = sorted((o for o in store.list(f"{FP.PACK_PREFIX}/{FV.source_name(house, False)}") if o.key.endswith("/ledger.parquet")), key=lambda o: o.key)[-days:]
     runs, ex, times = [], [], []
     for o in objs:
-        r, e, t = G.read_runs(*FP.parquet_reader(store.read_range(o.key, 0, o.size)))
+        r, e, t = G.read_runs(*G.read_pack(store.read_range(o.key, 0, o.size)))
         runs.append(r); ex.append(e); times.append(t)
     if not runs:
         return None
@@ -89,6 +89,7 @@ def run(args, store, now=None):
     out("### 1 the market, newest snapshot read")
     out(f"  {'house':>5} {'snapshots':>9} {'last (ET)':<11} {'listings':>8} {'items':>6} {'weapon/armor':>12} {'bid only':>8} {'stacks':>6} {'versions/item':>13} {'2+ versions':>11}")
     for h in houses:
+        t1 = time.time()
         got = read_days(store, h, int(args.days))
         if got is None:
             out(f"  {h:>5}  no packed day of regular auctions")
@@ -101,7 +102,7 @@ def run(args, store, now=None):
         per = up.groupby("item_id")["variant"].nunique()
         last = pd.Timestamp(times[-1]).tz_localize("UTC").tz_convert("America/New_York")
         out(f"  {h:>5} {len(times):>9} {last:%m-%d %H:%M} {len(up):>8,} {up['item_id'].nunique():>6,} {pct(up['item_id'].map(cls).isin(GEAR).mean()):>12} {pct(up['price'].isna().mean()):>8} "
-            f"{pct((up['quantity'] > 1).mean()):>6} {num(per.mean()):>13} {pct((per > 1).mean()):>11}")
+            f"{pct((up['quantity'] > 1).mean()):>6} {num(per.mean()):>13} {pct((per > 1).mean()):>11}   ({len(runs):,} runs, {len(lst):,} listings, {time.time() - t1:.0f} s)")
         for x in v["mods"]:
             mods.update({m[0] for m in x})
         for x in v["bonus"]:
