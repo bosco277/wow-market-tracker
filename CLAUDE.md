@@ -91,14 +91,16 @@ retrying in a loop.
 ## 3. The pipeline
 
 ```
-Cloudflare Worker (owner's) ──dispatch──> "Hourly Auction Extractor" (retail, every 30 min) ──its completion starts──> "Forever Auction Extractor" (fetch_forever.py)
+Cloudflare Worker (owner's) ──dispatch──> "Hourly Auction Extractor" (Forever's clock, every 30 min; also the retail fetch unless RETAIL_JOBS = off)
+                                            ├─ job `clock` (tools/forever_clock.py) starts the daily jobs below when they are due
+                                            └─ its completion starts ──> "Forever Auction Extractor" (fetch_forever.py) ── its success starts ──> quick "Forever derive"
                                                                                               │   ──> HF dataset: raw hourly snapshots per house
                                                                                               │
-  "Forever compact"        daily 06:43 UTC  (FOREVER_COMPACT_BUILD=yes)  copy-only packs: packed/<source>/year=/month=/day=/ledger.parquet
-  "Forever daily tables"   daily 18:47 UTC  (FOREVER_DAILY_BUILD=yes)    daily/d_YYYY-MM-DD.csv.gz + hourly/h<house>/h_YYYY-MM-DD.parquet
+  "Forever compact"        daily 06:30 UTC  (FOREVER_COMPACT_BUILD=yes)  copy-only packs: packed/<source>/year=/month=/day=/ledger.parquet
+  "Forever daily tables"   daily 18:30 UTC  (FOREVER_DAILY_BUILD=yes)    daily/d_YYYY-MM-DD.csv.gz + hourly/h<house>/h_YYYY-MM-DD.parquet
         └─ buy step  (tools/forever_buy.py, after a saving run)          engine/h<house>/buy_{targets,calibration,when,meta}.parquet + post_when.parquet
   "Forever derive"  full: daily, dispatched by the Cloudflare Worker "forever-derive" (cron 12:40 UTC)
-                    quick: meant to be hourly at :50 (see note below)    engine/h<house>/*.parquet (items, shelves, flips, calibration, book_now, ...)
+                    quick: after every Forever fetch (v0.7.75)          engine/h<house>/*.parquet (items, shelves, flips, calibration, book_now, ...)
   "Forever tables"         daily (FOREVER_TABLES_DAILY=yes)              tables/forever_{items,recipes,reagents}.csv.gz + meta (Forever static data)
   "Forever craft times"    manual                                        tables/forever_craft_times.csv.gz (cast/cooldown per recipe, Forever client)
   "Forever latest listings" hourly :45, now OFF (FOREVER_LATEST_BUILD not yes): redundant with the hourly quick derive
@@ -107,9 +109,10 @@ Cloudflare Worker (owner's) ──dispatch──> "Hourly Auction Extractor" (re
                                                              Streamlit app (app.py) reads engine/h<house>/*.parquet, tables/*, daily/*
 ```
 
-**Two things to know (checked Dec 31 2026).**
-- **Do not switch the retail extractor off on its own.** Forever's fetch starts when a retail run completes (`workflow_run`), so stopping retail stops Forever.
-- **The quick derive does not really run hourly.** GitHub skips most scheduled runs: it ran about 3 to 6 times a day, with gaps of up to about 8 hours.
+**Two things to know.**
+- **Never delete or disable "Hourly Auction Extractor",** even with retail off: it is Forever's clock. To stop retail, set the repository variable `RETAIL_JOBS` to `off`.
+- **Don't rely on GitHub's own timers.** They start hours late or not at all. New daily jobs go in `JOBS` in `tools/forever_clock.py`. Nothing may be chained after the derive:
+  GitHub allows three chained workflows and the failure alert is the third.
 
 **Reproducing it.** Each job has a script in `tools/` and a workflow. Workflows live in `.github/workflows/`, with a copy in `tools/*.yml`; tests check the
 copies match. Most jobs are **report-only unless `save = yes`**, and the report appears on the run's summary page and as an artifact.

@@ -9,6 +9,7 @@ name: Forever failure alert
 on:
   workflow_run:
     workflows:
+      - "Hourly Auction Extractor"          # Forever's clock: if it fails, the daily jobs may not start
       - "Forever Auction Extractor"
       - "Forever derive"
       - "Forever daily tables"

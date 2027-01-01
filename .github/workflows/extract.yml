@@ -17,8 +17,19 @@ jobs:
   clock:                     # always runs, so the run completes as a success and Forever starts even when retail is off
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: write         # to start the daily Forever jobs
+      contents: read
     steps:
       - run: echo "Retail jobs are ${{ vars.RETAIL_JOBS == 'off' && 'OFF' || 'on' }}. Forever starts when this run completes."
+      - uses: actions/checkout@v4
+      - name: Start the daily Forever jobs that are due (tools/forever_clock.py)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FOREVER_COMPACT_BUILD: ${{ vars.FOREVER_COMPACT_BUILD }}
+          FOREVER_TABLES_DAILY: ${{ vars.FOREVER_TABLES_DAILY }}
+          FOREVER_DAILY_BUILD: ${{ vars.FOREVER_DAILY_BUILD }}
+        run: python3 tools/forever_clock.py
 
   extract-data:
     if: ${{ vars.RETAIL_JOBS != 'off' }}
