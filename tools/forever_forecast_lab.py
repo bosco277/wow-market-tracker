@@ -10,6 +10,7 @@ import argparse
 import os
 import sys
 import time
+from dataclasses import replace
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -74,11 +75,16 @@ def run(args, store, now=None, cfg=None):
             out(f"  house {h}: no hourly history stored")
     daily = read_daily(store, int(args.days))
     out(f"read {sum(map(len, hourly.values())):,} hourly rows and {len(daily):,} daily rows in {time.time() - t0:.0f} s")
-    panel, names = L.build_panel(hourly, daily, FB.item_groups(store), cuts, cfg)
-    del hourly
-    res = L.walk_forward(panel, names, cfg, log=out)
-    out("")
-    out(L.report(panel, names, res, cfg))
+    groups = FB.item_groups(store)
+    for a in [int(x) % 24 for x in str(getattr(args, "anchors", "0")).split(",") if x.strip()]:
+        c = replace(cfg, anchor=a)
+        out("")
+        out(f"################ forecasts made at {a:02d}:00 US Eastern")
+        panel, names = L.build_panel(hourly, daily, groups, cuts, c)
+        res = L.walk_forward(panel, names, c, log=out)
+        out("")
+        out(L.report(panel, names, res, c))
+        del panel, res
     out(f"{time.time() - t0:.0f} s in all.")
     return dict(text="\n".join(lines), code=0)
 
@@ -88,6 +94,7 @@ def main(argv=None):
     ap.add_argument("--houses", default="all")
     ap.add_argument("--days", type=int, default=60)
     ap.add_argument("--horizons", default="1,3,7", help="days ahead, separated by commas")
+    ap.add_argument("--anchors", default="0", help="US Eastern hours the forecasts are made at, separated by commas (0 = midnight)")
     ap.add_argument("--out", default="out")
     args = ap.parse_args(argv)
     tok = os.environ.get("HF_TOKEN")

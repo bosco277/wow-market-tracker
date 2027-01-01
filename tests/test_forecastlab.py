@@ -4,6 +4,7 @@ import io
 import os
 import sys
 import unittest
+from dataclasses import replace
 
 import numpy as np
 import pandas as pd
@@ -115,19 +116,26 @@ class TestWhatItFinds(unittest.TestCase):
 
 
 class TestHonesty(unittest.TestCase):
-    def test_nothing_known_that_evening_changes_when_the_future_does(self):
+    def test_nothing_known_at_that_hour_changes_when_the_future_does(self):
+        for anchor in (0, 6, 12, 18):
+            with self.subTest(anchor=anchor):
+                self.check_nothing_leaks(anchor)
+
+    def check_nothing_leaks(self, anchor):
+        cfg = replace(FAST, anchor=anchor)
         w = world(days=24, items=12)
-        daily = pd.DataFrame([dict(house=h, item_id=i, day=f"{d:%Y-%m-%d}", sold_low_day=float(i), turnover_day=.1, active_share=.5, buy20=1.0)
+        daily = pd.DataFrame([dict(house=h, item_id=i, day=f"{d:%Y-%m-%d}", sold_low_day=float(i), turnover_day=.1, active_share=.5, price_day=1.0, buy20=1.0)
                               for h in w for i in range(1, 13) for d in pd.date_range("2026-11-13", periods=24)])
-        a, names = L.build_panel(w, daily, cfg=FAST)
+        a, names = L.build_panel(w, daily, cfg=cfg)
         cut = pd.Timestamp("2026-11-30")
-        cut_utc = (cut + pd.Timedelta(days=1)).tz_localize(L.TZ).tz_convert("UTC").tz_localize(None)
+        cut_utc = (cut + pd.Timedelta(hours=anchor or 24)).tz_localize(L.TZ).tz_convert("UTC").tz_localize(None)
         for h in w:
             late = w[h]["ts"] >= cut_utc
             w[h].loc[late, ["floor_gold", "p15", "p30", "units_listed"]] *= 7.0
             w[h].loc[late, "blip"] = True
-        daily.loc[daily["day"] >= f"{cut:%Y-%m-%d}", "sold_low_day"] = 999.0      # the evening's own sales row is built with flags that look ahead: it may not be used either
-        b, _ = L.build_panel(w, daily, cfg=FAST)
+        unseen = cut if anchor in (0, 18) else cut - pd.Timedelta(days=1)          # the newest daily table stored by that hour is the day before's (or, until 2 PM, the one before that)
+        daily.loc[daily["day"] >= f"{unseen:%Y-%m-%d}", ["sold_low_day", "buy20"]] = 999.0
+        b, _ = L.build_panel(w, daily, cfg=cfg)
         cols = ["house", "item_id", "day", "price", "middle", "ema25", "trade"] + names
         pd.testing.assert_frame_equal(a.loc[a["day"] <= cut, cols].reset_index(drop=True), b.loc[b["day"] <= cut, cols].reset_index(drop=True))
         self.assertGreater((a["day"] <= cut).sum(), 100)
@@ -146,7 +154,7 @@ class TestHonesty(unittest.TestCase):
         a = L.walk_forward(panel, names, cfg)[3]
         b0 = panel["day"].min() + pd.Timedelta(days=20)
         later = (panel["day"] + pd.Timedelta(days=3) >= b0) & panel["y3"].notna()
-        panel.loc[later, ["y3", "ret3", "morn3"]] = 5.0
+        panel.loc[later, ["y3", "ret3", "soon3", "later3"]] = 5.0
         panel.loc[later, ["drop3", "rise3"]] = 1.0
         b = L.walk_forward(panel, names, cfg)[3]
         f = ["f_pullback", "f_model", "lo80", "hi80", "p_drop", "b_rise"]
@@ -168,7 +176,7 @@ class TestHonesty(unittest.TestCase):
         self.assertEqual(list(r["rise1"]), [0.0, 0.0, 1.0, 0.0])
         self.assertAlmostEqual(r.at[3, "ret1"], 1.2 * 0.95 - 1)
         self.assertAlmostEqual(r.at[4, "ret1"], -0.05)
-        self.assertAlmostEqual(r.at[3, "morn1"], -0.05)                             # by the next morning it already costs 1.2
+        self.assertAlmostEqual(r.at[3, "soon1"], -0.05)                             # hours later it already costs 1.2
         self.assertTrue(p.loc[p["day"] == p["day"].max(), "y1"].isna().all())
 
     def test_buying_costs_tonights_price_not_the_days_middle(self):
@@ -178,7 +186,7 @@ class TestHonesty(unittest.TestCase):
         h[["floor_gold", "p15", "p30"]] = 1.0
         h.loc[(ts.dt.day == 24) & (ts.dt.hour >= 20), ["floor_gold", "p15"]] = 1.5      # it jumps in the evening and stays there
         h.loc[ts.dt.day >= 25, ["floor_gold", "p15"]] = 1.5
-        daily = pd.DataFrame([dict(house=110, item_id=i, day=f"{d:%Y-%m-%d}", sold_low_day=50.0, buy20=1.1) for i in (1, 2) for d in pd.date_range("2026-11-13", periods=16)])
+        daily = pd.DataFrame([dict(house=110, item_id=i, day=f"{d:%Y-%m-%d}", sold_low_day=50.0, price_day=1.0, buy20=1.1) for i in (1, 2) for d in pd.date_range("2026-11-13", periods=16)])
         r = L.build_panel(w, daily, cuts={110: 0.05}, cfg=FAST)[0]
         r = r[r["day"] == pd.Timestamp("2026-11-24")].iloc[0]
         self.assertAlmostEqual(r["ret1"], 1.5 * 0.95 / (1.1 * 1.5) - 1)                 # not 1.5 x 0.95 / 1.1, a 30% gain nobody could have had
@@ -212,10 +220,10 @@ class TestTheJob(unittest.TestCase):
             def read_range(self, key, start, end):
                 return files[key][start:end]
         before = dict(files)
-        r = J.run(argparse.Namespace(houses="all", days=60, horizons="1"), Mem(), cfg=FAST)
+        r = J.run(argparse.Namespace(houses="all", days=60, horizons="1", anchors="0,12"), Mem(), cfg=FAST)
         self.assertEqual(r["code"], 0)
         self.assertIn("REPORT ONLY", r["text"])
-        self.assertIn("### 1 verdicts", r["text"])
+        self.assertEqual(r["text"].count("### 1 verdicts"), 2)
         self.assertEqual(files, before)
 
     def test_the_job_cannot_store_anything(self):

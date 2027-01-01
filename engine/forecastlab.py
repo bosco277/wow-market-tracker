@@ -10,6 +10,9 @@ What is different from the retail bake-off (engine/forecast.py), which found "to
 EVERYTHING IS MEASURED FROM TONIGHT'S PRICE (the last three hours of the Eastern day), v0.7.76. The first version measured from the middle price of the day and called everything
 proven, with picks making 74% a day: when a price has climbed since noon, "tomorrow is dearer than today's middle" is already visible tonight, and nobody can still buy at the noon price.
 
+ANY HOUR (LabCfg.anchor, v0.7.76): a forecast need not wait for midnight. With anchor = 12 a "day" runs from noon to noon, "tonight" is 9 to noon, and "1 day ahead" is the middle price of
+the next 24 hours. The model learns from the same hour on earlier days. The daily sales columns are used only from days whose table was already stored by then.
+
 Honesty rules (each one tested):
   * A forecast made on the evening of US Eastern day D sees nothing after D. The spike and blip flags look 12 hours AHEAD, so they are never used here (medians shrug off odd hours
     instead), and the sales columns, which were built with those flags, enter one day late.
@@ -35,6 +38,7 @@ QS = (0.10, 0.25, 0.50, 0.75, 0.90)
 @dataclass(frozen=True)
 class LabCfg:
     horizons: Tuple[int, ...] = (1, 3, 7)
+    anchor: int = 0                # the US Eastern hour forecasts are made at (0 = midnight)
     min_hours: int = 12            # readings a day needs
     first_test: int = 21           # days of history before the first test day
     block: int = 7                 # test days per retraining
@@ -62,8 +66,9 @@ def _quiet(fn, *a, **k):
 
 # ---------------------------------------------------------------- hourly history -> one grid per house
 
-def house_grid(hl: pd.DataFrame, min_hours: int = 12) -> Optional[dict]:
-    """{days, items, name: days x items array} for one house: each day's figures from that day's hours only."""
+def house_grid(hl: pd.DataFrame, min_hours: int = 12, anchor: int = 0) -> Optional[dict]:
+    """{days, items, name: days x items array} for one house: each day's figures from that day's hours only. A day is the 24 hours that end at the anchor hour, named after the date they end on
+    (for midnight: the day just ended)."""
     if hl is None or hl.empty:
         return None
     d = hl
@@ -75,6 +80,7 @@ def house_grid(hl: pd.DataFrame, min_hours: int = 12) -> Optional[dict]:
         return None
     t = pd.to_datetime(d["ts"])
     t = (t.dt.tz_localize("UTC") if t.dt.tz is None else t).dt.tz_convert(TZ).dt.tz_localize(None)
+    t = t + pd.Timedelta(hours=(24 - anchor) % 24)
     day = t.dt.normalize()
     days = pd.date_range(day.min(), day.max(), freq="D")
     items = np.sort(d["item_id"].astype(int).unique())
@@ -96,8 +102,8 @@ def house_grid(hl: pd.DataFrame, min_hours: int = 12) -> Optional[dict]:
     here = ok & (np.isfinite(P15[:, 21:]).sum(1) >= 2)           # tonight = the last three hours of the day, at least two of them seen
     tonight = lambda A: np.where(here, np.log(_quiet(np.nanmedian, A[:, 21:], axis=1)), np.nan)
     g["now"], g["now_floor"] = tonight(P15), tonight(F)
-    am = np.isfinite(P15[:, 6:12]).sum(1) >= 3
-    g["morning"] = np.where(am, np.log(_quiet(np.nanmedian, P15[:, 6:12], axis=1)), np.nan)
+    for nm, a, b in (("soon", 2, 6), ("later", 6, 12)):          # the first hours of a day = the hours after the forecast before it
+        g[nm] = np.where(np.isfinite(P15[:, a:b]).sum(1) >= (b - a) // 2, np.log(_quiet(np.nanmedian, P15[:, a:b], axis=1)), np.nan)
     late = np.isfinite(F[:, 18:]).sum(1) >= 3
     g["late"] = np.where(ok & late, np.log(_quiet(np.nanmedian, P15[:, 18:], axis=1)), g["price"]) - g["price"]
     g["late_units"] = np.where(ok & late, np.log(np.maximum(_quiet(np.nanmedian, U[:, 18:], axis=1), 1.0)), g["units"]) - g["units"]
@@ -140,7 +146,7 @@ def build_panel(hourly: Dict[int, pd.DataFrame], daily: Optional[pd.DataFrame] =
                 cfg: LabCfg = LabCfg()) -> Tuple[pd.DataFrame, List[str]]:
     """(one row per house, item and evening, the feature names). Columns: house, item_id, day, x_* (known that evening), price / ema25 (log gold), and per horizon h: y<h> (log change of
     the depth price), drop<h> / rise<h> (1 / 0), ret<h> (gold made per gold spent). A blank outcome = that day is not in the data."""
-    grids = {h: g for h, g in ((int(h), house_grid(hl, cfg.min_hours)) for h, hl in hourly.items()) if g is not None}
+    grids = {h: g for h, g in ((int(h), house_grid(hl, cfg.min_hours, cfg.anchor)) for h, hl in hourly.items()) if g is not None}
     if not grids:
         return pd.DataFrame(), []
     frames = {h: (pd.DataFrame(g["now"], index=g["days"], columns=g["items"]), pd.DataFrame(g["price"], index=g["days"], columns=g["items"])) for h, g in grids.items()}
@@ -172,6 +178,7 @@ def build_panel(hourly: Dict[int, pd.DataFrame], daily: Optional[pd.DataFrame] =
             X["other_gap"] = (N - Mn) - _roll(N - Mn, 14, "median", 5)
             X["other_r1"] = Mn - _lag(Md, 1)
             X["other_r3"] = Mn - _lag(Md, 3)
+        known = 1 if cfg.anchor == 0 or cfg.anchor >= 15 else 2    # a day's table is stored about 2 PM the next day, and its flags look 12 hours ahead
         dh = daily[(daily["house"] == h)] if daily is not None and len(daily) else pd.DataFrame()
         cost, trade = np.exp(N), np.exp(N) >= cfg.min_price
         if len(dh):
@@ -179,12 +186,11 @@ def build_panel(hourly: Dict[int, pd.DataFrame], daily: Optional[pd.DataFrame] =
             wide = lambda c: dh.pivot(index="_d", columns="item_id", values=c).reindex(index=days, columns=items).to_numpy(float)
             for c in DAILY_FEATURES:
                 if c in dh.columns:
-                    X[c] = _lag(wide(c), 1)                       # one day late: built with flags that look 12 hours ahead
+                    X[c] = _lag(wide(c), known)
             if "sold_low_day" in X:
                 X["sold_dev"] = np.log1p(X["sold_low_day"]) - _roll(np.log1p(X["sold_low_day"]), 7, "median", 4)
-            if "buy20" in dh.columns:
-                b = wide("buy20") * np.exp(g["now_floor"] - g["floor"])           # the day's cost of 20 units, moved to tonight's price; never less than tonight's depth price
-                cost = np.fmax(cost, b)
+            if {"buy20", "price_day"} <= set(dh.columns):        # what 20 units cost above the lowest listing (last known day), at tonight's price; never less than tonight's depth price
+                cost = np.fmax(cost, np.exp(g["now_floor"]) * np.fmax(_lag(wide("buy20") / wide("price_day"), known), 1.0))
             if "sold_low_day" in X:
                 trade = trade & (X["sold_low_day"] >= cfg.min_sold)
         age = np.where(np.isfinite(P).cumsum(0) > 0, np.isfinite(P).cumsum(0), np.nan)
@@ -209,7 +215,8 @@ def build_panel(hourly: Dict[int, pd.DataFrame], daily: Optional[pd.DataFrame] =
             out[f"rise{H}"] = np.where(np.isfinite(ahead_p), (ahead_p - N >= np.log(1 + cfg.move)).astype(float), np.nan)[r, c]
             sale = np.exp(_lag(g["floor"], -H)) * (1 - cut)
             out[f"ret{H}"] = (sale / cost - 1.0)[r, c]
-            out[f"morn{H}"] = (sale / (cost * np.exp(_lag(g["morning"], -1) - N)) - 1.0)[r, c]       # bought between 6 and noon the next morning instead
+            for nm in ("soon", "later"):                             # bought 2 to 6 / 6 to 12 hours after the forecast instead
+                out[f"{nm}{H}"] = (sale / (cost * np.exp(_lag(g[nm], -1) - N)) - 1.0)[r, c]
         parts.append(pd.DataFrame(out))
     panel = pd.concat(parts, ignore_index=True)
     return panel.sort_values(["day", "house", "item_id"]).reset_index(drop=True), names
@@ -296,7 +303,7 @@ def walk_forward(panel: pd.DataFrame, names: List[str], cfg: LabCfg = LabCfg(), 
             y, yc = np.clip(tr[f"y{H}"].to_numpy(), -2, 2), cal[f"y{H}"].to_numpy()
             r = test[["house", "item_id", "day", "price", "x_vol", "x_dev25"]].copy()
             r["week"] = b0
-            r["y"], r["ret"], r["morn"], r["trade"] = test[f"y{H}"], test[f"ret{H}"], test[f"morn{H}"], test["trade"]
+            r["y"], r["ret"], r["soon"], r["later"], r["trade"] = test[f"y{H}"], test[f"ret{H}"], test[f"soon{H}"], test[f"later{H}"], test["trade"]
             r["f_stay"] = 0.0
             r["f_middle"] = test["middle"] - test["price"]
             r["f_average"] = test["ema25"] - test["price"]
@@ -379,7 +386,7 @@ def grade_chance(r: pd.DataFrame, ev: str) -> dict:
 
 
 def grade_gold(r: pd.DataFrame, cfg: LabCfg = LabCfg(), when: str = "ret") -> pd.DataFrame:
-    """Each evening every method buys its favourite cases among the items that can be resold; what the gold became after the cut. when: ret = bought tonight, morn = the next morning. Returns are clipped at +200% so one freak sale cannot carry a method, and a method's result
+    """Each evening every method buys its favourite cases among the items that can be resold; what the gold became after the cut. when: ret = bought at once, soon = 2 to 6 hours later, later = 6 to 12. Returns are clipped at +200% so one freak sale cannot carry a method, and a method's result
     is the average of its DAYS, not of its cases."""
     r = r[r["trade"].astype(bool) & r[when].notna()]
     ret = r[when].clip(-1, 2)
@@ -475,8 +482,8 @@ def report(panel: pd.DataFrame, names: List[str], res: Dict[int, pd.DataFrame], 
             c = grade_chance(r, ev)
             out(f"  {text}: happened {c['rate']:.0%}; skill {c['skill']:+.1%}; the model's top tenth {c['top_rate']:.0%}")
             out("    said -> came true: " + ", ".join(f"{x.said:.0%} -> {x.came:.0%}" for x in c["table"].itertuples()))
-        for when, text in (("ret", "tonight"),) + ((("morn", "the next morning"),) if H > 1 else ()):
-            out(f"  in gold: buy {text} (20 units), sell {H} day(s) after tonight at the lowest listing, after the cut; items from {cfg.min_price:g}g seen selling {cfg.min_sold:g}+ a day")
+        for when, text in (("ret", "at once"), ("soon", "2 to 6 hours later"), ("later", "6 to 12 hours later")):
+            out(f"  in gold: buy {text} (20 units), sell {H} day(s) ahead at the lowest listing, after the cut; items from {cfg.min_price:g}g seen selling {cfg.min_sold:g}+ a day")
             for g in grade_gold(r, cfg, when).itertuples():
                 out(f"    {g.who:<29} {g.cases:>8,} trades: average {g.average:+6.1f}%, typical {g.typical:+6.1f}%, paid {g.paid:.0%}, good days {g.days_up:.0%}")
     H = 3 if 3 in res else list(res)[0]
