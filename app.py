@@ -3,7 +3,26 @@ Pick a ruleset, then an auction house; every tab shows that house (houses are ne
 
 Every estimate is shown as low - best - high with a confidence label. Nothing here is advice to buy; the ranges are the point.
 Click a row in the Market or Flips table to see that item's charts below it."""
+import importlib
 import os
+import sys
+
+
+def _fresh_files(names=("disenchant", "craft", "watch", "houseflip", "forever_lib", "lib")):
+    """Load the app's own files, again when one has changed since it was loaded (v0.7.85). After a merge Streamlit runs the new app.py at once but can keep the old copies of these in memory, and a
+    page that calls a function the new way then fails on the old one. In order: craft uses disenchant."""
+    for name in names:
+        f = os.stat(os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".py"))
+        stamp = (f.st_mtime_ns, f.st_size)
+        m = sys.modules.get(name)
+        if m is None:
+            m = importlib.import_module(name)
+        elif getattr(m, "_file_stamp", None) != stamp:
+            m = importlib.reload(m)
+        m._file_stamp = stamp
+
+
+_fresh_files()
 
 import craft as CR
 import disenchant as DE

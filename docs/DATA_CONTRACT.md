@@ -1379,3 +1379,6 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   - Its materials are charged once per batch of green gear only; before also for blue gear, which it does nothing for.
   - The other odds are kept: they fit at item levels 11 to 30 and 41 to 55, and for blues of 56+ (25 of 25 gave one Large Brilliant Shard). Hardly any data: greens 31 to 40 and 56+, blues under 56, epics.
     Without a Salvager the log gives slightly more than the app counts (1.62 against 1.5 where 1 or 2 are possible); not adopted, so values lean low.
+- v0.7.85 (Jan 1 2027) the app reloads its own files when they change (app.py: _fresh_files). Right after v0.7.84 was merged the Disenchant tab stopped with a TypeError: Streamlit ran the new app.py while the
+  old disenchant.py was still in memory (the page passed five values, the old function took four). Each run now compares every file's time and size with those it was loaded with, and loads it again when they
+  differ. No number changes.
