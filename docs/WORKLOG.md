@@ -5,13 +5,18 @@ Newest entry first. Each entry starts with what waits for the owner.
 ## Jan 1 2027 (daytime: everything merged and switched on)
 
 **Waiting for the owner**
-1. Merge `claude/disenchant-odds` (v0.7.84) soon: the live Disenchant tab values green weapons of item level 21 to 30 far too high (Precision Bow, Dire Wand, Firestarter, Battle Knife). Do not buy
-   those for disenchanting until it is merged. Nothing to run afterwards.
-   Two things only the game can tell, no rush: how many crystals an epic gives; and whether Devilcore Gauntlets or Girdle of Arcane Insight can be disenchanted at all (they would stand out, but they are
-   not in the game files and were never seen listed).
+1. Gear sales: may the app use the high count as "Sold/day" for gear, and stop calling it "at most"? The check against real trades says the low count misses most sales (below). Nothing is changed yet.
+   Two things only the game can tell, no rush: how many crystals an epic gives; and whether Devilcore Gauntlets or Girdle of Arcane Insight can be disenchanted at all.
 2. Retail is off, so the Cloudflare timers that start the retail jobs "Daily Data Compaction" and "Daily chain" can be removed whenever convenient; their runs now do nothing. Keep the ones
    for "Hourly Auction Extractor" and "Forever derive".
 3. Still open, no rush: should the app also list items to buy for resale? And should "either way" become "lean: buy now" for 7 days ahead when the chance is 50 to 70%?
+
+**Sales numbers checked against the owner's real trades** (`analysis/2027-01-01-sales-check`, branch `claude/sales-check`, no pull request yet)
+- Gear: the low count had 14% of 1,264 real purchases, the high count 47%. Both are too low; a third of the purchases were never in an hourly snapshot.
+- Commodities: cannot be settled, the owner's trades are too small a part of the market.
+- Runs on the owner's PC with a read-only key the owner made; the trades never left it. The first figure (51% never seen) was partly a matching mistake of mine and is corrected.
+- From the add-on's own logic, three ideas put to the owner, none built: profit per day, best items to start from, almost profitable crafts. Its lost-deposit cost is not worth copying.
+- Pull requests 10 (v0.7.83) and 11 (v0.7.84, corrected disenchant values) were merged at the owner's word.
 
 **Done, at the owner's request**
 - Merged pull requests 2, 3 and 4 into `main` (v0.7.75 to v0.7.77). All 1,205 tests passed on that exact code first. This was a one-time instruction: the owner still merges everything else.

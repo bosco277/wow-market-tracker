@@ -39,18 +39,11 @@ def test_each_listing_explains_one_purchase():
     assert m["low"].sum() == 1
 
 
-def hourly(extra):
-    """One item, 100 hours, 2 units sold in a usual hour, plus extra {hour: units}."""
-    s = np.array([2.0 + extra.get(k, 0) for k in range(100)])
-    return pd.DataFrame({"item_id": 1, "t0": T + np.arange(100) * H, "t1": T + np.arange(1, 101) * H, "sold_low": 0.0, "sold_est": s / 2, "sold_high": s}).astype({"t0": "datetime64[ns]", "t1": "datetime64[ns]"})
-
-
-def test_capture_counts_only_what_is_above_the_usual_hour():
-    ev = trades([("buy", T + 10.5 * H, 1, 20, 1.0, False), ("buy", T + 20.5 * H, 1, 20, 1.0, False)])
-    c = S.capture(ev, hourly({10: 20, 20: 10}))
-    assert c["units"] == 40 and c["hours"] == 2
-    assert abs(c["sold_high"]["share"] - 0.75) < 1e-9 and c["sold_low"]["share"] == 0 and c["sold_low"]["missed"] == 1
-    assert S.chance(ev, hourly({10: 20, 20: 10}))["sold_high"]["share"] == 0
+def test_the_uncertainty_comes_from_whole_days():
+    day = np.repeat([1, 2, 3, 4], 25)
+    lo, hi = S.spread(day, lambda i: np.repeat([0.0, 0.0, 1.0, 1.0], 25)[i].mean())
+    assert lo <= 0.25 and hi >= 0.75                                   # four days that agree within themselves say little
+    assert np.allclose(S.spread(day, lambda i: 0.5), 0.5)
 
 
 def test_the_house_is_found_by_its_prices():
@@ -69,7 +62,7 @@ class Mem:
 
     def list(self, prefix):
         from engine.loader import ObjectInfo
-        return [ObjectInfo(k, len(v)) for k, v in sorted(self.files.items()) if k.startswith(prefix)]
+        return [ObjectInfo(k, len(v)) for k, v in sorted(self.files.items()) if k.startswith(prefix.rstrip("/") + "/")]      # the path of a file lists nothing, as on Hugging Face
 
     def read_range(self, key, start, end):
         return self.files[key][start:end]
@@ -109,5 +102,5 @@ def test_the_whole_run_on_a_made_up_house(tmp_path, monkeypatch, capsys):
     code = S.main([str(lua), "--house", "110", "--cache", str(tmp_path / "c")])
     out = capsys.readouterr().out
     assert code == 0, out
-    assert "what we called them: left 100%" in out and "in the low count 100%" in out
-    assert "sold_low  sees 100% of the units" in out, out
+    assert "what we called them: left 100%" in out and "in the low count: 100%" in out
+    assert "sold_low  rises by 100% of the units" in out and "at other times 0%" in out, out

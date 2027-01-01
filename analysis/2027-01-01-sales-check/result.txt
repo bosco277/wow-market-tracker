@@ -1,0 +1,31 @@
+### gear, real buys one at a time: 1,264 pieces, 76 items, 20 days (32 trades of several pieces left out)
+  what we called them: never seen 34%, relisted 24%, left 24%, ran out 14%, up 4%, still up 1%
+  in the low count: 14% (90% range 8% to 21%); the same at other times, by luck: 2%
+  in the high count: 47% (90% range 40% to 53%); the same at other times, by luck: 9%
+  hours the matched ones had been seen listed: middle 1
+
+### gear, real sales one at a time: 50 pieces, 13 items, 16 days (0 trades of several pieces left out)
+  what we called them: relisted 42%, ran out 32%, never seen 16%, still up 6%, left 4%
+  in the low count: 4% (90% range 0% to 12%); the same at other times, by luck: 0%
+  in the high count: 40% (90% range 25% to 58%); the same at other times, by luck: 10%
+  hours the matched ones had been seen listed: middle 2
+
+### commodities, real buys: 704 in 646 item-hours; the owner's units are 0.02% of all sales we count for these items
+  sold_low  rises by 44% of the units (90% range 38% to 50%); at other times 42%
+  sold_est  rises by 50% of the units (90% range 39% to 59%); at other times 47%
+  sold_high rises by 52% of the units (90% range 41% to 62%); at other times 46%
+
+### commodities, real sales: 605 in 524 item-hours; the owner's units are 0.05% of all sales we count for these items
+  sold_low  rises by 56% of the units (90% range 37% to 68%); at other times 27%
+  sold_est  rises by 60% of the units (90% range 43% to 72%); at other times 29%
+  sold_high rises by 62% of the units (90% range 35% to 83%); at other times 50%
+
+### commodities, real expireds: 277 in 271 item-hours; the owner's units are 0.02% of all sales we count for these items
+  sold_low  rises by 21% of the units (90% range 13% to 31%); at other times 29%
+  sold_est  rises by 39% of the units (90% range 23% to 53%); at other times 34%
+  sold_high rises by 47% of the units (90% range 33% to 60%); at other times 41%
+
+### commodities, real removeds: 204 in 165 item-hours; the owner's units are 0.03% of all sales we count for these items
+  sold_low  rises by 16% of the units (90% range 11% to 23%); at other times 25%
+  sold_est  rises by 23% of the units (90% range 16% to 30%); at other times 32%
+  sold_high rises by 23% of the units (90% range 18% to 30%); at other times 40%

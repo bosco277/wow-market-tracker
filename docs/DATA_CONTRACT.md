@@ -1379,3 +1379,6 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   - Its materials are charged once per batch of green gear only; before also for blue gear, which it does nothing for.
   - The other odds are kept: they fit at item levels 11 to 30 and 41 to 55, and for blues of 56+ (25 of 25 gave one Large Brilliant Shard). Hardly any data: greens 31 to 40 and 56+, blues under 56, epics.
     Without a Salvager the log gives slightly more than the app counts (1.62 against 1.5 where 1 or 2 are possible); not adopted, so values lean low.
+- MEASURED Jan 1 2027, no version, nothing in the app changed: gear sales counts against the owner's real trades (analysis/2027-01-01-sales-check). sold_low_day had 14% of 1,264 real purchases (90% range 8 to
+  21%), sold_high_day 47% (40 to 53%); 34% were in no hourly snapshot. So sold_high_day is NOT an upper bound. How many taken-down listings it includes is unknown, so no scale factor is derived.
+  Commodity sales could not be tested: the trades are 0.02 to 0.05% of the sales counted.
