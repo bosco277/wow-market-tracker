@@ -7,7 +7,8 @@
 For each house it loads that house's hourly commodity snapshots (never pooled with another house), runs engine.derive.derive with Forever settings, and adds
 the latest order book by price level (book_now, for the House flips tab). Stored in the Forever dataset, one folder per house:
     engine/h<house>/items.parquet, item_hourly.parquet, profile.parquet, flips.parquet, shelves.parquet, calibration.parquet,
-                    calibration_history.parquet (this run appended), book_now.parquet
+                    calibration_history.parquet (this run appended), book_now.parquet,
+                    gear_now.parquet (v0.7.81: the newest listings of gear that recipes make or use, engine/forevergear.py)
     engine/houses.json   which houses were built, when, and their labels (ruleset, faction, confirmed or not) from engine/forevertables.py
 One commit per house as it is built, then the houses list (v0.7.51: an upload failure loses that house only). It reads only the Forever dataset (HF_TOKEN; no Blizzard calls) and never deletes anything.
 Sales figures are LOWER BOUNDS: a listing posted and sold inside one hour is in no snapshot.
@@ -30,6 +31,7 @@ import pandas as pd  # noqa: E402
 
 from engine import __version__ as ENGINE_VERSION  # noqa: E402
 from engine import forever as FV  # noqa: E402
+from engine import forevergear as G  # noqa: E402
 from engine import forevertables as T  # noqa: E402
 from engine.derive import DeriveConfig, DeriveInputs, derive, derive_inputs, extend_inputs  # noqa: E402
 from engine.loader import HFStore  # noqa: E402
@@ -89,6 +91,11 @@ def house_labels(houses) -> dict:
     """{house: {ruleset, faction, confidence}} from the code's house map (so a confirmed house never shows as unverified because a stored copy is old)."""
     m = T.house_map()["houses"]
     return {str(h): {k: m.get(str(h), {}).get(k) for k in ("ruleset", "faction", "confidence")} for h in houses}
+
+
+def gear_ids(store) -> set:
+    """The items recipes make or use (for gear_now); empty when the recipe tables are not stored."""
+    return G.craft_ids(*(T.from_csv_gz(FT.read_key(store, T.KEYS[k]), k) for k in ("recipes", "reagents")))
 
 
 def item_names(store) -> dict:
@@ -303,6 +310,7 @@ def run(args, store, now=None, base_reader=None, commit=FT.hf_commit, pack_reade
     out("")
     out("### 1 houses")
     out(f"  {'house':>5} {'snapshots':>9}  {'first (ET)':<11} {'last (ET)':<11} {'items':>6} {'High':>5} {'Med':>5} {'Low':>5} {'flips':>6} {'shelves':>7} {'book items':>10} {'from packs':>10} {'run':>9} {'load s':>6} {'calc s':>6}")
+    crafted, suffixes = gear_ids(store), G.suffix_names()
     mode = getattr(args, "mode", "full") or "full"
     now_naive = pd.Timestamp(now).tz_convert(None) if pd.Timestamp(now).tzinfo is not None else pd.Timestamp(now)
     cache_dir = getattr(args, "cache_dir", None)
@@ -381,6 +389,14 @@ def run(args, store, now=None, base_reader=None, commit=FT.hf_commit, pack_reade
                 # shelves and flips are stored even when empty (v0.7.60), so an old file cannot keep showing shelves that are gone
                 if df is not None and (len(df) or k in ("shelves", "flips")):
                     mine[key_for(h, k)] = to_bytes(df)
+            if crafted:                              # the newest gear listings (v0.7.81); a problem here costs the house's gear prices only, and the run is marked failed so it is reported
+                try:
+                    gn = G.newest(store, FV.source_name(h, False), now, crafted, suffixes)
+                    if len(gn):
+                        mine[key_for(h, "gear_now")] = to_bytes(gn)
+                except Exception as e:
+                    code = 1
+                    out(f"        gear listings: FAILED, the stored ones stay: {cause(e)}")
             files.update(mine)
             built[h] = str(pd.Timestamp(last_ts))
             if save:                                 # each house is stored as soon as it is built: an upload failure loses that house only

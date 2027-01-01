@@ -1331,3 +1331,25 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   - No better model found: 7 days ahead a recent average equals the model on retail (0.83 to 0.87 against 0.83 to 0.85 of "no change"), not on Forever (0.84 to 0.85 against 0.80 to 0.81).
   - How: tools/forever_forecast_lab.py --market retail (box `market` in the workflow). Reads engine/hourly/, item_daily and item_groups of the retail dataset; report only. Missing there: other houses,
     buy20, active_share; sold_day stands in for sold_low_day. Full numbers: analysis/2027-01-01-retail-hint-check.
+* v0.7.80 (Jan 1 2027): WHAT THE REGULAR AUCTIONS (GEAR) HOLD. A report only: nothing is stored and nothing in the app changes.
+  - tools/forever_gear_report.py + engine/forevergear.py, started from "Forever health check" with report = gear (boxes: houses, days). Reads the packed days; a listing is followed by its auction id.
+  - Coverage: 952 of the 1,786 crafted products without a commodity price were listed within 7 days; a big house has about 880 up at a time, typically about 20 copies, the second cheapest at the same price.
+  - Identity of an item for pricing: item id + bonus numbers. Modifier 28 (content tuning) and `context` are ignored: variant_key includes them and so splits one item into dozens of versions.
+  - engine/forever_suffixes.csv: bonus number -> suffix name, from Forever's client (ItemBonus type 5 -> ItemNameDescription, build 1.60.1.71619). 1,621 items carry a suffix, 30% of listings, almost
+    none crafted. The dearest suffix typically costs 4.9x the cheapest.
+  - Sales: listings with over two hours left leave at the cheapest price 16 to 17% an hour (5% with no identical listing following), at dearer prices 0.5 to 1%. So a sale is best read as "left early while at the
+    cheapest price", with a low and a high count. The last two hours cannot be read.
+  - Full numbers: analysis/2027-01-01-gear-auctions.
+* v0.7.81 (Jan 1 2027): GEAR PRICES IN THE CRAFTING TAB, as agreed with the owner.
+  - New tables, one per house. engine/h<house>/gear_daily.parquet: item_id, day (US Eastern), hours listed, price_day (middle of the hourly lowest listing), units_day, sold_low_day, sold_high_day.
+    engine/h<house>/gear_now.parquet: the newest listings by price level, columns as book_now. Only items recipes make or use, without a random suffix, listings with a buyout.
+  - gear_daily: built by tools/forever_gear.py, last step of "Forever daily tables" (box gear: yes / only / no), from the packed days plus today's first hourly files. Rebuilds 8 whole days, keeps older ones.
+    gear_now: stored by every derive run (full and quick) that finds a new hour. A problem with it marks the run failed but the other tables are stored.
+  - Sales: sold_low_day = left with over two hours to go, no cheaper listing stayed behind, others did, no identical listing followed. sold_high_day adds those followed by an identical listing, and last copies.
+    Listings that left although a cheaper one stayed count as taken down. Sales in the last two hours are in neither.
+  - craft.with_gear / book_with_gear add gear to the history and the order book; commodities always win, so no other recipe's numbers change (tested). Gear listings over 3 hours behind the book are not "now".
+    Rules are the usual ones: 12+ hours listed for a day to count, lowest listing less the cut, the better of auction house and vendor.
+  - New column "Gear sold/day, at most (units)" (blank for everything else); "Sold/day (units)" holds the low count for gear. A suggested batch of gear is at most the low count of one day, at least 1; the
+    player's own batch number is not touched.
+  - Effect on all 12 houses: analysis/2027-01-01-gear-prices. In the big houses 490 to 537 gear recipes make a typical profit; 298 to 326 of those sell 1+ a day at the low count.
+  - Not in it: gear with a random suffix (Watch list, later), vendor flips of gear (worth 1 to 4 gold per house), gear on the Market and Buy targets tabs.

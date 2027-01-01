@@ -100,7 +100,7 @@ Cloudflare Worker (owner's) ──dispatch──> "Hourly Auction Extractor" (Fo
   "Forever daily tables"   daily 18:30 UTC  (FOREVER_DAILY_BUILD=yes)    daily/d_YYYY-MM-DD.csv.gz + hourly/h<house>/h_YYYY-MM-DD.parquet
         └─ buy step  (tools/forever_buy.py, after a saving run)          engine/h<house>/buy_{targets,calibration,when,meta}.parquet + post_when.parquet
   "Forever derive"  full: daily, dispatched by the Cloudflare Worker "forever-derive" (cron 12:40 UTC)
-                    quick: after every Forever fetch (v0.7.75)          engine/h<house>/*.parquet (items, shelves, flips, calibration, book_now, ...)
+                    quick: after every Forever fetch (v0.7.75)          engine/h<house>/*.parquet (items, shelves, flips, calibration, book_now, gear_now, ...)
   "Forever tables"         daily (FOREVER_TABLES_DAILY=yes)              tables/forever_{items,recipes,reagents}.csv.gz + meta (Forever static data)
   "Forever craft times"    manual                                        tables/forever_craft_times.csv.gz (cast/cooldown per recipe, Forever client)
   "Forever forecasts"      midnight, 6, noon, 18 ET (FOREVER_FORECAST_BUILD=yes)   engine/h<house>/forecast_{now,ledger}.parquet
@@ -153,6 +153,7 @@ copies match. Most jobs are **report-only unless `save = yes`**, and the report 
 | `engine/forever.py` | Loading snapshots (pack-aware), retries, scrubbing |
 | `engine/foreverpack.py` | Copy-only ledger packs (round-trip check before storing, sha256 read-back after) |
 | `engine/foreverdaily.py` | Daily tables, hourly history, gold-in-play outlier filter |
+| `engine/forevergear.py` | Gear (single auctions): following listings, suffix names, daily prices and estimated sales (`gear_daily`), newest listings (`gear_now`) |
 | `engine/derive.py` | Derive (full / quick with the Actions cache) |
 | `engine/targets.py` | Buy targets (tiers good / great / steal; calibrated chances; `ordered_chances`) |
 | `engine/postwhen.py` | "When to post": best hour / weekday, learned on one half of the days, graded on the other |
@@ -199,7 +200,8 @@ copies match. Most jobs are **report-only unless `save = yes`**, and the report 
 - **Batch.** Suggested by default: keep adding crafts while the next craft's reagents cost less than it sells for, at current listings.
   - The sales cap is optional and off by default.
   - Days to sell is always shown.
-- **Table columns (17):** typical and "now, one craft" are kept strictly apart; "Batch profit now" is separate.
+- **Gear** (v0.7.81) is priced from its own tables, `gear_daily` and `gear_now`. Its sales are a low and a high estimate; suggested batches are held to the low one.
+- **Table columns (18):** typical and "now, one craft" are kept strictly apart; "Batch profit now" is separate.
 - **Filters:** money-losers are shown by default, sorted to the bottom. The sales filter removes blank rows unless "Keep crafts sold to a vendor" is
   ticked.
 - **Vendor flips:** items listed under what a vendor pays.
@@ -242,7 +244,7 @@ Not yet fed by Forever data.
 
 1. **Phase 2 (agreed, not built):**
    1. **Gear and regular auctions in the data.**
-      - Crafted gear is about 600 unpriced recipes and is only priced through its vendor price today.
+      - Done for crafted gear (v0.7.81). Left: gear with random suffixes on the Watch list, one price per suffix (30% of listings; names in `engine/forever_suffixes.csv`).
       - Confirmed: the hourly snapshots and the packs hold regular auctions, with `bonus_lists` and `modifiers` kept.
       - Check whether random suffixes ("of the Bear") are in the data.
    2. **Sign-in with saved per-person watch lists** (Streamlit login).

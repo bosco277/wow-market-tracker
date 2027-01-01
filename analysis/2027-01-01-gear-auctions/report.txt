@@ -1,0 +1,181 @@
+### forever gear report
+run at 2027-01-01 17:10 UTC; houses 110, 111, 113, 114, 116, 117, 119, 120, 121, 123, 124, 125; the newest 3 packed days; REPORT ONLY (this job cannot store anything)
+2,311 recipes name what they make; 520 make something that was traded as a commodity these days; 1,791 do not (1,786 different products, 1,514 of them weapons or armor)
+
+### 1 the market, newest snapshot read
+  house snapshots last (ET)   listings  items weapon/armor bid only stacks versions/item 2+ versions
+    110        71 12-31 18:15  152,022  6,095          67%       0%     0%          7.02         53%   (3,375,650 runs, 1,738,038 listings, 6 s)
+    111        71 12-31 18:15  179,476  6,157          70%       0%     0%          7.81         52%   (3,777,132 runs, 1,971,350 listings, 7 s)
+    113        71 12-31 18:15  176,943  6,025          63%       0%     0%          7.84         54%   (3,545,599 runs, 1,823,448 listings, 8 s)
+    114        71 12-31 18:15  181,326  6,124          71%       0%     0%          8.12         53%   (3,765,724 runs, 1,987,187 listings, 9 s)
+    116        71 12-31 18:15   11,742  2,822          45%       0%     0%          1.55         29%   (240,573 runs, 112,482 listings, 2 s)
+    117        71 12-31 18:15   18,608  3,668          53%       0%     0%          1.85         37%   (389,190 runs, 184,697 listings, 1 s)
+    119        71 12-31 18:15   38,432  5,143          67%       0%     0%          2.71         45%   (761,499 runs, 364,887 listings, 2 s)
+    120        71 12-31 18:15   30,899  4,525          60%       0%     0%          2.40         44%   (524,753 runs, 236,437 listings, 2 s)
+    121        71 12-31 18:15      740    466          51%       0%     0%          1.07          6%   (12,794 runs, 5,629 listings, 1 s)
+    123        71 12-31 18:15   34,797  4,918          63%       0%     0%          2.61         45%   (678,223 runs, 318,169 listings, 2 s)
+    124        71 12-31 18:15   37,302  4,963          58%       0%     0%          2.65         47%   (687,235 runs, 322,116 listings, 2 s)
+    125        71 12-31 18:15      681    366          37%       0%     0%          1.04          4%   (17,084 runs, 7,132 listings, 1 s)
+  (214 MB read)
+
+### 2 versions: are random suffixes and the like in the data?
+  other fields seen on an item: context (470,554 versions)
+  modifier types seen: 28 (431,738)
+  129 different bonus numbers seen; most used: 12718 (26,545), 12720 (25,704), 12729 (25,697), 12731 (24,779), 12730 (24,391), 12719 (24,366), 12727 (19,932), 12721 (19,850), 12722 (19,810), 12728 (19,574), 12733 (19,278), 12732 (19,144), 12751 (18,977), 12723 (18,581), 12724 (18,523), 12752 (18,400), 12725 (17,367), 12726 (17,305), 12745 (16,526), 12741 (15,472), 12743 (15,265), 12744 (15,248), 12742 (15,140), 12735 (15,077), 12746 (14,627)
+  23,907 house-items have 2+ versions listed with a price: the dearest version typically costs 1.4x the cheapest
+  of these, 53% differ in their bonus numbers, 89% in their modifiers
+  items with the most versions in one house (bonus numbers / modifiers, lowest price):
+    Medicine Staff (item 4575, Weapon, house 114): 77 versions
+            0.15g  bonus [12759]  modifiers []
+            0.15g  bonus [12741]  modifiers []
+            0.15g  bonus [12742]  modifiers [[28, 5254]]
+            0.15g  bonus [12740]  modifiers [[28, 5249]]
+            0.15g  bonus [12752]  modifiers [[28, 5240]]
+            0.15g  bonus [12740]  modifiers [[28, 5254]]
+    Bandit Cloak (item 9779, Armor, house 114): 74 versions
+            0.03g  bonus [12724]  modifiers [[28, 5249]]
+            0.03g  bonus [12719]  modifiers [[28, 5249]]
+            0.03g  bonus [12743]  modifiers []
+            0.03g  bonus [12743]  modifiers []
+            0.03g  bonus [12730]  modifiers []
+            0.04g  bonus [12736]  modifiers []
+    Barbed Club (item 15222, Weapon, house 114): 74 versions
+            0.12g  bonus [12723]  modifiers []
+            0.12g  bonus [12723]  modifiers [[28, 5254]]
+            0.12g  bonus [12744]  modifiers [[28, 5249]]
+            0.12g  bonus [12728]  modifiers []
+            0.12g  bonus [12726]  modifiers []
+            0.12g  bonus [12743]  modifiers []
+    Quicksilver Pendant (item 12026, Armor, house 111): 74 versions
+            1.64g  bonus [12752]  modifiers [[28, 5239]]
+            1.64g  bonus [12746]  modifiers [[28, 5248]]
+            1.64g  bonus [12738]  modifiers [[28, 5251]]
+            1.64g  bonus [12729]  modifiers [[28, 4550]]
+            1.65g  bonus [12737]  modifiers [[28, 5239]]
+            1.65g  bonus [12737]  modifiers [[28, 5251]]
+    Dervish Gloves (item 6605, Armor, house 111): 73 versions
+            0.16g  bonus [12743]  modifiers [[28, 6874]]
+            0.16g  bonus [12719]  modifiers [[28, 5242]]
+            0.16g  bonus [12730]  modifiers [[28, 5250]]
+            0.16g  bonus [12750]  modifiers [[28, 5242]]
+            0.16g  bonus [12725]  modifiers [[28, 4512]]
+            0.16g  bonus [12743]  modifiers [[28, 6874]]
+    High Councillor's Cloak (item 10138, Armor, house 111): 72 versions
+            1.56g  bonus [12751]  modifiers [[28, 5238]]
+            1.56g  bonus [12718]  modifiers [[28, 7566]]
+            1.60g  bonus [12724]  modifiers []
+            1.66g  bonus [12725]  modifiers [[28, 5248]]
+            1.66g  bonus [12748]  modifiers [[28, 5239]]
+            1.66g  bonus [12748]  modifiers []
+    Barbaric Battle Axe (item 3195, Weapon, house 114): 70 versions
+            0.14g  bonus [12742]  modifiers []
+            0.14g  bonus [12741]  modifiers []
+            0.14g  bonus [12744]  modifiers [[28, 5249]]
+            0.14g  bonus [12743]  modifiers [[28, 5256]]
+            0.14g  bonus [12719]  modifiers []
+            0.14g  bonus [12918]  modifiers []
+    Bard's Trousers (item 6553, Armor, house 111): 69 versions
+            0.05g  bonus [12719]  modifiers [[28, 7000]]
+            0.05g  bonus [12741]  modifiers []
+            0.05g  bonus [12742]  modifiers []
+            0.05g  bonus [12730]  modifiers []
+            0.05g  bonus [12742]  modifiers [[28, 5240]]
+            0.05g  bonus [12741]  modifiers [[28, 5256]]
+  crafted products with 2+ versions listed: 28: Fine Leather Cloak, Red Linen Shirt, Gemmed Copper Gauntlets, Fine Leather Belt, Shadow Goggles, Wild Leather Shoulders, Wild Leather Vest, Wild Leather Leggings, Wild Leather Boots, Wild Leather Helmet, Wild Leather Cloak, Shadoweave Robe
+  SUFFIXES by name: 1,621 items carry one; 49 different suffixes; 30% of all listings; 1% of them on crafted products
+  an item listed with 2+ suffixes: the dearest suffix typically costs 4.9x the cheapest (a tenth of items 20x or more)
+  cheapest price against the same item's middle suffix: of Shadow Wrath 10.0x, of Frozen Wrath 3.3x, of Magic 1.9x, of Fiery Wrath 1.8x, of the Tiger 1.8x, of Healing 1.6x, of Holy Wrath 1.4x, of the Knight 1.4x ... of Nature Protection 0.8x, of Eluding 0.8x, of Arcane Protection 0.8x, of Concentration 0.7x, of Regeneration 0.6x
+
+### 2b listed under what a vendor pays, newest snapshot
+    110  3,862 listings (214 of them crafted products): buy all for 1,889.53g, a vendor pays 2.03g more
+    111  4,336 listings (1,008 of them crafted products): buy all for 2,219.15g, a vendor pays 4.06g more
+    113  2,791 listings (349 of them crafted products): buy all for 1,775.47g, a vendor pays 1.17g more
+    114  2,515 listings (564 of them crafted products): buy all for 1,516.78g, a vendor pays 0.85g more
+    116      0 listings (0 of them crafted products): buy all for 0.00g, a vendor pays 0.00g more
+    117      1 listings (0 of them crafted products): buy all for 1.48g, a vendor pays 0.00g more
+    119      0 listings (0 of them crafted products): buy all for 0.00g, a vendor pays 0.00g more
+    120      6 listings (0 of them crafted products): buy all for 0.55g, a vendor pays 0.01g more
+    121      0 listings (0 of them crafted products): buy all for 0.00g, a vendor pays 0.00g more
+    123      0 listings (0 of them crafted products): buy all for 0.00g, a vendor pays 0.00g more
+    124      0 listings (0 of them crafted products): buy all for 0.00g, a vendor pays 0.00g more
+    125      2 listings (0 of them crafted products): buy all for 0.60g, a vendor pays 0.22g more
+
+### 3 recipes that would get a price
+  951 of the 1,786 unpriced products were listed in at least one house; 813 of the 1,514 weapons and armor
+  house listed now listed at all up half the time typical n up 2nd cheapest daily move likely sold 1+/day  1+/week
+    110        873           918              892           19          +0%         7%                660      809
+    111        881           918              891           21          +0%         8%                688      827
+    113        880           925              893           18          +0%         8%                685      824
+    114        886           912              894           22          +0%         7%                694      813
+    116        309           649              240            2          +0%         8%                220      390
+    117        429           730              424            2          +0%        11%                265      492
+    119        708           784              722            7          +0%         8%                466      646
+    120        637           743              654            5          +0%         8%                412      577
+    121         70           190               16            2          +0%         0%                 29       70
+    123        674           778              678            6          +0%         7%                455      645
+    124        694           797              705            5          +0%         7%                416      626
+    125         27           184               18            1          +0%         0%                 32       72
+  '2nd cheapest' = how far the second cheapest listing typically sits above the cheapest; 'daily move' = typical change of the day's middle lowest price
+  crafted products that likely sell most, all houses together (likely sales a day, typical lowest price, houses):
+    Green Iron Bracers                        1422.6/day       0.15g  10 houses
+    Hillman's Shoulders                       1205.2/day       0.17g  12 houses
+    Embossed Leather Gloves                   1169.0/day       0.02g  11 houses
+    Runecloth Belt                            1114.6/day       1.19g  11 houses
+    Lesser Mana Oil                           1048.3/day       0.36g  11 houses
+    Rough Bronze Leggings                     1000.0/day       0.07g  11 houses
+    Runecloth Shoulders                        969.2/day       3.11g  10 houses
+    Nightscape Headband                        949.3/day       0.48g  11 houses
+    Wizard Oil                                 946.9/day       1.49g  12 houses
+    Wicked Leather Gauntlets                   942.9/day       1.19g  11 houses
+    Azure Silk Hood                            916.8/day       0.17g  10 houses
+    Woolen Cape                                907.0/day       0.04g  10 houses
+    Heavy Mithril Gauntlet                     903.6/day       0.46g  12 houses
+    Guardian Gloves                            887.4/day       0.19g  12 houses
+    Nightscape Pants                           851.9/day       1.12g  10 houses
+    Hillman's Leather Gloves                   785.7/day       0.16g  10 houses
+    Runecloth Gloves                           741.4/day       1.35g  10 houses
+    Runecloth Cuffs                            695.4/day       1.95g  10 houses
+    Fine Leather Belt                          687.3/day       0.04g  12 houses
+    Black Mageweave Gloves                     627.8/day       0.50g  10 houses
+    Double-Stitched Woolen Shoulders           616.3/day       0.07g  10 houses
+    Runecloth Headband                         601.8/day       1.99g  10 houses
+    Dark Leather Cloak                         581.5/day       0.07g  10 houses
+    Fine Leather Boots                         537.2/day       0.05g  9 houses
+    Golden Scale Bracers                       535.2/day       0.20g  11 houses
+  never listed: 835 products (Armor 645, Weapon 56, Consumable 55, Trade Goods 29, Miscellaneous 27, unknown 11, Container 6, Quest 2)
+
+### 4 what becomes of a listing (only listings seen from their start)
+  time left, as Blizzard writes it: MEDIUM (3,225,524), SHORT (2,550,454), LONG (2,314,828), VERY_LONG (980,766)
+  everything                  7,327,216 ended: left early and not reposted (likely sold) 15%, reposted 18%, ran out 65%, unclear 2%
+  weapons and armor           4,852,104 ended: left early and not reposted (likely sold) 18%, reposted 15%, ran out 65%, unclear 2%
+  unpriced crafted products   2,091,541 ended: left early and not reposted (likely sold) 10%, reposted 24%, ran out 64%, unclear 2%
+  'likely sold' still holds listings their owner took down for good; what was posted and sold between two snapshots is in no snapshot.
+
+### 5 is it buying? share of listings gone by the next snapshot (about an hour), by price
+  what                     time left  place     listing-hours    gone  reposted
+  crafted, no price today  LONG       alone            29,939   45.1%     54.9%
+  crafted, no price today  LONG       cheapest      2,619,715    5.0%     12.4%
+  crafted, no price today  LONG       dearer        4,872,158    0.1%      1.0%
+  crafted, no price today  MEDIUM     alone            25,792  100.0%      0.0%
+  crafted, no price today  MEDIUM     cheapest        815,766   43.2%      0.0%
+  crafted, no price today  MEDIUM     dearer        1,356,829   36.3%      0.0%
+  crafted, no price today  SHORT      alone            17,803  100.0%      0.0%
+  crafted, no price today  SHORT      cheapest        159,517  100.0%      0.0%
+  crafted, no price today  SHORT      dearer          474,149  100.0%      0.0%
+  crafted, no price today  VERY_LONG  alone            11,952   51.3%     48.7%
+  crafted, no price today  VERY_LONG  cheapest      1,214,369    4.8%     10.7%
+  crafted, no price today  VERY_LONG  dearer        2,443,673    0.0%      0.5%
+  gear with a suffix       LONG       alone           244,964   83.7%     16.3%
+  gear with a suffix       LONG       cheapest      6,373,864    3.1%      1.2%
+  gear with a suffix       LONG       dearer        2,703,282    0.1%      0.4%
+  gear with a suffix       MEDIUM     alone           283,850  100.0%      0.0%
+  gear with a suffix       MEDIUM     cheapest      1,209,185   21.7%      0.0%
+  gear with a suffix       MEDIUM     dearer          765,873   34.8%      0.0%
+  gear with a suffix       SHORT      alone           241,524  100.0%      0.0%
+  gear with a suffix       SHORT      cheapest        203,674  100.0%      0.0%
+  gear with a suffix       SHORT      dearer          268,818  100.0%      0.0%
+  gear with a suffix       VERY_LONG  alone           120,905   84.3%     15.7%
+  gear with a suffix       VERY_LONG  cheapest      2,966,413    3.2%      1.2%
+  gear with a suffix       VERY_LONG  dearer        1,344,165    0.1%      0.2%
+  if the cheapest go much faster than the dearer ones, the difference is buyers; the dearer ones' rate is the background of listings taken down (or, with MEDIUM and SHORT left, run out)
+77 s in all.
