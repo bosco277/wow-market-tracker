@@ -1299,3 +1299,14 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
         trade makes only +2 to 6%, and 6 to 12 hours later it LOSES 3 to 7%. 1-day trades lose unless bought at once. Assumes every unit sells at that day's lowest listing.
   - What it leans on: distance from the recent average and the 7-day middle, the price on the other houses, height above the 14-day low. Stock and sales add little.
   - So: forecasts are worth showing, but only fresh ones. A forecast that is half a day old is worth little.
+* v0.7.77 (Jan 1 2027): FORECASTS IN THE APP. Needs the repository variable FOREVER_FORECAST_BUILD = yes; until then the app looks as before.
+  - engine/foreverforecast.py + tools/forever_forecast.py (workflow "Forever forecasts", report-only unless save = yes). The models are the lab's own (forecastlab.fit_block; a test checks
+    that the job, knowing nothing of the future, makes exactly the lab's forecast). Made at midnight, 6, noon and 18 US Eastern; started by tools/forever_clock.py at 05:00, 11:00, 17:00
+    and 23:00 UTC (an hour later by the clock in summer). Trains in the run, keeps no model. History from hourly/, the newest hours straight from the snapshots. A house whose newest
+    reading is over 3 hours older than the forecast hour gets no new forecast.
+  - engine/h<house>/forecast_now.parquet: item_id, horizon (1, 3, 7), made_at, price_now, guess, lo50, hi50, lo80, hi80, p_cheaper, p_higher. Prices are p15 (gold), not the lowest listing.
+  - engine/h<house>/forecast_ledger.parquet: every MIDNIGHT forecast ("model", and "naive" = stays put), never rewritten, graded when its days are over, 90 days kept. lib.LEDGER_COLUMNS plus
+    p_cheaper, p_higher and what came of them (cheaper, higher). `actual` is the day's median p15.
+  - App: the Forecasts tab starts with the newest forecast of every item (chances, guess, 80% range, and "If you need it": wait for 10% off from an 80% chance, buy now under 50%, else either way); the record and
+    its scoreboard follow. Item details draw the newest forecast on the price chart and state the chances. A forecast over 9 hours old is marked out of date.
+  - Not shown on purpose: "buy this to resell" picks. They only paid when bought within hours of the forecast, and the test assumes everything sells at the lowest listing.

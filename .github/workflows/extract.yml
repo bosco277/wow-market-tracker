@@ -29,6 +29,7 @@ jobs:
           FOREVER_COMPACT_BUILD: ${{ vars.FOREVER_COMPACT_BUILD }}
           FOREVER_TABLES_DAILY: ${{ vars.FOREVER_TABLES_DAILY }}
           FOREVER_DAILY_BUILD: ${{ vars.FOREVER_DAILY_BUILD }}
+          FOREVER_FORECAST_BUILD: ${{ vars.FOREVER_FORECAST_BUILD }}
         run: python3 tools/forever_clock.py
 
   extract-data:

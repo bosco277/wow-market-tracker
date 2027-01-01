@@ -1,4 +1,4 @@
-"""Forever's clock (v0.7.75): starts the once-a-day Forever jobs on time.
+"""Forever's clock (v0.7.75): starts the daily Forever jobs on time.
 
 GitHub's own timers start jobs hours late or not at all (the daily tables, set for 18:47 UTC, started between 22:00 and 02:00). The owner's Cloudflare Worker starts the workflow
 "Hourly Auction Extractor" every 30 minutes, reliably, and that workflow runs this script each time. For each job below: once its time of day has passed, and if it has not been
@@ -19,17 +19,19 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-# workflow file, time of day (UTC), the repository variable that switches it on
+# workflow file, time or times of day (UTC), the repository variable that switches it on
 JOBS = (
     ("forever_compact.yml", "06:30", "FOREVER_COMPACT_BUILD"),
     ("forever_tables.yml", "09:30", "FOREVER_TABLES_DAILY"),
     ("forever_daily.yml", "18:30", "FOREVER_DAILY_BUILD"),          # 1:30 PM Eastern: the previous Eastern day is complete by then
+    ("forever_forecast.yml", "05:00,11:00,17:00,23:00", "FOREVER_FORECAST_BUILD"),       # midnight, 6, noon and 6 PM Eastern in winter (an hour later in summer)
 )
 
 
 def slot(now, hhmm):
-    h, m = map(int, hhmm.split(":"))
-    return now.replace(hour=h, minute=m, second=0, microsecond=0)
+    """The newest of the job's times that has passed today; its first time when none has."""
+    ts = [now.replace(hour=int(x[:2]), minute=int(x[3:]), second=0, microsecond=0) for x in hhmm.split(",")]
+    return max([t for t in ts if t <= now], default=ts[0])
 
 
 def check(now, env, started_since, start):
@@ -41,9 +43,9 @@ def check(now, env, started_since, start):
             if env.get(var) != "yes":
                 lines.append(f"{wf}: off ({var} is not yes)")
             elif now < at:
-                lines.append(f"{wf}: not before {hhmm} UTC")
+                lines.append(f"{wf}: not before {at:%H:%M} UTC")
             elif started_since(wf, at):
-                lines.append(f"{wf}: already started today")
+                lines.append(f"{wf}: already started since {at:%H:%M} UTC")
             else:
                 start(wf)
                 lines.append(f"{wf}: STARTED")

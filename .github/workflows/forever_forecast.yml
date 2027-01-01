@@ -1,0 +1,63 @@
+name: Forever forecasts
+
+# WoW Forever only (v0.7.77). Makes the newest price forecast for every item of every auction house (script: tools/forever_forecast.py, logic: engine/foreverforecast.py; the models are
+# the forecast lab's, graded on unseen days by "Forever forecast lab"). With save = yes it stores, per house, in one commit:
+#   engine/h<house>/forecast_now.parquet      the newest forecast (1, 3 and 7 days ahead)
+#   engine/h<house>/forecast_ledger.parquet   after the midnight run only: every midnight forecast, graded once its days are over
+# save = no (the default) only REPORTS. Nothing is ever deleted; no Blizzard calls; nothing in the report names an account or a character.
+# SCHEDULE: started four times a day by tools/forever_clock.py (05:00, 11:00, 17:00 and 23:00 UTC = midnight, 6, noon and 6 PM US Eastern in winter), OFF until the repository
+# variable FOREVER_FORECAST_BUILD is yes. It has no GitHub timer on purpose: those start hours late.
+# Secrets used: HF_TOKEN (write access to the Forever dataset when save = yes).
+
+on:
+  workflow_dispatch:
+    inputs:
+      save:
+        description: "yes = store the forecasts; no = report only"
+        default: "no"
+      houses:
+        description: "all, or house numbers separated by commas"
+        default: "all"
+      days:
+        description: "use at most this many stored days of history"
+        default: "60"
+
+concurrency:
+  group: forever-forecast
+  cancel-in-progress: false
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install
+        run: pip install pandas numpy pyarrow requests huggingface_hub scikit-learn
+
+      - name: Forever forecasts
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HOUSES: ${{ inputs.houses || 'all' }}
+          DAYS: ${{ inputs.days || '60' }}
+          SAVE: ${{ inputs.save || 'no' }}
+        run: |
+          set -o pipefail
+          mkdir -p out
+          EXTRA=""
+          if [ "$SAVE" = "yes" ]; then EXTRA="--save"; fi
+          python tools/forever_forecast.py --houses "$HOUSES" --days "$DAYS" $EXTRA --out out | tee out_forecast.txt
+          { echo '### forever forecasts'; echo '```'; head -c 200000 out_forecast.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: forever-forecast
+          path: out/forever_forecast.txt
+          if-no-files-found: ignore
