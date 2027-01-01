@@ -224,25 +224,32 @@ class TestWorkflow(unittest.TestCase):
         with open(os.path.join(wf, "forever_derive.yml"), encoding="utf-8") as f:
             d = yaml.safe_load(f)
         on = d.get("on") or d.get(True)
-        self.assertEqual(sorted(on), ["workflow_dispatch", "workflow_run"])          # no schedule: GitHub skipped most of them
+        self.assertEqual(list(on), ["workflow_dispatch"])          # no schedule (GitHub skips most of them) and no workflow_run (GitHub gives it a read-only job cache)
         with open(os.path.join(wf, "forever_fetch.yml"), encoding="utf-8") as f:
-            self.assertEqual(on["workflow_run"]["workflows"], [yaml.safe_load(f)["name"]])
+            start = yaml.safe_load(f)["jobs"]["refresh-tables"]
+        self.assertEqual((start["needs"], start["if"]), ("extract-data", "${{ vars.FOREVER_DERIVE_HOURLY == 'yes' }}"))       # never after a failed fetch
+        self.assertEqual(start["permissions"], {"actions": "write"})
+        cmd = start["steps"][0]["run"]
+        self.assertIn("gh workflow run forever_derive.yml", cmd)
+        self.assertIn("--ref main", cmd)
+        sent = dict(x.split("=") for x in cmd.split() if "=" in x)
+        self.assertEqual(sent, {"mode": "quick", "save": "yes"})
+        self.assertLessEqual(set(sent), set(on["workflow_dispatch"]["inputs"]))
         self.assertFalse(d["concurrency"]["cancel-in-progress"])
         job = d["jobs"]["derive"]
-        self.assertIn("github.event.workflow_run.conclusion == 'success'", job["if"])
+        self.assertNotIn("if", job)
         keep = next(s for s in job["steps"] if "cache/save" in s.get("uses", ""))
         self.assertIn("steps.kept.outputs.new == 'yes'", keep["if"])                  # a run with no new hour does not store another copy of the same work
 
-    def test_both_copies_match_and_the_hourly_quick_run_is_gated(self):
+    def test_both_copies_match_and_a_bare_start_is_a_full_report(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(root, "tools", "forever_derive.yml"), encoding="utf-8") as f:
             a = f.read()
         with open(os.path.join(root, ".github", "workflows", "forever_derive.yml"), encoding="utf-8") as f:
             b = f.read()
         self.assertEqual(a, b)
-        self.assertIn("vars.FOREVER_DERIVE_HOURLY == 'yes'", a)
-        self.assertIn("MODE: ${{ inputs.mode || (github.event_name == 'workflow_run' && 'quick') || 'full' }}", a)
-        self.assertIn("SAVE: ${{ inputs.save || (github.event_name == 'workflow_run' && 'yes') || 'no' }}", a)
+        self.assertIn("MODE: ${{ inputs.mode || 'full' }}", a)
+        self.assertIn("SAVE: ${{ inputs.save || 'no' }}", a)
         self.assertIn("actions/cache/restore@v4", a)
         self.assertIn("actions/cache/save@v4", a)
         self.assertIn("compare_packs:", a)

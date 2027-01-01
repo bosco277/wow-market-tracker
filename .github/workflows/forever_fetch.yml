@@ -58,3 +58,17 @@ jobs:
           FOREVER_RULESETS: ${{ inputs.rulesets || vars.FOREVER_RULESETS }}
           FOREVER_HOUSE_IDS: ${{ inputs.house_ids || vars.FOREVER_HOUSE_IDS }}
         run: python fetch_forever.py
+
+  refresh-tables:            # only after a fetch that succeeded: start the quick "Forever derive", which adds the new hour to the app's tables
+    needs: extract-data
+    if: ${{ vars.FOREVER_DERIVE_HOURLY == 'yes' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write         # to start the derive
+    steps:
+      - name: Start the quick Forever derive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: gh workflow run forever_derive.yml -R "$REPO" --ref main -f mode=quick -f save=yes
