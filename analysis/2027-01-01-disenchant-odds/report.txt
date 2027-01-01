@@ -1,0 +1,407 @@
+### forever disenchant report
+run at 2027-01-01 17:21 ET; houses 110, 111, 113, 114, 116, 117, 119, 120, 121, 123, 124, 125; REPORT ONLY (this job cannot store anything)
+materials not found by name: none; gear that can be disenchanted: 4,559 ({'Uncommon': 3262, 'Rare': 1023, 'Epic': 274}; notes {'Not checked: may not be disenchantable': 3155, '': 1301, 'Epic: amount unconfirmed': 103})
+material names that occur more than once: none
+
+### house 110: cut 5%; 4,559 items with a disenchant value
+  materials (now / typical gold, seen sold a day): Dream Dust 0.27 / 0.26, 5,936; Greater Astral Essence 0.31 / 0.32, 606; Greater Eternal Essence 3.22 / 3.27, 1,638; Greater Magic Essence 0.06 / 0.05, 1,922; Greater Mystic Essence 0.24 / 0.21, 513; Greater Nether Essence 1.73 / 1.78, 771; Illusion Dust 0.37 / 0.35, 4,843; Large Brilliant Shard 2.11 / 2.22, 999; Large Glimmering Shard 0.48 / 0.52, 813; Large Glowing Shard 0.29 / 0.34, 145; Large Radiant Shard 0.90 / 0.93, 498; Lesser Astral Essence 0.10 / 0.10, 845; Lesser Eternal Essence 1.13 / 1.13, 1,174; Lesser Magic Essence 0.03 / 0.02, 3,139; Lesser Mystic Essence 0.08 / 0.08, 716; Lesser Nether Essence 0.60 / 0.59, 302; Nexus Crystal 49.99 / 42.99, 240; Small Brilliant Shard 0.69 / 0.84, 204; Small Glimmering Shard 0.07 / 0.05, 560; Small Glowing Shard 0.09 / 0.10, 379; Small Radiant Shard 1.10 / 1.21, 565; Soul Dust 0.05 / 0.05, 2,707; Strange Dust 0.01 / 0.01, 8,909; Vision Dust 0.08 / 0.07, 4,782
+  de_now: 12,303 price levels of 2,212 items, 86 KB, 0.0 s
+  Disenchant tab at 15%: 7 items, 244 units, cost 7.06g, profit 1.41g; without the unconfirmed 1.41g
+      Woolen Cape                          Uncommon   16 lowest     0.04 worth     0.04 pay at most     0.04 units   86 profit     0.57  
+      Double-Stitched Woolen Shoulders     Uncommon   22 lowest     0.06 worth     0.07 pay at most     0.06 units   24 profit     0.24  
+      Embossed Leather Gloves              Uncommon   13 lowest     0.02 worth     0.02 pay at most     0.02 units   47 profit     0.19  
+      Copper Chain Belt                    Uncommon   11 lowest     0.02 worth     0.02 pay at most     0.02 units   44 profit     0.18  
+      Copper Chain Pants                   Uncommon   10 lowest     0.02 worth     0.02 pay at most     0.02 units   38 profit     0.13  
+      Shimmering Sash                      Uncommon   22 lowest     0.05 worth     0.07 pay at most     0.06 units    3 profit     0.07  
+      Inscribed Leather Belt               Uncommon   17 lowest     0.03 worth     0.04 pay at most     0.04 units    2 profit     0.02  
+  listed now (01-01 16:31 ET): 97,872 that can be disenchanted
+    no Salvager: 3,251 under their value, buy for 2,153.02g, worth 61.56g more; 244 of them by 15%+, 1.41g; by quality {'Uncommon': 2323, 'Rare': 928}
+    with an Arcane Salvager: 14,706 under their value, buy for 9,965.20g, worth 441.56g more; 5,370 of them by 15%+, 145.81g; by quality {'Uncommon': 13778, 'Rare': 928}
+    best now: Wildheart Bracers (level 57.0) 2.09g, worth 2.20g; Belt of Valor (level 58.0) 2.09g, worth 2.20g; Belt of Valor (level 58.0) 2.09g, worth 2.20g; Belt of Valor (level 58.0) 2.09g, worth 2.20g; Dreadmist Wraps (level 59.0) 2.10g, worth 2.20g; Dreadmist Wraps (level 59.0) 2.10g, worth 2.20g; Dreadmist Wraps (level 59.0) 2.10g, worth 2.20g; Magister's Belt (level 58.0) 2.10g, worth 2.20g
+    newest packed day (2026/month=12/day=31/l): 1,487 came up 15%+ under value, 12.38g in all; 67% were gone by the next snapshot; left early 86%, ran out 14%
+    craft to disenchant, no Salvager: 1,236 recipes have a figure; 32 make a profit and beat a vendor (28 of them confirmed); best sale for 383; profitable recipes 794 -> 807
+    every other recipe keeps its profit: True
+    craft to disenchant, with an Arcane Salvager: 1,236 recipes have a figure; 65 make a profit and beat a vendor (61 of them confirmed); best sale for 472; profitable recipes 794 -> 818
+    best, confirmed:
+      Skycaller's Mail Boots                 cost     0.85 disenchanted     1.15 profit     0.30 now     0.19 | auction house        - vendor     0.44 | sell to Disenchant; 
+      Skycaller's Leather Shoes              cost     0.85 disenchanted     1.15 profit     0.30 now     0.19 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Prowler's Leather Shoes                cost     0.85 disenchanted     1.15 profit     0.30 now     0.20 | auction house        - vendor     0.38 | sell to Disenchant; 
+      Skirmisher's Mail Boots                cost     0.85 disenchanted     1.15 profit     0.30 now     0.20 | auction house        - vendor     0.43 | sell to Disenchant; 
+      Mender's Mail Boots                    cost     0.86 disenchanted     1.15 profit     0.29 now     0.20 | auction house        - vendor     0.43 | sell to Disenchant; 
+      Mender's Leather Shoes                 cost     0.86 disenchanted     1.15 profit     0.29 now     0.20 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Skulker's Leather Shoes                cost     0.93 disenchanted     1.15 profit     0.22 now     0.02 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Phoenix Bindings                       cost     0.33 disenchanted     0.50 profit     0.16 now     0.14 | auction house     1.04 vendor     0.07 | sell to Auction house; 
+    best, not confirmed:
+      Devilcore Gauntlets                    cost    23.68 disenchanted    40.84 profit    17.16 now    19.14 | auction house        - vendor     2.22 | sell to Vendor; Not checked: may not be disenchantable
+      Girdle of Arcane Insight               cost    28.80 disenchanted    40.84 profit    12.04 now    15.31 | auction house        - vendor     1.84 | sell to Vendor; Not checked: may not be disenchantable
+      Scarlet Infiltrator's Bracers          cost     1.01 disenchanted     2.30 profit     1.28 now     1.04 | auction house        - vendor     2.07 | sell to Vendor; Not checked: may not be disenchantable
+      Scarlet Augur's Cuffs                  cost     2.27 disenchanted     2.30 profit     0.03 now    -0.16 | auction house        - vendor     1.59 | sell to Vendor; Not checked: may not be disenchantable
+    9 s
+
+### house 111: cut 5%; 4,559 items with a disenchant value
+  materials (now / typical gold, seen sold a day): Dream Dust 0.24 / 0.23, 5,000; Greater Astral Essence 0.24 / 0.24, 656; Greater Eternal Essence 3.16 / 3.15, 1,182; Greater Magic Essence 0.05 / 0.04, 2,898; Greater Mystic Essence 0.24 / 0.24, 408; Greater Nether Essence 1.69 / 1.71, 675; Illusion Dust 0.27 / 0.21, 4,954; Large Brilliant Shard 2.17 / 2.17, 997; Large Glimmering Shard 0.36 / 0.36, 909; Large Glowing Shard 0.37 / 0.39, 171; Large Radiant Shard 1.00 / 0.98, 564; Lesser Astral Essence 0.08 / 0.08, 495; Lesser Eternal Essence 1.06 / 1.09, 1,649; Lesser Magic Essence 0.02 / 0.02, 5,721; Lesser Mystic Essence 0.09 / 0.08, 679; Lesser Nether Essence 0.58 / 0.57, 396; Nexus Crystal 52.00 / 46.00, 158; Small Brilliant Shard 1.02 / 0.79, 147; Small Glimmering Shard 0.05 / 0.05, 529; Small Glowing Shard 0.12 / 0.13, 250; Small Radiant Shard 0.75 / 0.76, 2,630; Soul Dust 0.08 / 0.05, 4,122; Strange Dust 0.01 / 0.01, 8,250; Vision Dust 0.08 / 0.07, 4,620
+  de_now: 12,998 price levels of 2,284 items, 91 KB, 0.0 s
+  Disenchant tab at 15%: 1 items, 13 units, cost 0.18g, profit 0.05g; without the unconfirmed 0.05g
+      Embossed Leather Gloves              Uncommon   13 lowest     0.01 worth     0.02 pay at most     0.01 units   13 profit     0.05  
+  listed now (01-01 16:31 ET): 113,362 that can be disenchanted
+    no Salvager: 2,925 under their value, buy for 2,376.79g, worth 148.18g more; 13 of them by 15%+, 0.05g; by quality {'Uncommon': 1862, 'Rare': 1063}
+    with an Arcane Salvager: 18,869 under their value, buy for 13,498.94g, worth 572.94g more; 4,930 of them by 15%+, 92.63g; by quality {'Uncommon': 17806, 'Rare': 1063}
+    best now: Beaststalker's Belt (level 58.0) 2.00g, worth 2.27g; Beaststalker's Belt (level 58.0) 2.07g, worth 2.27g; Beaststalker's Belt (level 58.0) 2.07g, worth 2.27g; Beaststalker's Belt (level 58.0) 2.07g, worth 2.27g; Devout Belt (level 58.0) 2.10g, worth 2.27g; Devout Belt (level 58.0) 2.10g, worth 2.27g; Devout Belt (level 58.0) 2.10g, worth 2.27g; Devout Belt (level 58.0) 2.10g, worth 2.27g
+    newest packed day (2026/month=12/day=31/l): 582 came up 15%+ under value, 3.33g in all; 97% were gone by the next snapshot; left early 88%, ran out 10%
+    craft to disenchant, no Salvager: 1,236 recipes have a figure; 39 make a profit and beat a vendor (33 of them confirmed); best sale for 389; profitable recipes 751 -> 765
+    every other recipe keeps its profit: True
+    craft to disenchant, with an Arcane Salvager: 1,236 recipes have a figure; 69 make a profit and beat a vendor (63 of them confirmed); best sale for 478; profitable recipes 751 -> 770
+    best, confirmed:
+      Mender's Leather Shoes                 cost     0.54 disenchanted     0.72 profit     0.18 now     0.22 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Mender's Mail Boots                    cost     0.54 disenchanted     0.72 profit     0.18 now     0.22 | auction house        - vendor     0.43 | sell to Disenchant; 
+      Skirmisher's Mail Boots                cost     0.55 disenchanted     0.72 profit     0.17 now     0.21 | auction house        - vendor     0.43 | sell to Disenchant; 
+      Prowler's Leather Shoes                cost     0.55 disenchanted     0.72 profit     0.17 now     0.21 | auction house        - vendor     0.38 | sell to Disenchant; 
+      Skycaller's Leather Shoes              cost     0.55 disenchanted     0.72 profit     0.17 now     0.22 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Skycaller's Mail Boots                 cost     0.55 disenchanted     0.72 profit     0.17 now     0.22 | auction house        - vendor     0.44 | sell to Disenchant; 
+      Skulker's Leather Shoes                cost     0.59 disenchanted     0.72 profit     0.13 now     0.14 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Phoenix Bindings                       cost     0.25 disenchanted     0.34 profit     0.09 now     0.08 | auction house     0.66 vendor     0.07 | sell to Auction house; 
+    best, not confirmed:
+      Devilcore Gauntlets                    cost    17.72 disenchanted    43.70 profit    25.98 now    31.28 | auction house        - vendor     2.22 | sell to Vendor; Not checked: may not be disenchantable
+      Girdle of Arcane Insight               cost    20.57 disenchanted    43.70 profit    23.13 now    27.28 | auction house        - vendor     1.84 | sell to Vendor; Not checked: may not be disenchantable
+      Devilcore Leggings                     cost    36.91 disenchanted    43.70 profit     6.79 now    12.34 | auction house        - vendor     4.28 | sell to Vendor; Not checked: may not be disenchantable
+      Scarlet Infiltrator's Bracers          cost     0.88 disenchanted     2.28 profit     1.40 now     1.47 | auction house        - vendor     2.07 | sell to Vendor; Not checked: may not be disenchantable
+      Ironfeather Leggings                   cost    43.25 disenchanted    43.70 profit     0.45 now     2.66 | auction house    48.41 vendor        - | sell to Auction house; Epic: amount unconfirmed
+      Scarlet Augur's Cuffs                  cost     2.23 disenchanted     2.28 profit     0.05 now     0.06 | auction house        - vendor     1.59 | sell to Vendor; Not checked: may not be disenchantable
+    9 s
+
+### house 113: cut 5%; 4,559 items with a disenchant value
+  materials (now / typical gold, seen sold a day): Dream Dust 0.26 / 0.28, 6,439; Greater Astral Essence 0.37 / 0.36, 481; Greater Eternal Essence 3.20 / 3.18, 1,364; Greater Magic Essence 0.06 / 0.05, 2,219; Greater Mystic Essence 0.19 / 0.22, 589; Greater Nether Essence 1.79 / 1.80, 746; Illusion Dust 0.39 / 0.34, 4,513; Large Brilliant Shard 2.25 / 2.14, 1,165; Large Glimmering Shard 0.72 / 0.79, 567; Large Glowing Shard 0.25 / 0.27, 257; Large Radiant Shard 0.90 / 0.94, 600; Lesser Astral Essence 0.12 / 0.12, 446; Lesser Eternal Essence 1.13 / 1.11, 1,135; Lesser Magic Essence 0.02 / 0.02, 2,157; Lesser Mystic Essence 0.07 / 0.08, 845; Lesser Nether Essence 0.60 / 0.60, 350; Nexus Crystal 63.00 / 43.86, 217; Small Brilliant Shard 0.70 / 0.78, 200; Small Glimmering Shard 0.04 / 0.05, 631; Small Glowing Shard 0.10 / 0.09, 455; Small Radiant Shard 1.11 / 1.17, 429; Soul Dust 0.05 / 0.05, 3,235; Strange Dust 0.01 / 0.01, 7,081; Vision Dust 0.07 / 0.07, 5,552
+  de_now: 11,971 price levels of 2,260 items, 85 KB, 0.0 s
+  Disenchant tab at 15%: 9 items, 326 units, cost 12.55g, profit 2.51g; without the unconfirmed 2.51g
+      Rough Bronze Leggings                Uncommon   21 lowest     0.07 worth     0.08 pay at most     0.07 units   79 profit     0.91  
+      Embossed Leather Gloves              Uncommon   13 lowest     0.01 worth     0.02 pay at most     0.02 units  133 profit     0.57  
+      Dark Leather Cloak                   Uncommon   22 lowest     0.06 worth     0.08 pay at most     0.07 units   33 profit     0.50  
+      Runed Copper Belt                    Uncommon   18 lowest     0.03 worth     0.04 pay at most     0.04 units   17 profit     0.18  
+      Moccasins of the White Hare          Rare       29 lowest     0.55 worth     0.68 pay at most     0.59 units    1 profit     0.13  
+      Reinforced Linen Cape                Uncommon   12 lowest     0.02 worth     0.02 pay at most     0.02 units   25 profit     0.10  
+      Copper Chain Belt                    Uncommon   11 lowest     0.02 worth     0.02 pay at most     0.02 units   31 profit     0.09  
+      Copper Chain Pants                   Uncommon   10 lowest     0.02 worth     0.02 pay at most     0.02 units    5 profit     0.01  
+  listed now (01-01 16:31 ET): 105,312 that can be disenchanted
+    no Salvager: 3,657 under their value, buy for 1,563.86g, worth 41.64g more; 326 of them by 15%+, 2.51g; by quality {'Uncommon': 3019, 'Rare': 638}
+    with an Arcane Salvager: 12,530 under their value, buy for 7,326.92g, worth 293.85g more; 5,195 of them by 15%+, 132.99g; by quality {'Uncommon': 11892, 'Rare': 638}
+    best now: Moccasins of the White Hare (level 29.0) 0.55g, worth 0.68g; Dreadmist Belt (level 58.0) 2.15g, worth 2.23g; Girdle of Uther (level 57.0) 2.15g, worth 2.23g; Girdle of Uther (level 57.0) 2.15g, worth 2.23g; Girdle of Uther (level 57.0) 2.15g, worth 2.23g; Girdle of Uther (level 57.0) 2.15g, worth 2.23g; Girdle of Uther (level 57.0) 2.15g, worth 2.23g; Girdle of Uther (level 57.0) 2.15g, worth 2.23g
+    newest packed day (2026/month=12/day=31/l): 902 came up 15%+ under value, 5.57g in all; 63% were gone by the next snapshot; left early 75%, ran out 24%
+    craft to disenchant, no Salvager: 1,236 recipes have a figure; 41 make a profit and beat a vendor (37 of them confirmed); best sale for 374; profitable recipes 797 -> 818
+    every other recipe keeps its profit: True
+    craft to disenchant, with an Arcane Salvager: 1,236 recipes have a figure; 74 make a profit and beat a vendor (70 of them confirmed); best sale for 450; profitable recipes 797 -> 826
+    best, confirmed:
+      Acolyte's Chain Helm                   cost     0.48 disenchanted     0.75 profit     0.27 now     0.20 | auction house        - vendor     0.13 | sell to Disenchant; 
+      Crusader's Chain Helm                  cost     0.53 disenchanted     0.75 profit     0.23 now     0.16 | auction house        - vendor     0.13 | sell to Disenchant; 
+      Veteran's Chain Helm                   cost     0.54 disenchanted     0.75 profit     0.21 now     0.15 | auction house        - vendor     0.13 | sell to Disenchant; 
+      Skycaller's Mail Boots                 cost     0.91 disenchanted     1.11 profit     0.20 now     0.21 | auction house        - vendor     0.44 | sell to Disenchant; 
+      Skycaller's Leather Shoes              cost     0.91 disenchanted     1.11 profit     0.20 now     0.21 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Protector's Chain Helm                 cost     0.55 disenchanted     0.75 profit     0.20 now     0.13 | auction house        - vendor     0.13 | sell to Disenchant; 
+      Prowler's Leather Shoes                cost     0.92 disenchanted     1.11 profit     0.20 now     0.19 | auction house        - vendor     0.38 | sell to Disenchant; 
+      Mender's Leather Shoes                 cost     0.92 disenchanted     1.11 profit     0.19 now     0.13 | auction house        - vendor     0.37 | sell to Disenchant; 
+    best, not confirmed:
+      Devilcore Gauntlets                    cost    20.95 disenchanted    41.67 profit    20.72 now    32.23 | auction house        - vendor     2.22 | sell to Vendor; Not checked: may not be disenchantable
+      Girdle of Arcane Insight               cost    25.90 disenchanted    41.67 profit    15.77 now    30.92 | auction house        - vendor     1.84 | sell to Vendor; Not checked: may not be disenchantable
+      Devilcore Leggings                     cost    38.60 disenchanted    41.67 profit     3.07 now    12.47 | auction house        - vendor     4.28 | sell to Vendor; Not checked: may not be disenchantable
+      Scarlet Infiltrator's Bracers          cost     1.04 disenchanted     2.23 profit     1.19 now     1.31 | auction house        - vendor     2.07 | sell to Vendor; Not checked: may not be disenchantable
+    10 s
+
+### house 114: cut 5%; 4,559 items with a disenchant value
+  materials (now / typical gold, seen sold a day): Dream Dust 0.24 / 0.24, 5,852; Greater Astral Essence 0.27 / 0.25, 498; Greater Eternal Essence 3.30 / 3.15, 1,595; Greater Magic Essence 0.05 / 0.05, 2,593; Greater Mystic Essence 0.25 / 0.25, 691; Greater Nether Essence 1.66 / 1.72, 730; Illusion Dust 0.24 / 0.21, 4,322; Large Brilliant Shard 2.15 / 2.11, 900; Large Glimmering Shard 0.45 / 0.45, 894; Large Glowing Shard 0.33 / 0.31, 287; Large Radiant Shard 0.98 / 0.99, 558; Lesser Astral Essence 0.09 / 0.08, 569; Lesser Eternal Essence 1.13 / 1.09, 1,464; Lesser Magic Essence 0.02 / 0.02, 5,382; Lesser Mystic Essence 0.08 / 0.08, 793; Lesser Nether Essence 0.56 / 0.57, 523; Nexus Crystal 62.00 / 47.22, 142; Small Brilliant Shard 0.80 / 0.78, 253; Small Glimmering Shard 0.04 / 0.04, 868; Small Glowing Shard 0.12 / 0.10, 573; Small Radiant Shard 0.88 / 0.83, 561; Soul Dust 0.05 / 0.05, 3,815; Strange Dust 0.02 / 0.01, 8,703; Vision Dust 0.09 / 0.08, 4,738
+  de_now: 14,863 price levels of 2,402 items, 99 KB, 0.0 s
+  Disenchant tab at 15%: 3 items, 34 units, cost 0.73g, profit 0.13g; without the unconfirmed 0.13g
+      Embossed Leather Gloves              Uncommon   13 lowest     0.01 worth     0.02 pay at most     0.02 units   31 profit     0.08  
+      Sage's Gloves                        Uncommon   29 lowest     0.12 worth     0.14 pay at most     0.12 units    2 profit     0.05  
+      Raider's Belt                        Uncommon   18 lowest     0.03 worth     0.03 pay at most     0.03 units    1 profit     0.00  
+  listed now (01-01 16:31 ET): 123,460 that can be disenchanted
+    no Salvager: 2,971 under their value, buy for 3,168.40g, worth 45.41g more; 34 of them by 15%+, 0.13g; by quality {'Uncommon': 1582, 'Rare': 1389}
+    with an Arcane Salvager: 18,901 under their value, buy for 12,863.32g, worth 403.08g more; 3,950 of them by 15%+, 87.65g; by quality {'Uncommon': 17512, 'Rare': 1389}
+    best now: Devout Bracers (level 57.0) 2.00g, worth 2.21g; Bracers of Valor (level 57.0) 2.06g, worth 2.21g; Bracers of Valor (level 57.0) 2.06g, worth 2.21g; Bracers of Valor (level 57.0) 2.12g, worth 2.21g; Bracers of Valor (level 57.0) 2.13g, worth 2.21g; Bracers of Valor (level 57.0) 2.13g, worth 2.21g; Bracers of Valor (level 57.0) 2.13g, worth 2.21g; Belt of Valor (level 58.0) 2.14g, worth 2.21g
+    newest packed day (2026/month=12/day=31/l): 5,164 came up 15%+ under value, 32.65g in all; 56% were gone by the next snapshot; left early 70%, ran out 24%
+    craft to disenchant, no Salvager: 1,235 recipes have a figure; 43 make a profit and beat a vendor (38 of them confirmed); best sale for 370; profitable recipes 745 -> 763
+    every other recipe keeps its profit: True
+    craft to disenchant, with an Arcane Salvager: 1,235 recipes have a figure; 82 make a profit and beat a vendor (77 of them confirmed); best sale for 453; profitable recipes 745 -> 770
+    best, confirmed:
+      Skycaller's Leather Shoes              cost     0.57 disenchanted     0.79 profit     0.22 now     0.30 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Skycaller's Mail Boots                 cost     0.57 disenchanted     0.79 profit     0.22 now     0.30 | auction house        - vendor     0.44 | sell to Disenchant; 
+      Prowler's Leather Shoes                cost     0.57 disenchanted     0.79 profit     0.21 now     0.29 | auction house        - vendor     0.38 | sell to Disenchant; 
+      Mender's Mail Boots                    cost     0.58 disenchanted     0.79 profit     0.21 now     0.26 | auction house        - vendor     0.43 | sell to Disenchant; 
+      Mender's Leather Shoes                 cost     0.58 disenchanted     0.79 profit     0.21 now     0.26 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Skirmisher's Mail Boots                cost     0.59 disenchanted     0.79 profit     0.20 now     0.04 | auction house        - vendor     0.43 | sell to Disenchant; 
+      Skulker's Leather Shoes                cost     0.62 disenchanted     0.79 profit     0.16 now     0.24 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Defender's Leather Helm                cost     0.30 disenchanted     0.43 profit     0.13 now     0.15 | auction house        - vendor     0.10 | sell to Disenchant; 
+    best, not confirmed:
+      Devilcore Gauntlets                    cost    17.38 disenchanted    44.86 profit    27.48 now    40.86 | auction house        - vendor     2.22 | sell to Vendor; Not checked: may not be disenchantable
+      Girdle of Arcane Insight               cost    22.19 disenchanted    44.86 profit    22.67 now    34.28 | auction house        - vendor     1.84 | sell to Vendor; Not checked: may not be disenchantable
+      Devilcore Leggings                     cost    35.00 disenchanted    44.86 profit     9.86 now    22.02 | auction house        - vendor     4.28 | sell to Vendor; Not checked: may not be disenchantable
+      Scarlet Infiltrator's Bracers          cost     0.97 disenchanted     2.23 profit     1.26 now     1.43 | auction house        - vendor     2.07 | sell to Vendor; Not checked: may not be disenchantable
+      Scarlet Augur's Cuffs                  cost     2.21 disenchanted     2.23 profit     0.02 now     0.03 | auction house        - vendor     1.59 | sell to Vendor; Not checked: may not be disenchantable
+    9 s
+
+### house 116: cut 15%; 4,559 items with a disenchant value
+  materials (now / typical gold, seen sold a day): Dream Dust 0.38 / 0.32, 219; Greater Astral Essence 0.40 / 0.42, 34; Greater Eternal Essence 4.00 / 4.00, 94; Greater Magic Essence 0.16 / 0.11, 21; Greater Mystic Essence 0.27 / 0.29, 34; Greater Nether Essence 2.30 / 2.55, 17; Illusion Dust 0.45 / 0.40, 157; Large Brilliant Shard 2.30 / 2.14, 103; Large Glimmering Shard - / 0.82, 63; Large Glowing Shard 0.49 / 0.72, 8; Large Radiant Shard 0.93 / 0.99, 61; Lesser Astral Essence 0.13 / 0.13, 23; Lesser Eternal Essence 1.76 / 1.81, 17; Lesser Magic Essence 0.06 / 0.07, 60; Lesser Mystic Essence 0.15 / 0.15, 13; Lesser Nether Essence 0.76 / 0.81, 21; Nexus Crystal 55.80 / 50.80, 1; Small Brilliant Shard 1.69 / 0.81, 13; Small Glimmering Shard 0.10 / 0.10, 18; Small Glowing Shard 0.18 / 0.29, 11; Small Radiant Shard 1.48 / 2.00, 31; Soul Dust 0.05 / 0.07, 109; Strange Dust 0.03 / 0.02, 316; Vision Dust 0.08 / 0.13, 255
+  de_now: 1,015 price levels of 761 items, 13 KB, 0.0 s
+  Disenchant tab at 15%: 13 items, 13 units, cost 1.52g, profit 0.67g; without the unconfirmed 0.67g
+      Arachnidian Footpads                 Uncommon   51 lowest     0.85 worth     1.20 pay at most     1.04 units    1 profit     0.35  
+      Watcher's Handwraps                  Uncommon   28 lowest     0.12 worth     0.19 pay at most     0.16 units    1 profit     0.07  
+      Willow Belt                          Uncommon   16 lowest     0.03 worth     0.07 pay at most     0.06 units    1 profit     0.04  
+      Willow Gloves                        Uncommon   16 lowest     0.03 worth     0.07 pay at most     0.06 units    1 profit     0.04  
+      Bright Belt                          Uncommon   24 lowest     0.07 worth     0.10 pay at most     0.09 units    1 profit     0.03  
+      Ritual Bands                         Uncommon   18 lowest     0.04 worth     0.07 pay at most     0.06 units    1 profit     0.03  
+      Shimmering Boots                     Uncommon   21 lowest     0.08 worth     0.10 pay at most     0.09 units    1 profit     0.02  
+      Scouting Gloves                      Uncommon   23 lowest     0.08 worth     0.10 pay at most     0.09 units    1 profit     0.02  
+  listed now (01-01 16:31 ET): 4,085 that can be disenchanted
+    no Salvager: 36 under their value, buy for 15.22g, worth 1.21g more; 13 of them by 15%+, 0.67g; by quality {'Uncommon': 36}
+    with an Arcane Salvager: 267 under their value, buy for 282.33g, worth 27.66g more; 110 of them by 15%+, 13.57g; by quality {'Uncommon': 267}
+    best now: Arachnidian Footpads (level 51.0) 0.85g, worth 1.20g; Valorous Greaves (level 47.0) 0.83g, worth 0.93g; Swashbuckler's Cape (level 51.0) 1.12g, worth 1.20g; Watcher's Handwraps (level 28.0) 0.12g, worth 0.19g; Falcon's Hook (level 44.0) 0.39g, worth 0.44g; Sorcerer Mantle (level 41.0) 0.40g, worth 0.44g; Duskwoven Gloves (level 51.0) 1.16g, worth 1.20g; Willow Belt (level 16.0) 0.03g, worth 0.07g
+    newest packed day (2026/month=12/day=31/l): 184 came up 15%+ under value, 26.90g in all; 65% were gone by the next snapshot; left early 71%, ran out 17%
+    craft to disenchant, no Salvager: 1,227 recipes have a figure; 39 make a profit and beat a vendor (37 of them confirmed); best sale for 650; profitable recipes 589 -> 608
+    every other recipe keeps its profit: True
+    craft to disenchant, with an Arcane Salvager: 1,227 recipes have a figure; 77 make a profit and beat a vendor (73 of them confirmed); best sale for 717; profitable recipes 589 -> 620
+    best, confirmed:
+      Skirmisher's Mail Boots                cost     1.10 disenchanted     1.70 profit     0.60 now     0.12 | auction house        - vendor     0.43 | sell to Disenchant; 
+      Mender's Mail Boots                    cost     1.10 disenchanted     1.70 profit     0.60 now     0.18 | auction house        - vendor     0.43 | sell to Disenchant; 
+      Mender's Leather Shoes                 cost     1.10 disenchanted     1.70 profit     0.60 now     0.18 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Skycaller's Mail Boots                 cost     1.12 disenchanted     1.70 profit     0.58 now     0.23 | auction house        - vendor     0.44 | sell to Disenchant; 
+      Skycaller's Leather Shoes              cost     1.12 disenchanted     1.70 profit     0.58 now     0.23 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Sentinel's Boots                       cost     1.27 disenchanted     1.70 profit     0.43 now    -0.32 | auction house        - vendor     0.50 | sell to Disenchant; 
+      Skulker's Leather Shoes                cost     1.28 disenchanted     1.70 profit     0.42 now    -0.05 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Justicar's Boots                       cost     1.39 disenchanted     1.70 profit     0.31 now    -0.42 | auction house        - vendor     0.50 | sell to Disenchant; 
+    best, not confirmed:
+      Devilcore Gauntlets                    cost    23.10 disenchanted    43.18 profit    20.08 now    12.34 | auction house        - vendor     2.22 | sell to Vendor; Not checked: may not be disenchantable
+      Girdle of Arcane Insight               cost    34.07 disenchanted    43.18 profit     9.11 now     1.15 | auction house        - vendor     1.84 | sell to Vendor; Not checked: may not be disenchantable
+    7 s
+
+### house 117: cut 15%; 4,559 items with a disenchant value
+  materials (now / typical gold, seen sold a day): Dream Dust 0.38 / 0.30, 288; Greater Astral Essence 0.39 / 0.45, 36; Greater Eternal Essence 3.64 / 3.78, 131; Greater Magic Essence 0.50 / 0.07, 178; Greater Mystic Essence 0.45 / 0.32, 62; Greater Nether Essence 2.98 / 1.81, 101; Illusion Dust 0.42 / 0.38, 175; Large Brilliant Shard 2.20 / 2.11, 108; Large Glimmering Shard 0.87 / 0.52, 48; Large Glowing Shard 0.58 / 0.59, 38; Large Radiant Shard 0.93 / 1.08, 38; Lesser Astral Essence 0.12 / 0.14, 16; Lesser Eternal Essence 1.28 / 1.29, 31; Lesser Magic Essence 0.03 / 0.04, 124; Lesser Mystic Essence 0.12 / 0.14, 27; Lesser Nether Essence 0.86 / 0.75, 18; Nexus Crystal 69.00 / 56.01, 3; Small Brilliant Shard 0.97 / 1.08, 12; Small Glimmering Shard 0.10 / 0.08, 112; Small Glowing Shard 0.19 / 0.27, 14; Small Radiant Shard 2.00 / 1.03, 20; Soul Dust 0.10 / 0.06, 205; Strange Dust 0.02 / 0.02, 641; Vision Dust 0.11 / 0.10, 445
+  de_now: 2,123 price levels of 1,328 items, 22 KB, 0.0 s
+  Disenchant tab at 15%: 34 items, 153 units, cost 31.19g, profit 6.15g; without the unconfirmed 6.15g
+      Nightscape Headband                  Uncommon   41 lowest     0.39 worth     0.47 pay at most     0.40 units   22 profit     1.52  
+      Steel Plate Helm                     Uncommon   43 lowest     0.39 worth     0.47 pay at most     0.40 units   12 profit     0.83  
+      Hillman's Leather Gloves             Uncommon   29 lowest     0.14 worth     0.18 pay at most     0.16 units   18 profit     0.70  
+      Hillman's Cloak                      Uncommon   30 lowest     0.16 worth     0.18 pay at most     0.16 units   21 profit     0.52  
+      Regal Boots                          Uncommon   41 lowest     0.40 worth     0.47 pay at most     0.40 units    8 profit     0.52  
+      Sorcerer Mantle                      Uncommon   41 lowest     0.39 worth     0.47 pay at most     0.40 units    6 profit     0.42  
+      Royal Sash                           Uncommon   44 lowest     0.40 worth     0.47 pay at most     0.40 units    5 profit     0.33  
+      Runed Copper Belt                    Uncommon   18 lowest     0.03 worth     0.05 pay at most     0.05 units    5 profit     0.12  
+  listed now (01-01 16:31 ET): 8,078 that can be disenchanted
+    no Salvager: 302 under their value, buy for 88.94g, worth 8.54g more; 153 of them by 15%+, 6.15g; by quality {'Uncommon': 302}
+    with an Arcane Salvager: 907 under their value, buy for 534.61g, worth 66.51g more; 389 of them by 15%+, 37.73g; by quality {'Uncommon': 907}
+    best now: Steel Plate Helm (level 43.0) 0.39g, worth 0.47g; Steel Plate Helm (level 43.0) 0.39g, worth 0.47g; Steel Plate Helm (level 43.0) 0.39g, worth 0.47g; Steel Plate Helm (level 43.0) 0.39g, worth 0.47g; Steel Plate Helm (level 43.0) 0.39g, worth 0.47g; Sorcerer Mantle (level 41.0) 0.39g, worth 0.47g; Sorcerer Mantle (level 41.0) 0.39g, worth 0.47g; Sorcerer Mantle (level 41.0) 0.39g, worth 0.47g
+    newest packed day (2026/month=12/day=31/l): 425 came up 15%+ under value, 19.24g in all; 38% were gone by the next snapshot; left early 50%, ran out 17%
+    craft to disenchant, no Salvager: 1,230 recipes have a figure; 67 make a profit and beat a vendor (64 of them confirmed); best sale for 571; profitable recipes 706 -> 726
+    every other recipe keeps its profit: True
+    craft to disenchant, with an Arcane Salvager: 1,230 recipes have a figure; 96 make a profit and beat a vendor (93 of them confirmed); best sale for 612; profitable recipes 706 -> 736
+    best, confirmed:
+      Blue Suede Hat                         cost     2.33 disenchanted     2.62 profit     0.28 now     0.21 | auction house        - vendor        - | sell to Disenchant; 
+      Mender's Leather Shoes                 cost     0.61 disenchanted     0.88 profit     0.27 now     1.08 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Mender's Mail Boots                    cost     0.61 disenchanted     0.88 profit     0.27 now     1.08 | auction house        - vendor     0.43 | sell to Disenchant; 
+      Skycaller's Leather Shoes              cost     0.61 disenchanted     0.88 profit     0.27 now     1.07 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Skycaller's Mail Boots                 cost     0.61 disenchanted     0.88 profit     0.27 now     1.07 | auction house        - vendor     0.44 | sell to Disenchant; 
+      Skirmisher's Mail Boots                cost     0.70 disenchanted     0.88 profit     0.18 now     0.97 | auction house        - vendor     0.43 | sell to Disenchant; 
+      Prowler's Leather Shoes                cost     0.72 disenchanted     0.88 profit     0.16 now     1.07 | auction house        - vendor     0.38 | sell to Disenchant; 
+      Nightscape Cloak                       cost     0.78 disenchanted     0.92 profit     0.14 now     0.40 | auction house     0.89 vendor     0.53 | sell to Disenchant; 
+    best, not confirmed:
+      Devilcore Gauntlets                    cost    17.35 disenchanted    47.61 profit    30.26 now    39.62 | auction house        - vendor     2.22 | sell to Vendor; Not checked: may not be disenchantable
+      Girdle of Arcane Insight               cost    27.43 disenchanted    47.61 profit    20.18 now        - | auction house        - vendor     1.84 | sell to Vendor; Not checked: may not be disenchantable
+      Devilcore Leggings                     cost    38.90 disenchanted    47.61 profit     8.71 now    20.10 | auction house        - vendor     4.28 | sell to Vendor; Not checked: may not be disenchantable
+    7 s
+
+### house 119: cut 5%; 4,559 items with a disenchant value
+  materials (now / typical gold, seen sold a day): Dream Dust 0.20 / 0.27, 806; Greater Astral Essence 0.23 / 0.28, 110; Greater Eternal Essence 3.90 / 3.50, 247; Greater Magic Essence 0.05 / 0.04, 259; Greater Mystic Essence 0.24 / 0.27, 62; Greater Nether Essence 1.88 / 1.96, 118; Illusion Dust 0.30 / 0.30, 499; Large Brilliant Shard 2.00 / 2.34, 182; Large Glimmering Shard 0.48 / 0.55, 143; Large Glowing Shard 0.53 / 0.67, 112; Large Radiant Shard 1.36 / 1.00, 127; Lesser Astral Essence 0.08 / 0.09, 78; Lesser Eternal Essence 1.34 / 1.25, 78; Lesser Magic Essence 0.02 / 0.02, 533; Lesser Mystic Essence 0.16 / 0.11, 161; Lesser Nether Essence 0.49 / 0.62, 79; Nexus Crystal 70.00 / 55.70, 18; Small Brilliant Shard 0.78 / 1.08, 42; Small Glimmering Shard 0.10 / 0.05, 168; Small Glowing Shard 0.20 / 0.15, 79; Small Radiant Shard 0.94 / 0.98, 78; Soul Dust 0.06 / 0.05, 1,078; Strange Dust 0.01 / 0.01, 1,939; Vision Dust 0.08 / 0.09, 575
+  de_now: 3,579 price levels of 1,593 items, 33 KB, 0.0 s
+  Disenchant tab at 15%: 1 items, 1 units, cost 2.13g, profit 0.39g; without the unconfirmed 0.39g
+      Hyperion Pauldrons                   Uncommon   63 lowest     2.13 worth     2.52 pay at most     2.19 units    1 profit     0.39  
+  listed now (01-01 16:31 ET): 23,228 that can be disenchanted
+    no Salvager: 49 under their value, buy for 7.52g, worth 0.54g more; 1 of them by 15%+, 0.39g; by quality {'Uncommon': 49}
+    with an Arcane Salvager: 1,248 under their value, buy for 301.59g, worth 24.79g more; 381 of them by 15%+, 11.62g; by quality {'Uncommon': 1248}
+    best now: Hyperion Pauldrons (level 63.0) 2.13g, worth 2.52g; Hillman's Leather Gloves (level 29.0) 0.13g, worth 0.14g; Battleforge Cloak (level 26.0) 0.13g, worth 0.14g; Ivycloth Gloves (level 26.0) 0.14g, worth 0.14g; Ivycloth Gloves (level 26.0) 0.14g, worth 0.14g; Ivycloth Gloves (level 26.0) 0.14g, worth 0.14g; Sage's Sash (level 29.0) 0.14g, worth 0.14g; Sage's Sash (level 29.0) 0.14g, worth 0.14g
+    newest packed day (2026/month=12/day=31/l): 393 came up 15%+ under value, 8.07g in all; 33% were gone by the next snapshot; left early 68%, ran out 32%
+    craft to disenchant, no Salvager: 1,227 recipes have a figure; 45 make a profit and beat a vendor (38 of them confirmed); best sale for 461; profitable recipes 805 -> 822
+    every other recipe keeps its profit: True
+    craft to disenchant, with an Arcane Salvager: 1,227 recipes have a figure; 82 make a profit and beat a vendor (75 of them confirmed); best sale for 502; profitable recipes 805 -> 827
+    best, confirmed:
+      Skycaller's Mail Boots                 cost     0.51 disenchanted     0.94 profit     0.42 now     0.33 | auction house        - vendor     0.44 | sell to Disenchant; 
+      Skycaller's Leather Shoes              cost     0.51 disenchanted     0.94 profit     0.42 now     0.33 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Prowler's Leather Shoes                cost     0.53 disenchanted     0.94 profit     0.41 now     0.21 | auction house        - vendor     0.38 | sell to Disenchant; 
+      Mender's Mail Boots                    cost     0.54 disenchanted     0.94 profit     0.39 now     0.31 | auction house        - vendor     0.43 | sell to Disenchant; 
+      Mender's Leather Shoes                 cost     0.54 disenchanted     0.94 profit     0.39 now     0.31 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Skirmisher's Mail Boots                cost     0.57 disenchanted     0.94 profit     0.37 now     0.26 | auction house        - vendor     0.43 | sell to Disenchant; 
+      Defender's Leather Helm                cost     0.23 disenchanted     0.52 profit     0.29 now     0.16 | auction house        - vendor     0.10 | sell to Disenchant; 
+      Skulker's Leather Shoes                cost     0.66 disenchanted     0.94 profit     0.28 now     0.14 | auction house        - vendor     0.37 | sell to Disenchant; 
+    best, not confirmed:
+      Devilcore Gauntlets                    cost    14.82 disenchanted    52.91 profit    38.09 now    52.71 | auction house        - vendor     2.22 | sell to Vendor; Not checked: may not be disenchantable
+      Girdle of Arcane Insight               cost    25.64 disenchanted    52.91 profit    27.27 now    38.48 | auction house        - vendor     1.84 | sell to Vendor; Not checked: may not be disenchantable
+      Devilcore Leggings                     cost    30.33 disenchanted    52.91 profit    22.58 now    36.25 | auction house        - vendor     4.28 | sell to Vendor; Not checked: may not be disenchantable
+      Ironfeather Leggings                   cost    41.66 disenchanted    52.91 profit    11.25 now    22.35 | auction house    56.96 vendor        - | sell to Auction house; Epic: amount unconfirmed
+      Warbear Helm                           cost    42.42 disenchanted    52.91 profit    10.49 now    23.91 | auction house    65.33 vendor        - | sell to Auction house; Epic: amount unconfirmed
+      Scarlet Infiltrator's Bracers          cost     1.12 disenchanted     2.43 profit     1.31 now     1.30 | auction house        - vendor     2.07 | sell to Vendor; Not checked: may not be disenchantable
+      Scarlet Huntsman's Wristguards         cost     1.18 disenchanted     2.43 profit     1.25 now     0.94 | auction house        - vendor     2.35 | sell to Vendor; Not checked: may not be disenchantable
+    8 s
+
+### house 120: cut 5%; 4,559 items with a disenchant value
+  materials (now / typical gold, seen sold a day): Dream Dust 0.27 / 0.27, 553; Greater Astral Essence 0.22 / 0.24, 68; Greater Eternal Essence 3.50 / 3.85, 187; Greater Magic Essence 0.02 / 0.03, 219; Greater Mystic Essence 0.35 / 0.31, 99; Greater Nether Essence 1.88 / 1.75, 69; Illusion Dust 0.22 / 0.28, 367; Large Brilliant Shard 2.75 / 2.42, 85; Large Glimmering Shard 0.66 / 1.00, 72; Large Glowing Shard 0.38 / 0.50, 18; Large Radiant Shard 0.98 / 1.25, 46; Lesser Astral Essence 0.07 / 0.08, 104; Lesser Eternal Essence 1.27 / 1.42, 40; Lesser Magic Essence 0.03 / 0.02, 286; Lesser Mystic Essence 0.12 / 0.12, 93; Lesser Nether Essence 0.56 / 0.59, 59; Nexus Crystal 62.51 / 62.00, 13; Small Brilliant Shard 0.82 / 1.16, 27; Small Glimmering Shard 0.04 / 0.05, 112; Small Glowing Shard 0.22 / 0.14, 60; Small Radiant Shard 1.09 / 1.27, 59; Soul Dust 0.05 / 0.05, 713; Strange Dust 0.01 / 0.01, 1,638; Vision Dust 0.08 / 0.09, 487
+  de_now: 2,320 price levels of 1,314 items, 24 KB, 0.0 s
+  Disenchant tab at 15%: 6 items, 57 units, cost 5.10g, profit 1.30g; without the unconfirmed 1.30g
+      Hillman's Shoulders                  Uncommon   26 lowest     0.12 worth     0.15 pay at most     0.13 units   23 profit     0.60  
+      Overlord's Vambraces                 Uncommon   48 lowest     0.60 worth     0.83 pay at most     0.72 units    1 profit     0.23  
+      Green Iron Bracers                   Uncommon   33 lowest     0.12 worth     0.16 pay at most     0.14 units    6 profit     0.20  
+      Woolen Cape                          Uncommon   16 lowest     0.02 worth     0.03 pay at most     0.02 units   25 profit     0.15  
+      Moccasins of the White Hare          Rare       29 lowest     0.50 worth     0.62 pay at most     0.54 units    1 profit     0.12  
+      Reinforced Linen Cape                Uncommon   12 lowest     0.01 worth     0.02 pay at most     0.01 units    1 profit     0.01  
+  listed now (01-01 16:31 ET): 16,960 that can be disenchanted
+    no Salvager: 134 under their value, buy for 12.76g, worth 1.90g more; 57 of them by 15%+, 1.30g; by quality {'Uncommon': 133, 'Rare': 1}
+    with an Arcane Salvager: 1,267 under their value, buy for 448.30g, worth 32.49g more; 250 of them by 15%+, 10.12g; by quality {'Uncommon': 1266, 'Rare': 1}
+    best now: Overlord's Vambraces (level 48.0) 0.60g, worth 0.83g; Moccasins of the White Hare (level 29.0) 0.50g, worth 0.62g; Impenetrable Cloak (level 54.0) 1.00g, worth 1.06g; Green Iron Bracers (level 33.0) 0.12g, worth 0.16g; Green Iron Bracers (level 33.0) 0.12g, worth 0.16g; Green Iron Bracers (level 33.0) 0.13g, worth 0.16g; Green Iron Bracers (level 33.0) 0.13g, worth 0.16g; Green Iron Bracers (level 33.0) 0.13g, worth 0.16g
+    newest packed day (2026/month=12/day=31/l): 205 came up 15%+ under value, 29.25g in all; 58% were gone by the next snapshot; left early 82%, ran out 5%
+    craft to disenchant, no Salvager: 1,225 recipes have a figure; 70 make a profit and beat a vendor (62 of them confirmed); best sale for 495; profitable recipes 784 -> 813
+    every other recipe keeps its profit: True
+    craft to disenchant, with an Arcane Salvager: 1,225 recipes have a figure; 100 make a profit and beat a vendor (92 of them confirmed); best sale for 542; profitable recipes 784 -> 816
+    best, confirmed:
+      Skycaller's Mail Boots                 cost     0.48 disenchanted     1.21 profit     0.73 now     0.53 | auction house        - vendor     0.44 | sell to Disenchant; 
+      Skycaller's Leather Shoes              cost     0.48 disenchanted     1.21 profit     0.73 now     0.53 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Defender's Leather Helm                cost     0.28 disenchanted     0.95 profit     0.67 now     0.28 | auction house        - vendor     0.10 | sell to Disenchant; 
+      Prowler's Leather Shoes                cost     0.54 disenchanted     1.21 profit     0.67 now     0.46 | auction house        - vendor     0.38 | sell to Disenchant; 
+      Trapper's Leather Helm                 cost     0.29 disenchanted     0.95 profit     0.66 now     0.29 | auction house        - vendor     0.10 | sell to Disenchant; 
+      Mender's Leather Shoes                 cost     0.58 disenchanted     1.21 profit     0.64 now     0.45 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Mender's Mail Boots                    cost     0.58 disenchanted     1.21 profit     0.64 now     0.45 | auction house        - vendor     0.43 | sell to Disenchant; 
+      Acolyte's Chain Helm                   cost     0.33 disenchanted     0.95 profit     0.62 now     0.34 | auction house        - vendor     0.13 | sell to Disenchant; 
+    best, not confirmed:
+      Devilcore Gauntlets                    cost    17.79 disenchanted    58.90 profit    41.11 now    41.44 | auction house        - vendor     2.22 | sell to Vendor; Not checked: may not be disenchantable
+      Girdle of Arcane Insight               cost    32.96 disenchanted    58.90 profit    25.94 now    26.26 | auction house        - vendor     1.84 | sell to Vendor; Not checked: may not be disenchantable
+      Devilcore Leggings                     cost    38.88 disenchanted    58.90 profit    20.02 now    26.45 | auction house        - vendor     4.28 | sell to Vendor; Not checked: may not be disenchantable
+      Ironfeather Leggings                   cost    43.66 disenchanted    58.90 profit    15.24 now     0.20 | auction house    71.91 vendor        - | sell to Auction house; Epic: amount unconfirmed
+      Warbear Helm                           cost    50.03 disenchanted    58.90 profit     8.87 now    -4.55 | auction house    84.88 vendor        - | sell to Auction house; Epic: amount unconfirmed
+      Scarlet Huntsman's Wristguards         cost     1.12 disenchanted     2.55 profit     1.43 now     1.71 | auction house        - vendor     2.35 | sell to Vendor; Not checked: may not be disenchantable
+      Scarlet Infiltrator's Bracers          cost     1.35 disenchanted     2.55 profit     1.20 now     1.61 | auction house        - vendor     2.07 | sell to Vendor; Not checked: may not be disenchantable
+      Masterwork Volcanic Leggings           cost     2.29 disenchanted     2.55 profit     0.25 now     0.11 | auction house        - vendor     2.54 | sell to Vendor; Not checked: may not be disenchantable
+    8 s
+
+### house 121: cut 15%; 3,570 items with a disenchant value
+  materials (now / typical gold, seen sold a day): Dream Dust 0.33 / 0.78, 2; Greater Astral Essence 0.24 / 0.50, 2; Greater Eternal Essence - / 6.00, 9; Greater Magic Essence - / 0.27, 0; Greater Mystic Essence - / 0.39, 8; Greater Nether Essence - / 6.01, 0; Illusion Dust - / 0.71, 0; Large Brilliant Shard - / 3.10, 1; Large Glimmering Shard - / 1.49, 0; Large Glowing Shard - / 0.73, 1; Large Radiant Shard 2.19 / -, nan; Lesser Astral Essence - / 0.07, 0; Lesser Eternal Essence - / -, nan; Lesser Magic Essence 0.30 / 0.50, 0; Lesser Mystic Essence - / 0.15, 0; Lesser Nether Essence - / 1.00, 0; Nexus Crystal - / 107.54, 0; Small Brilliant Shard - / 3.99, 0; Small Glimmering Shard - / -, nan; Small Glowing Shard - / 0.29, 0; Small Radiant Shard 1.99 / 2.00, 0; Soul Dust - / 0.12, 0; Strange Dust 0.10 / 0.01, 36; Vision Dust 0.28 / 0.30, 7
+  de_now: 111 price levels of 107 items, 5 KB, 0.0 s
+  Disenchant tab at 15%: 36 items, 53 units, cost 38.69g, profit 27.64g; without the unconfirmed 27.64g
+      Skullcrusher Mace                    Uncommon   47 lowest     2.85 worth     5.92 pay at most     5.15 units    2 profit     5.50  
+      Gigantic War Axe                     Uncommon   46 lowest     3.42 worth     5.92 pay at most     5.15 units    2 profit     5.01  
+      Vorpal Dagger                        Uncommon   50 lowest     3.50 worth     5.92 pay at most     5.15 units    1 profit     2.42  
+      Crescent Edge                        Uncommon   48 lowest     4.17 worth     5.92 pay at most     5.15 units    1 profit     1.75  
+      Mithril Coif                         Uncommon   46 lowest     1.20 worth     1.94 pay at most     1.69 units    2 profit     1.48  
+      Azure Silk Hood                      Uncommon   29 lowest     0.10 worth     0.24 pay at most     0.21 units    9 profit     1.26  
+      Rough Boomstick                      Uncommon   10 lowest     0.06 worth     0.31 pay at most     0.27 units    5 profit     1.24  
+      Potent Gloves                        Uncommon   50 lowest     0.91 worth     1.94 pay at most     1.69 units    1 profit     1.03  
+  listed now (01-01 16:31 ET): 225 that can be disenchanted
+    no Salvager: 61 under their value, buy for 49.60g, worth 28.65g more; 53 of them by 15%+, 27.64g; by quality {'Uncommon': 59, 'Rare': 2}
+    with an Arcane Salvager: 77 under their value, buy for 65.34g, worth 52.14g more; 63 of them by 15%+, 50.62g; by quality {'Uncommon': 75, 'Rare': 2}
+    best now: Skullcrusher Mace (level 47.0) 2.85g, worth 5.92g; Gigantic War Axe (level 46.0) 3.42g, worth 5.92g; Gigantic War Axe (level 46.0) 3.42g, worth 5.92g; Skullcrusher Mace (level 47.0) 3.50g, worth 5.92g; Vorpal Dagger (level 50.0) 3.50g, worth 5.92g; Crescent Edge (level 48.0) 4.17g, worth 5.92g; Potent Gloves (level 50.0) 0.91g, worth 1.94g; Nightscape Pants (level 46.0) 0.99g, worth 1.94g
+    newest packed day (2026/month=12/day=31/l): 191 came up 15%+ under value, 70.90g in all; 17% were gone by the next snapshot; left early 22%, ran out 44%
+    craft to disenchant, no Salvager: 322 recipes have a figure; 25 make a profit and beat a vendor (24 of them confirmed); best sale for 603; profitable recipes 138 -> 158
+    every other recipe keeps its profit: True
+    craft to disenchant, with an Arcane Salvager: 322 recipes have a figure; 33 make a profit and beat a vendor (28 of them confirmed); best sale for 618; profitable recipes 138 -> 162
+    best, confirmed:
+      Skycaller's Mail Boots                 cost     0.50 disenchanted     1.70 profit     1.20 now        - | auction house        - vendor     0.44 | sell to Disenchant; 
+      Skycaller's Leather Shoes              cost     0.50 disenchanted     1.70 profit     1.20 now        - | auction house        - vendor     0.37 | sell to Disenchant; 
+      Trapper's Leather Helm                 cost     0.23 disenchanted     1.27 profit     1.04 now        - | auction house        - vendor     0.10 | sell to Disenchant; 
+      Mender's Mail Boots                    cost     0.67 disenchanted     1.70 profit     1.03 now     1.17 | auction house        - vendor     0.43 | sell to Disenchant; 
+      Mender's Leather Shoes                 cost     0.67 disenchanted     1.70 profit     1.03 now     1.17 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Skirmisher's Mail Boots                cost     0.69 disenchanted     1.70 profit     1.01 now     1.10 | auction house        - vendor     0.43 | sell to Disenchant; 
+      Defender's Leather Helm                cost     0.28 disenchanted     1.27 profit     0.99 now        - | auction house        - vendor     0.10 | sell to Disenchant; 
+      Prowler's Leather Shoes                cost     0.79 disenchanted     1.70 profit     0.91 now    -1.04 | auction house        - vendor     0.38 | sell to Disenchant; 
+    best, not confirmed:
+      Scarlet Infiltrator's Bracers          cost     2.35 disenchanted     2.62 profit     0.26 now        - | auction house        - vendor     2.07 | sell to Vendor; Not checked: may not be disenchantable
+    5 s
+
+### house 123: cut 5%; 4,559 items with a disenchant value
+  materials (now / typical gold, seen sold a day): Dream Dust 0.28 / 0.32, 803; Greater Astral Essence 0.27 / 0.35, 131; Greater Eternal Essence 3.66 / 3.55, 318; Greater Magic Essence 0.05 / 0.05, 464; Greater Mystic Essence 0.29 / 0.30, 111; Greater Nether Essence 2.16 / 2.14, 108; Illusion Dust 0.39 / 0.43, 659; Large Brilliant Shard 2.71 / 2.10, 235; Large Glimmering Shard 0.65 / 0.69, 133; Large Glowing Shard 0.39 / 0.50, 18; Large Radiant Shard 0.99 / 1.07, 90; Lesser Astral Essence 0.10 / 0.10, 63; Lesser Eternal Essence 1.30 / 1.29, 163; Lesser Magic Essence 0.03 / 0.02, 584; Lesser Mystic Essence 0.13 / 0.10, 145; Lesser Nether Essence 0.69 / 0.69, 87; Nexus Crystal 65.00 / 49.45, 27; Small Brilliant Shard 1.45 / 0.91, 29; Small Glimmering Shard 0.04 / 0.08, 210; Small Glowing Shard 0.12 / 0.20, 20; Small Radiant Shard 1.35 / 1.60, 92; Soul Dust 0.07 / 0.05, 948; Strange Dust 0.01 / 0.02, 2,158; Vision Dust 0.09 / 0.09, 1,149
+  de_now: 3,020 price levels of 1,550 items, 30 KB, 0.0 s
+  Disenchant tab at 15%: 2 items, 6 units, cost 2.11g, profit 0.44g; without the unconfirmed 0.44g
+      Heavy Mithril Gauntlet               Uncommon   41 lowest     0.40 worth     0.48 pay at most     0.42 units    5 profit     0.39  
+      Watcher's Cinch                      Uncommon   27 lowest     0.11 worth     0.17 pay at most     0.14 units    1 profit     0.06  
+  listed now (01-01 16:31 ET): 19,093 that can be disenchanted
+    no Salvager: 99 under their value, buy for 7.62g, worth 0.58g more; 6 of them by 15%+, 0.44g; by quality {'Uncommon': 99}
+    with an Arcane Salvager: 1,275 under their value, buy for 482.35g, worth 23.76g more; 376 of them by 15%+, 8.36g; by quality {'Uncommon': 1275}
+    best now: Heavy Mithril Gauntlet (level 41.0) 0.40g, worth 0.48g; Heavy Mithril Gauntlet (level 41.0) 0.40g, worth 0.48g; Heavy Mithril Gauntlet (level 41.0) 0.40g, worth 0.48g; Heavy Mithril Gauntlet (level 41.0) 0.40g, worth 0.48g; Heavy Mithril Gauntlet (level 41.0) 0.40g, worth 0.48g; Watcher's Cinch (level 27.0) 0.11g, worth 0.17g; Guardian Gloves (level 38.0) 0.19g, worth 0.20g; Guardian Gloves (level 38.0) 0.19g, worth 0.20g
+    newest packed day (2026/month=12/day=31/l): 91 came up 15%+ under value, 5.69g in all; 85% were gone by the next snapshot; left early 87%, ran out 13%
+    craft to disenchant, no Salvager: 1,234 recipes have a figure; 52 make a profit and beat a vendor (48 of them confirmed); best sale for 499; profitable recipes 845 -> 866
+    every other recipe keeps its profit: True
+    craft to disenchant, with an Arcane Salvager: 1,234 recipes have a figure; 88 make a profit and beat a vendor (84 of them confirmed); best sale for 539; profitable recipes 845 -> 873
+    best, confirmed:
+      Skycaller's Leather Shoes              cost     0.77 disenchanted     1.52 profit     0.75 now     0.47 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Skycaller's Mail Boots                 cost     0.77 disenchanted     1.52 profit     0.75 now     0.47 | auction house        - vendor     0.44 | sell to Disenchant; 
+      Skirmisher's Mail Boots                cost     0.82 disenchanted     1.52 profit     0.70 now     0.48 | auction house        - vendor     0.43 | sell to Disenchant; 
+      Prowler's Leather Shoes                cost     0.82 disenchanted     1.52 profit     0.70 now     0.33 | auction house        - vendor     0.38 | sell to Disenchant; 
+      Mender's Mail Boots                    cost     0.87 disenchanted     1.52 profit     0.65 now     0.54 | auction house        - vendor     0.43 | sell to Disenchant; 
+      Mender's Leather Shoes                 cost     0.87 disenchanted     1.52 profit     0.65 now     0.54 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Skulker's Leather Shoes                cost     0.87 disenchanted     1.52 profit     0.65 now     0.35 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Justicar's Boots                       cost     1.12 disenchanted     1.52 profit     0.40 now     0.22 | auction house        - vendor     0.50 | sell to Disenchant; 
+    best, not confirmed:
+      Devilcore Gauntlets                    cost    16.22 disenchanted    46.98 profit    30.76 now    45.81 | auction house        - vendor     2.22 | sell to Vendor; Not checked: may not be disenchantable
+      Girdle of Arcane Insight               cost    20.91 disenchanted    46.98 profit    26.07 now    41.82 | auction house        - vendor     1.84 | sell to Vendor; Not checked: may not be disenchantable
+      Devilcore Leggings                     cost    32.39 disenchanted    46.98 profit    14.59 now    31.95 | auction house        - vendor     4.28 | sell to Vendor; Not checked: may not be disenchantable
+      Scarlet Infiltrator's Bracers          cost     1.12 disenchanted     2.24 profit     1.12 now     1.83 | auction house        - vendor     2.07 | sell to Vendor; Not checked: may not be disenchantable
+    7 s
+
+### house 124: cut 5%; 4,559 items with a disenchant value
+  materials (now / typical gold, seen sold a day): Dream Dust 0.51 / 0.33, 666; Greater Astral Essence 0.29 / 0.38, 156; Greater Eternal Essence 3.90 / 3.55, 263; Greater Magic Essence 0.04 / 0.04, 532; Greater Mystic Essence 0.29 / 0.30, 74; Greater Nether Essence 1.70 / 2.17, 118; Illusion Dust 0.39 / 0.39, 622; Large Brilliant Shard 3.50 / 2.35, 286; Large Glimmering Shard 0.94 / 0.93, 137; Large Glowing Shard 0.74 / 0.37, 54; Large Radiant Shard 0.93 / 0.99, 121; Lesser Astral Essence 0.13 / 0.12, 80; Lesser Eternal Essence 1.37 / 1.33, 323; Lesser Magic Essence 0.02 / 0.02, 818; Lesser Mystic Essence 0.12 / 0.12, 106; Lesser Nether Essence 0.60 / 0.72, 121; Nexus Crystal 67.00 / 55.44, 34; Small Brilliant Shard 0.84 / 0.86, 32; Small Glimmering Shard 0.03 / 0.05, 210; Small Glowing Shard 0.15 / 0.14, 49; Small Radiant Shard 1.71 / 1.44, 111; Soul Dust 0.06 / 0.05, 1,131; Strange Dust 0.02 / 0.01, 2,175; Vision Dust 0.11 / 0.08, 925
+  de_now: 3,325 price levels of 1,705 items, 32 KB, 0.0 s
+  Disenchant tab at 15%: 2 items, 8 units, cost 1.07g, profit 0.17g; without the unconfirmed 0.17g
+      Green Iron Bracers                   Uncommon   33 lowest     0.15 worth     0.17 pay at most     0.15 units    7 profit     0.16  
+      Shimmering Bracers                   Uncommon   20 lowest     0.03 worth     0.03 pay at most     0.03 units    1 profit     0.00  
+  listed now (01-01 16:31 ET): 19,776 that can be disenchanted
+    no Salvager: 43 under their value, buy for 6.01g, worth 0.63g more; 8 of them by 15%+, 0.17g; by quality {'Uncommon': 43}
+    with an Arcane Salvager: 665 under their value, buy for 253.73g, worth 12.05g more; 112 of them by 15%+, 4.31g; by quality {'Uncommon': 665}
+    best now: Green Iron Bracers (level 33.0) 0.15g, worth 0.17g; Green Iron Bracers (level 33.0) 0.15g, worth 0.17g; Green Iron Bracers (level 33.0) 0.15g, worth 0.17g; Green Iron Bracers (level 33.0) 0.15g, worth 0.17g; Green Iron Bracers (level 33.0) 0.15g, worth 0.17g; Green Iron Bracers (level 33.0) 0.15g, worth 0.17g; Green Iron Bracers (level 33.0) 0.15g, worth 0.17g; Green Iron Bracers (level 33.0) 0.15g, worth 0.17g
+    newest packed day (2026/month=12/day=31/l): 466 came up 15%+ under value, 16.34g in all; 40% were gone by the next snapshot; left early 69%, ran out 26%
+    craft to disenchant, no Salvager: 1,227 recipes have a figure; 41 make a profit and beat a vendor (35 of them confirmed); best sale for 458; profitable recipes 816 -> 839
+    every other recipe keeps its profit: True
+    craft to disenchant, with an Arcane Salvager: 1,227 recipes have a figure; 65 make a profit and beat a vendor (59 of them confirmed); best sale for 510; profitable recipes 816 -> 845
+    best, confirmed:
+      Skycaller's Leather Shoes              cost     0.80 disenchanted     1.37 profit     0.57 now     0.68 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Skycaller's Mail Boots                 cost     0.80 disenchanted     1.37 profit     0.57 now     0.68 | auction house        - vendor     0.44 | sell to Disenchant; 
+      Skirmisher's Mail Boots                cost     0.82 disenchanted     1.37 profit     0.55 now     0.76 | auction house        - vendor     0.43 | sell to Disenchant; 
+      Prowler's Leather Shoes                cost     0.82 disenchanted     1.37 profit     0.54 now     0.73 | auction house        - vendor     0.38 | sell to Disenchant; 
+      Mender's Leather Shoes                 cost     0.85 disenchanted     1.37 profit     0.52 now     0.63 | auction house        - vendor     0.37 | sell to Disenchant; 
+      Mender's Mail Boots                    cost     0.85 disenchanted     1.37 profit     0.52 now     0.63 | auction house        - vendor     0.43 | sell to Disenchant; 
+      Acolyte's Chain Helm                   cost     0.46 disenchanted     0.88 profit     0.42 now     0.37 | auction house        - vendor     0.13 | sell to Disenchant; 
+      Justicar's Boots                       cost     0.96 disenchanted     1.37 profit     0.41 now     0.82 | auction house        - vendor     0.50 | sell to Disenchant; 
+    best, not confirmed:
+      Devilcore Gauntlets                    cost    18.61 disenchanted    52.67 profit    34.06 now    46.88 | auction house        - vendor     2.22 | sell to Vendor; Not checked: may not be disenchantable
+      Girdle of Arcane Insight               cost    23.49 disenchanted    52.67 profit    29.18 now    44.17 | auction house        - vendor     1.84 | sell to Vendor; Not checked: may not be disenchantable
+      Devilcore Leggings                     cost    33.13 disenchanted    52.67 profit    19.54 now    33.74 | auction house        - vendor     4.28 | sell to Vendor; Not checked: may not be disenchantable
+      Scarlet Huntsman's Wristguards         cost     1.14 disenchanted     2.48 profit     1.34 now     2.88 | auction house        - vendor     2.35 | sell to Vendor; Not checked: may not be disenchantable
+      Scarlet Infiltrator's Bracers          cost     1.37 disenchanted     2.48 profit     1.11 now     2.23 | auction house        - vendor     2.07 | sell to Vendor; Not checked: may not be disenchantable
+      Robe of the Archmage                   cost    52.60 disenchanted    52.67 profit     0.07 now     7.25 | auction house        - vendor     2.88 | sell to Disenchant; Epic: amount unconfirmed
+    8 s
+
+### house 125: cut 15%; 4,340 items with a disenchant value
+  materials (now / typical gold, seen sold a day): Dream Dust 0.65 / 0.56, 35; Greater Astral Essence - / 1.34, 0; Greater Eternal Essence - / 4.01, 2; Greater Magic Essence - / 0.15, 7; Greater Mystic Essence - / 0.72, 4; Greater Nether Essence 12.00 / 2.76, 0; Illusion Dust 3.44 / 0.80, 0; Large Brilliant Shard 4.00 / 2.51, 5; Large Glimmering Shard 2.00 / 1.20, 1; Large Glowing Shard - / 0.77, 1; Large Radiant Shard 3.01 / 1.20, 1; Lesser Astral Essence 0.90 / 0.69, 0; Lesser Eternal Essence - / 1.49, 0; Lesser Magic Essence 0.24 / 0.06, 6; Lesser Mystic Essence - / 0.56, 0; Lesser Nether Essence 2.40 / 0.89, 0; Nexus Crystal - / -, nan; Small Brilliant Shard - / 1.01, 0; Small Glimmering Shard 0.20 / 0.17, 0; Small Glowing Shard 3.00 / 0.50, 0; Small Radiant Shard - / 2.23, 0; Soul Dust - / 0.12, 32; Strange Dust - / 0.04, 27; Vision Dust 0.19 / 0.18, 16
+  de_now: 185 price levels of 181 items, 5 KB, 0.0 s
+  Disenchant tab at 15%: 57 items, 74 units, cost 30.09g, profit 14.59g; without the unconfirmed 14.59g
+      Heavy Mithril Gauntlet               Uncommon   41 lowest     0.52 worth     0.73 pay at most     0.63 units    9 profit     1.85  
+      Ricochet Blunderbuss                 Uncommon   48 lowest     2.26 worth     2.83 pay at most     2.46 units    1 profit     0.57  
+      Green Iron Bracers                   Uncommon   33 lowest     0.33 worth     0.44 pay at most     0.38 units    4 profit     0.45  
+      Heavy Mithril Helm                   Uncommon   47 lowest     0.87 worth     1.29 pay at most     1.12 units    1 profit     0.42  
+      Resilient Mantle                     Uncommon   32 lowest     0.25 worth     0.44 pay at most     0.38 units    2 profit     0.38  
+      Heavy Lamellar Pauldrons             Uncommon   53 lowest     1.29 worth     1.67 pay at most     1.45 units    1 profit     0.38  
+      Raincaller Mitts                     Uncommon   30 lowest     0.14 worth     0.51 pay at most     0.44 units    1 profit     0.37  
+      Dervish Gloves                       Uncommon   28 lowest     0.15 worth     0.51 pay at most     0.44 units    1 profit     0.36  
+  listed now (01-01 16:31 ET): 250 that can be disenchanted
+    no Salvager: 95 under their value, buy for 49.57g, worth 15.44g more; 74 of them by 15%+, 14.59g; by quality {'Uncommon': 95}
+    with an Arcane Salvager: 119 under their value, buy for 74.19g, worth 34.59g more; 102 of them by 15%+, 33.39g; by quality {'Uncommon': 119}
+    best now: Ricochet Blunderbuss (level 48.0) 2.26g, worth 2.83g; Heavy Mithril Helm (level 47.0) 0.87g, worth 1.29g; Heavy Lamellar Pauldrons (level 53.0) 1.29g, worth 1.67g; Raincaller Mitts (level 30.0) 0.14g, worth 0.51g; Dervish Gloves (level 28.0) 0.15g, worth 0.51g; Runecloth Cloak (level 53.0) 1.32g, worth 1.67g; Silver-thread Boots (level 27.0) 0.16g, worth 0.51g; Councillor's Boots (level 56.0) 1.55g, worth 1.89g
+    newest packed day (2026/month=12/day=31/l): 130 came up 15%+ under value, 33.48g in all; 11% were gone by the next snapshot; left early 24%, ran out 28%
+    craft to disenchant, no Salvager: 815 recipes have a figure; 62 make a profit and beat a vendor (59 of them confirmed); best sale for 835; profitable recipes 158 -> 210
+    every other recipe keeps its profit: True
+    craft to disenchant, with an Arcane Salvager: 815 recipes have a figure; 90 make a profit and beat a vendor (85 of them confirmed); best sale for 857; profitable recipes 158 -> 234
+    best, confirmed:
+      Mender's Mail Boots                    cost     0.94 disenchanted     1.90 profit     0.95 now        - | auction house        - vendor     0.43 | sell to Disenchant; 
+      Mender's Leather Shoes                 cost     0.94 disenchanted     1.90 profit     0.95 now        - | auction house        - vendor     0.37 | sell to Disenchant; 
+      Prowler's Leather Shoes                cost     0.96 disenchanted     1.90 profit     0.94 now        - | auction house        - vendor     0.38 | sell to Disenchant; 
+      Skycaller's Mail Boots                 cost     1.21 disenchanted     1.90 profit     0.69 now        - | auction house        - vendor     0.44 | sell to Disenchant; 
+      Skycaller's Leather Shoes              cost     1.21 disenchanted     1.90 profit     0.69 now        - | auction house        - vendor     0.37 | sell to Disenchant; 
+      Skirmisher's Mail Boots                cost     1.31 disenchanted     1.90 profit     0.58 now        - | auction house        - vendor     0.43 | sell to Disenchant; 
+      Skulker's Leather Shoes                cost     1.50 disenchanted     1.90 profit     0.40 now        - | auction house        - vendor     0.37 | sell to Disenchant; 
+      Hillman's Cloak                        cost     0.21 disenchanted     0.56 profit     0.34 now        - | auction house     0.51 vendor     0.10 | sell to Disenchant; 
+    best, not confirmed:
+      Scarlet Infiltrator's Bracers          cost     1.44 disenchanted     2.13 profit     0.69 now     2.18 | auction house        - vendor     2.07 | sell to Vendor; Not checked: may not be disenchantable
+      Long Silken Cloak                      cost     0.53 disenchanted     0.66 profit     0.13 now        - | auction house        - vendor     0.25 | sell to Vendor; Not checked: may not be disenchantable
+      Crimson Silk Belt                      cost     0.54 disenchanted     0.56 profit     0.02 now        - | auction house        - vendor     0.15 | sell to Vendor; Not checked: may not be disenchantable
+    5 s

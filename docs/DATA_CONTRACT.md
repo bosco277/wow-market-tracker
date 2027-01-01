@@ -1370,3 +1370,12 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   - New table engine/h<house>/de_now.parquet: the newest listings of gear that can be disenchanted, by price level, up to 2.5x its value (5 to 101 KB a house). Stored by every derive run that finds a new hour.
     A material that is not listed right now counts at its usual price.
   - Measured on all 12 houses: analysis/2027-01-01-disenchanting. Report: "Forever health check" with report = disenchant.
+* v0.7.84 (Jan 1 2027): DISENCHANT ODDS CHECKED AGAINST REAL DISENCHANTS, two corrections. Replaces the "odds are not confirmed" and the "player sets the Salvager bonus" parts of v0.7.83.
+  - Source: the owner's add-on (Blackthornes Tradeskills) logs every disenchant, those with an Arcane Salvager apart: 338 without and 1,036 with. Counts: analysis/2027-01-01-disenchant-odds.
+  - CORRECTED: green weapons of item level 21 to 30 give Greater Magic Essence, not Lesser or Greater Astral (disenchant.WEAPON_ESSENCE). Only 4 such essence drops are in the log, all Greater Magic; the
+    add-on's author reports the same from 13 more items. v0.7.83 valued level 26 to 30 weapons at about 3.5 times their worth, and they led the Disenchant tab.
+  - ARCANE SALVAGER: the most dust or essence a green gives goes up by one (1-2 becomes 1-3, 2-5 becomes 2-6), the chances stay, a shard stays one shard. Measured averages 2.04 and 2.03 where 2 is expected,
+    4.02 where 4 is. So blue gear gains nothing; epics are unknown and get nothing. The percentage box is gone; salv=1 in the page address, and an older salv=<percent> still means "used".
+  - Its materials are charged once per batch of green gear only; before also for blue gear, which it does nothing for.
+  - The other odds are kept: they fit at item levels 11 to 30 and 41 to 55, and for blues of 56+ (25 of 25 gave one Large Brilliant Shard). Hardly any data: greens 31 to 40 and 56+, blues under 56, epics.
+    Without a Salvager the log gives slightly more than the app counts (1.62 against 1.5 where 1 or 2 are possible); not adopted, so values lean low.

@@ -63,23 +63,23 @@ def shirt_world(shard=10.0, shard_now=10.0, quality="Rare"):
     items, recipes, reagents, daily, book_now = world()
     gear_ids = items["item_id"] == 4
     items = items.assign(quality=np.where(gear_ids, quality, "Common"), item_class=np.where(gear_ids, "Armor", "Tradeskill"), item_level=40)
-    items = pd.concat([items, pd.DataFrame({"item_id": [90, 91, 92], "name": ["Large Glowing Shard", "Vision Dust", "Lesser Nether Essence"], "sell_price_copper": 0, "purchase_price_copper": 0,
+    items = pd.concat([items, pd.DataFrame({"item_id": [90, 91, 92, 93], "name": ["Large Glowing Shard", "Vision Dust", "Lesser Nether Essence", "Greater Mystic Essence"], "sell_price_copper": 0, "purchase_price_copper": 0,
                                             "quality": "Uncommon", "item_class": "Tradeskill", "item_level": 40})], ignore_index=True)
     rows = [dict(house=110, kind="commodity", item_id=i, day=d, hours=24, price_day=p, buy20=p, sold_low_day=30, units_day=50) for d in ("2026-11-26", "2026-11-27", "2026-11-28")
-            for i, p in ((90, shard), (91, 0.1), (92, 0.5))]
-    book = pd.concat([book_now.assign(quantity=1000), pd.DataFrame({"item_id": [90, 91, 92], "price_gold": [shard_now, 0.1, 0.5], "quantity": 1000, "listings": 1})], ignore_index=True)
+            for i, p in ((90, shard), (91, 0.1), (92, 0.5), (93, 20.0))]
+    book = pd.concat([book_now.assign(quantity=1000), pd.DataFrame({"item_id": [90, 91, 92, 93], "price_gold": [shard_now, 0.1, 0.5, 20.0], "quantity": 1000, "listings": 1})], ignore_index=True)
     return items, recipes, reagents, pd.concat([daily, pd.DataFrame(rows)], ignore_index=True), book
 
 
 class TestDisenchant(unittest.TestCase):
     """v0.7.83: disenchanting as a third way to sell a craft. The Shirt (recipe 11) costs 3.6 and sells to a vendor for 5."""
 
-    def go(self, can=True, bonus=0.0, salvager=False, known=True, gear_rows=(None, None), **kw):
+    def go(self, can=True, salvager=False, known=True, gear_rows=(None, None), **kw):
         items, recipes, reagents, daily, book_now = shirt_world(**{k: kw.pop(k) for k in ("shard", "shard_now", "quality") if k in kw})
         book, regs = C.recipe_book(recipes, reagents)
         hist, days = C.history(daily, 110)
         with unittest.mock.patch.object(C.DE, "flags", return_value={4: True} if known else {}):
-            de = C.disenchanting(items, bonus, can, salvager)
+            de = C.disenchanting(items, can, salvager)
         args = (book, regs, items, C.with_gear(hist, days, gear_rows[0]), days, C.book_with_gear(book_now, gear_rows[1]), CUT, C.vendor_items(items))
         return C.craft_table(*args, de=de, **kw).set_index("recipe_id"), args, de
 
@@ -123,13 +123,20 @@ class TestDisenchant(unittest.TestCase):
         self.assertEqual(C.craft_view(self.go()[0].reset_index(), outlet="de")["_id"].tolist(), [11])
 
     def test_the_salvager_adds_materials_and_costs_one_per_batch(self):
-        plain, more = self.go(batch=2)[0].loc[11], self.go(batch=2, bonus=0.1, salvager=True)[0].loc[11]
-        self.assertAlmostEqual(more["sells_typ"], 9.5 * 1.1)
-        self.assertAlmostEqual(more["batch_profit_now"] - plain["batch_profit_now"], 2 * 0.95 - 0.7)      # two dust at 0.1 and an essence at 0.5
-        self.assertAlmostEqual(self.go(bonus=0.1)[0].loc[11, "sells_typ"], 9.5)                # no salvager, no bonus
+        plain, more = (self.go(batch=2, quality="Uncommon", salvager=s)[0].loc[11] for s in (False, True))
+        self.assertEqual((plain["best"], more["best"]), (C.DISENCHANT, C.DISENCHANT))
+        self.assertAlmostEqual(plain["sells_typ"], 0.95 * (0.75 * 1.5 * 0.1 + 0.20 * 1.5 * 20 + 0.05 * 10))
+        extra = 0.95 * 0.5 * (0.75 * 0.1 + 0.20 * 20)                                          # half a dust or essence more on average, no extra shard
+        self.assertAlmostEqual(more["sells_typ"] - plain["sells_typ"], extra)
+        self.assertAlmostEqual(more["batch_profit_now"] - plain["batch_profit_now"], 2 * extra - 0.7)      # two dust at 0.1 and an essence at 0.5
+
+    def test_the_salvager_neither_adds_to_nor_is_charged_for_blue_gear(self):
+        plain, more = (self.go(batch=2, salvager=s)[0].loc[11] for s in (False, True))
+        self.assertAlmostEqual(more["sells_typ"], plain["sells_typ"])
+        self.assertAlmostEqual(more["batch_profit_now"], plain["batch_profit_now"])
 
     def test_the_breakdown_agrees_with_the_table(self):
-        t, args, de = self.go(bonus=0.1, salvager=True)
+        t, args, de = self.go(quality="Uncommon", salvager=True)
         bd = C.breakdown(11, *args, batch=None, de=de)
         self.assertEqual(bd["selling"]["Sell to"].tolist(), [C.AH, C.VENDOR, C.DISENCHANT])
         self.assertAlmostEqual(bd["sells_typ"], t.loc[11, "sells_typ"])

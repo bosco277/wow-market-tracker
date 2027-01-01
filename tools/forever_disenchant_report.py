@@ -28,7 +28,7 @@ from forever_derive import AH_CUTS, disenchant_now, from_bytes, house_labels, ke
 from forever_gear import daily_files, money  # noqa: E402
 import forever_tables as FT  # noqa: E402
 
-BONUSES = (0.0, 0.1, 0.25)
+WAYS = (("no Salvager", False), ("with an Arcane Salvager", True))
 
 
 def run(args, store, now=None):
@@ -43,7 +43,7 @@ def run(args, store, now=None):
     it = items.dropna(subset=["item_id"]).drop_duplicates("item_id").set_index("item_id")
     it.index = it.index.astype(int)
     gear, ids = DE.gear_table(items), DE.material_ids(items)
-    U = DE.units(gear, ids)
+    U, U2 = DE.units(gear, ids), DE.units(gear, ids, True)
     book, regs = CR.recipe_book(*(CR.read_table(FT.read_key(store, T.KEYS[k])) for k in ("recipes", "reagents")))
     dailies, vend, labels = daily_files(store, CR.DAYS + 3), CR.vendor_items(items), house_labels(houses)
     out("### forever disenchant report")
@@ -61,6 +61,7 @@ def run(args, store, now=None):
         p_now = {n: float(low.get(i, np.nan)) for n, i in ids.items()}
         p_typ = {n: float(typ.get(i, np.nan)) for n, i in ids.items()}
         val = DE.worth(U, DE.lower_of(low, typ), cut).dropna().to_dict()
+        val2 = DE.worth(U2, DE.lower_of(low, typ), cut).dropna().to_dict()
         out()
         out(f"### house {h}: cut {cut:.0%}; {len(val):,} items with a disenchant value")
         out("  materials (now / typical gold, seen sold a day): " + "; ".join(f"{n} {money(p_now[n])} / {money(p_typ[n])}, {sold.get(ids[n], np.nan):,.0f}" for n in DE.MATERIALS if n in ids))
@@ -81,10 +82,11 @@ def run(args, store, now=None):
         for z in tab.head(8).itertuples(index=False):
             out(f"      {str(z[1])[:36]:<36} {z[2]:<9} {z[3]:>3g} lowest {money(z[5]):>8} worth {money(z[6]):>8} pay at most {money(z[7]):>8} units {z[8]:>4} profit {money(z[10]):>8}  {z[11]}")
         out(f"  listed now ({pd.Timestamp(ts).tz_localize('UTC').tz_convert(G.TZ):%m-%d %H:%M} ET): {len(r):,} that can be disenchanted")
-        for b in BONUSES:
-            w = r[r["price"] < r["v"] * (1 + b)]
-            g = w[w["price"] < w["v"] * (1 + b) / 1.15]
-            out(f"    with {b:.0%} bonus: {len(w):,} under their value, buy for {money(w['price'].sum())}g, worth {money((w['v'] * (1 + b) - w['price']).sum())}g more; {len(g):,} of them by 15%+, {money((g['v'] * (1 + b) - g['price']).sum())}g; "
+        for way, sv in WAYS:
+            x = r.assign(v=r["item_id"].map(val2 if sv else val))
+            w = x[x["price"] < x["v"]]
+            g = w[w["price"] < w["v"] / 1.15]
+            out(f"    {way}: {len(w):,} under their value, buy for {money(w['price'].sum())}g, worth {money((w['v'] - w['price']).sum())}g more; {len(g):,} of them by 15%+, {money((g['v'] - g['price']).sum())}g; "
                 f"by quality {w['q'].value_counts().to_dict()}")
         w = r.assign(p=r["v"] - r["price"]).nlargest(8, "p")
         out("    best now: " + "; ".join(f"{gear['name'][i]} (level {gear['item_level'][i]}) {money(a)}g, worth {money(v)}g" for i, a, v in zip(w["item_id"], w["price"], w["v"])))
@@ -103,13 +105,13 @@ def run(args, store, now=None):
         gd = from_bytes(FT.read_key(store, key_for(h, "gear_daily")))
         gh, gb = CR.with_gear(hist, days, gd), CR.book_with_gear(bn, from_bytes(FT.read_key(store, key_for(h, "gear_now"))))
         plain = CR.craft_table(book, regs, items, gh, days, gb, cut, vend)
-        for b in BONUSES:
-            t = CR.craft_table(book, regs, items, gh, days, gb, cut, vend, de=CR.disenchanting(items, b, True, b > 0))
+        for way, sv in WAYS:
+            t = CR.craft_table(book, regs, items, gh, days, gb, cut, vend, de=CR.disenchanting(items, True, sv))
             w = CR.craft_view(t, disenchant=True)
             s = t[t["recipe_id"].isin(w["_id"])]
-            out(f"    craft to disenchant, {b:.0%} bonus: {int(t['de_profit_typ'].notna().sum()):,} recipes have a figure; {len(w):,} make a profit and beat a vendor ({int((s['de_note'] == '').sum()):,} of them confirmed); "
+            out(f"    craft to disenchant, {way}: {int(t['de_profit_typ'].notna().sum()):,} recipes have a figure; {len(w):,} make a profit and beat a vendor ({int((s['de_note'] == '').sum()):,} of them confirmed); "
                 f"best sale for {int((t['best'] == CR.DISENCHANT).sum()):,}; profitable recipes {int((plain['profit_typ'] > 0).sum()):,} -> {int((t['profit_typ'] > 0).sum()):,}")
-            if b == 0:
+            if not sv:
                 same = t[t["best"] != CR.DISENCHANT].set_index("recipe_id")["profit_typ"]
                 ref = plain.set_index("recipe_id")["profit_typ"].reindex(same.index)
                 out(f"    every other recipe keeps its profit: {bool(((same - ref).abs().fillna(0) < 1e-9).all() and (same.isna() == ref.isna()).all())}")

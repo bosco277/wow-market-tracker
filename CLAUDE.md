@@ -211,7 +211,8 @@ copies match. Most jobs are **report-only unless `save = yes`**, and the report 
 ### Disenchant tab (v0.7.83)
 
 - Gear listed under what its materials sell for, the most to pay, and an Auctionator list.
-- **The odds are not confirmed on Forever.** Epics count as 1 Nexus Crystal. The Arcane Salvager bonus is set by the player and starts at 0%.
+- **The odds** were checked against 1,374 real disenchants (v0.7.84); greens of item level 31 to 40 and 56+, blues under 56 and epics hardly or not at all. Epics count as 1 Nexus Crystal.
+- **Arcane Salvager** (measured): one more at the top of every dust and essence range, nothing for shards, so nothing for blue gear.
 
 ### Watch list
 
@@ -266,7 +267,8 @@ Not yet fed by Forever data.
 3. **Smaller items:**
    - faster full derive (`detect_flips` reusing derive's intervals)
    - the selling side of a big batch
-   - disenchanting: check the odds, the epics and the Arcane Salvager bonus in game (v0.7.83 uses unconfirmed ones)
+   - disenchanting: how many crystals an epic gives; greens of item level 31 to 40 and 56+
+   - test the sales estimates with the owner's own purchases and sales (add-on Blackthornes Tradeskills; on the owner's PC only)
    - buying reagents on the neutral house
    - Gordok Ogre Suit (two spells make it; unmatched in craft times)
 4. **Owner's decisions, no rush:** deleting old Forever hourly files that are safely packed; what to do with the retail data eventually.

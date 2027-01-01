@@ -450,17 +450,18 @@ def _fmt_cd(s: float) -> str:
 MAX_SUGGEST = 1000          # a suggested batch never goes above this (a recipe bought wholly from vendors has no listings to run out of)
 
 
-def disenchanting(items: Optional[pd.DataFrame], bonus: float = 0.0, compete: bool = False, salvager: bool = False) -> dict:
+def disenchanting(items: Optional[pd.DataFrame], compete: bool = False, salvager: bool = False) -> dict:
     """What craft_table and breakdown need to price disenchanting: the outcomes of every item (disenchant.py), whether the player can disenchant (compete: it may then be the best sale), and
-    whether an Arcane Salvager is bought for the batch. bonus = its extra output, 0.1 = 10% more materials."""
+    whether an Arcane Salvager is used: more dust and essence from green gear, and one Salvager's materials per batch of it (it adds nothing to blue gear)."""
     gear, ids = DE.gear_table(items), DE.material_ids(items)
-    return dict(units=DE.units(gear, ids, bonus if salvager else 0.0), note=gear["note"], listed_note=DE.seen_listed(gear["note"], gear["quality"]), ids=ids, compete=bool(compete), salvager=bool(salvager))
+    return dict(units=DE.units(gear, ids, salvager), note=gear["note"], listed_note=DE.seen_listed(gear["note"], gear["quality"]), ids=ids, compete=bool(compete), salvager=bool(salvager),
+                gains=set(gear.index[gear["quality"] == DE.UNCOMMON]))
 
 
 def _disenchant_values(de: Optional[dict], prod: pd.Series, qty: pd.Series, low: pd.DataFrame, nowb: "NowBook", sold: pd.Series, cut: float) -> dict:
     """Per recipe: what one craft is worth disenchanted, after the cut: each day, now, and how many of the item a day the main material's sales would take; plus the note."""
     none = dict(daily=pd.DataFrame(np.nan, index=prod.index, columns=low.columns, dtype="float64"), now=pd.Series(np.nan, index=prod.index), sold=pd.Series(np.nan, index=prod.index),
-                note=pd.Series("", index=prod.index), salvager=0.0)
+                note=pd.Series("", index=prod.index), salvager=pd.Series(0.0, index=prod.index))
     made = prod[prod.isin(de["units"].index)] if de else prod.iloc[:0]
     if not len(made):
         return none
@@ -477,7 +478,7 @@ def _disenchant_values(de: Optional[dict], prod: pd.Series, qty: pd.Series, low:
     out["note"] = made.map(de["listed_note"]).where(seen, made.map(de["note"])).reindex(prod.index).fillna("")
     if de["salvager"]:
         cost = DE.salvager_cost(de["ids"], now.combine_first(typ))
-        out["salvager"] = cost if np.isfinite(cost) else 0.0
+        out["salvager"] = pd.Series(np.where(prod.isin(de["gains"]), cost if np.isfinite(cost) else 0.0, 0.0), index=prod.index)
     return out
 
 
@@ -537,7 +538,7 @@ def craft_table(book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataF
     a day, at least 1, because every piece needs its own buyer.
     Disenchanting (de, see disenchanting()): de_value_typ / de_profit_typ / de_profit_now are filled for everything that can be disenchanted. It becomes the best sale only when the player can
     disenchant (de['compete']), it pays more than the auction house and the vendor, and the item is in the game files or has been seen listed (see disenchant.py). sold_day is then how many of the item a day the main
-    material's sales would take, and batch_profit_now has one Arcane Salvager taken off when one is used."""
+    material's sales would take, and batch_profit_now has one Arcane Salvager taken off when one is used on green gear."""
     cols = ["recipe_id", "recipe", "profession", "crafted_item_id", "crafted_item", "qty", "label", "best", "sells_typ", "cost_typ", "profit_typ", "margin",
             "ah_value_typ", "vendor_value", "pays", "days_priced", "profitable_days", "sells_now", "cost_now", "profit_now", "conditions", "sold_day", "sold_high", "batch_most", "units_day",
             "cycles", "craft_s", "gph", "cooldown_s", "time_source", "batch", "batch_profit_now", "days_to_sell", "vendor_reagents", "crafted_steps", "missing", "bom", "steps",
@@ -647,7 +648,7 @@ def craft_table(book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataF
         if cap and best[rid] in (AH, DISENCHANT) and np.isfinite(out.at[rid, "sold_day"]) and out.at[rid, "sold_day"] > 0 and eb > 0:
             eb = max(1, min(eb, int(out.at[rid, "sold_day"] * float(cap[0]) * float(cap[1]) // q)))
         eb_l.append(eb)
-        bp.append(batch_profit(plan["bom"], s_for_batch, vend, nowb, eb) - (dv["salvager"] if best[rid] == DISENCHANT and eb > 0 else 0.0) if plan else np.nan)
+        bp.append(batch_profit(plan["bom"], s_for_batch, vend, nowb, eb) - (dv["salvager"][rid] if best[rid] == DISENCHANT and eb > 0 else 0.0) if plan else np.nan)
         if plan:
             c = 0.0
             for i, u in plan["bom"].items():
@@ -861,7 +862,7 @@ def breakdown(recipe_id: int, book: pd.DataFrame, regs: pd.DataFrame, items: Opt
     choices = [(i, nm(i), CRAFT if i in crafted_items else BUY) for i in planner.tree_items(int(recipe_id), overrides, plan)]
     gph = (sells_typ - plan["cost"]) / (plan["time"] / 3600.0) if plan["time"] > 0 and np.isfinite(sells_typ) else np.nan
     return dict(res, reagents=rg[REAGENT_COLUMNS], steps=steps, choices=choices, headroom=headroom, cycles=plan["cycles"], craft_s=plan["time"], gph=gph,
-                batch=eb, batch_profit=batch_profit(plan["bom"], sn if np.isfinite(sn) else sells_typ, vend, nowb, eb) - (dv["salvager"] if de_best and eb > 0 else 0.0))
+                batch=eb, batch_profit=batch_profit(plan["bom"], sn if np.isfinite(sn) else sells_typ, vend, nowb, eb) - (dv["salvager"].iloc[0] if de_best and eb > 0 else 0.0))
 
 
 def plan_text(cycles: float, secs: float, gph: float) -> str:

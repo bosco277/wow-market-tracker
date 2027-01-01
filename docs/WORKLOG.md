@@ -5,9 +5,10 @@ Newest entry first. Each entry starts with what waits for the owner.
 ## Jan 1 2027 (daytime: everything merged and switched on)
 
 **Waiting for the owner**
-1. Merge `claude/disenchant` (v0.7.83): disenchanting in the Crafting tab and a new Disenchant tab. Nothing to run afterwards; the tab fills with the next refresh that has new auction data.
-   Three things only the game can tell, all useful and none urgent: how many crystals an epic gives; what about 100 greens give with the Arcane Salvager buff, and without it; and whether Devilcore
-   Gauntlets or Girdle of Arcane Insight can be disenchanted at all (they would stand out, but they are not in the game files and were never seen listed).
+1. Merge `claude/disenchant-odds` (v0.7.84) soon: the live Disenchant tab values green weapons of item level 21 to 30 far too high (Precision Bow, Dire Wand, Firestarter, Battle Knife). Do not buy
+   those for disenchanting until it is merged. Nothing to run afterwards.
+   Two things only the game can tell, no rush: how many crystals an epic gives; and whether Devilcore Gauntlets or Girdle of Arcane Insight can be disenchanted at all (they would stand out, but they are
+   not in the game files and were never seen listed).
 2. Retail is off, so the Cloudflare timers that start the retail jobs "Daily Data Compaction" and "Daily chain" can be removed whenever convenient; their runs now do nothing. Keep the ones
    for "Hourly Auction Extractor" and "Forever derive".
 3. Still open, no rush: should the app also list items to buy for resale? And should "either way" become "lean: buy now" for 7 days ahead when the chance is 50 to 70%?
@@ -50,6 +51,18 @@ Newest entry first. Each entry starts with what waits for the owner.
 - The Arcane Salvager decides it: with 25% extra materials the same houses would have 5,600 to 7,400 such listings, worth 680 to 1,240 gold. Nobody has published the real number.
 - Judgment calls: gear the game files do not hold counts as fine once it was seen on the auction house; a material that is not listed right now counts at its usual price; the disenchant profit column always shows.
 - Runs, all report-only: three disenchant reports and one refresh of two houses. All 1,271 tests passed. The page was tried on this PC with made-up data, not with real data.
+
+- Merged pull request 10 (v0.7.83) at the owner's word, 4:52 PM Eastern.
+
+**The owner's add-on, Blackthornes Tradeskills: what its records can check** (`analysis/2027-01-01-disenchant-odds`)
+- It logs real disenchants, sales and purchases. The disenchants showed a mistake in v0.7.83 (weapons, above) and what the Arcane Salvager does: one more at the top of every dust and essence range,
+  nothing for shards. Built as v0.7.84, at the owner's word.
+- With the real effect, buying to disenchant with a Salvager is worth 88 to 146 gold in a big house, spread over 3,950 to 5,370 listings. The 676 to 1,245 gold given for "25% extra" in v0.7.83 was far too high,
+  because the Salvager adds nothing to blue gear.
+- The auction house cut: 1,071 of 1,072 logged sales paid exactly 5%, rounded down, as the app assumes.
+- Its "Demand": the share of the player's own finished listings that sold, once 3 have ended (High from 60%, Some from 30%). Else the share of the listed stock that disappears a day between the player's
+  own scans, where expired and cancelled listings count as sold and restocking hides sales. It does not use other players' sales.
+- Next use: its 2,000 purchases and 1,072 sales are real events to test our sales estimates with. That needs our tables on the owner's PC (a read-only Hugging Face key), because these records stay off GitHub.
 
 **Next, in the order agreed**: saved watch lists, then Discord alerts, and the rest of the retail test in late January.
 
