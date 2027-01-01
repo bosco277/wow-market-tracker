@@ -534,6 +534,21 @@ class TestCraftingTab(unittest.TestCase):
         self.assertEqual(r.at["Bar (Smelt Bar)", "Profitable days"], "3 of 3")
         self.assertEqual(r.at["Shirt (Sew Shirt)", "Vendor reagents"], "Coarse Thread")
 
+    def test_gear_is_priced_from_its_own_tables_with_sales_as_a_range(self):
+        from test_craft import gear
+        d = craft_data()
+        d["h110"]["gear_daily"], n = gear()
+        d["h110"]["gear_now"] = n.assign(ts=pd.Timestamp("2026-11-30 12:22"))
+        Any.calls.clear()
+        st = run_app(d, houses_json=HOUSES_JSON, selected_row=0, only_for="Profit, typical (g)", query={"wr": "110:11"})
+        r = next(x for x, k in st.seen if "Profit, typical (g)" in x).set_index("Item crafted").loc["Shirt (Sew Shirt)"]
+        self.assertEqual(r["Sell to"], "Auction house")
+        self.assertEqual((r["Sold/day (units)"], r["Gear sold/day, at most (units)"]), (3.0, 8.0))
+        said = " ".join(str(a[0]) for n_, a, k in Any.calls if n_ == "caption" and a)
+        self.assertIn("Gear sales are an estimate", said)
+        sell = next(x for x, k in st.seen if "Per craft after cut, typical (g)" in x)
+        self.assertAlmostEqual(sell.iloc[0]["Per unit, now (g)"], 9.0)
+
     def test_unpriced_recipes_and_vendor_flips_are_shown(self):
         st = run_app(craft_data(), houses_json=HOUSES_JSON, selected_row=None)
         unp = next(d for d, k in st.seen if list(d.columns) == ["Item crafted", "Profession", "Missing"])

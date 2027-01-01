@@ -8,6 +8,7 @@ Inputs (all in the Forever dataset; nothing here downloads):
                                                                     (typical average price of the cheapest 20 units), units seen sold
   engine/h<house>/book_now.parquet                                  the newest hourly order book (every item listed)
   engine/h<house>/buy_targets.parquet                               the Buy targets list (the stock-up price is its 'great' target)
+  engine/h<house>/gear_daily.parquet, gear_now.parquet              the same two things for gear, which sells as single auctions (v0.7.81; with_gear, book_with_gear)
 
 Prices
   reagent        bought from the auction house: buy20 (blank buy20 -> the lowest listing). A reagent on the vendor list (VENDOR_REAGENTS plus the player's additions, less his
@@ -127,6 +128,34 @@ def history(daily: pd.DataFrame, house: int, days: int = DAYS, min_hours: float 
     for c in cols[2:]:
         d[c] = _num(d[c]) if c in d.columns else np.nan
     return d[cols].reset_index(drop=True), keep
+
+
+GEAR_NOW_MAX_LAG = pd.Timedelta(hours=3)        # gear listings older than this against the other listings are not shown as "now"
+
+
+def with_gear(hist: pd.DataFrame, days: List[str], gear: Optional[pd.DataFrame], min_hours: float = MIN_DAY_HOURS) -> pd.DataFrame:
+    """history() plus the gear rows (engine/h<house>/gear_daily.parquet) of the same days, for items that are not sold as commodities. sold_low_day / sold_high_day are the low and the high sales
+    count; sold_high_day is blank for everything else."""
+    out = hist.assign(sold_high_day=np.nan)
+    if gear is None or gear.empty or not days or "price_day" not in gear.columns:
+        return out
+    g = gear[gear["day"].astype(str).isin(days) & (_num(gear["hours"]) >= float(min_hours)) & (_num(gear["price_day"]) > 0) & ~gear["item_id"].astype(int).isin(set(hist["item_id"]))]
+    if g.empty:
+        return out
+    g = g.assign(item_id=g["item_id"].astype(int), day=g["day"].astype(str), buy20=np.nan)[list(out.columns)]
+    return pd.concat([out, g], ignore_index=True) if len(out) else g.reset_index(drop=True)
+
+
+def book_with_gear(book_now: Optional[pd.DataFrame], gear_now: Optional[pd.DataFrame]) -> pd.DataFrame:
+    """The newest order book plus the newest gear listings, for items that are not in the book already; gear listings that are hours behind the book are left out."""
+    b = pd.DataFrame() if book_now is None else book_now
+    if gear_now is None or gear_now.empty or "price_gold" not in gear_now.columns:
+        return b
+    if b.empty:
+        return gear_now
+    if "ts" in b.columns and pd.Timestamp(b["ts"].max()) - pd.Timestamp(gear_now["ts"].max()) > GEAR_NOW_MAX_LAG:
+        return b
+    return pd.concat([b, gear_now[~gear_now["item_id"].astype(int).isin(set(b["item_id"].astype(int)))]], ignore_index=True)
 
 
 def now_prices(book_now: Optional[pd.DataFrame], units: int = 1) -> pd.Series:
@@ -467,9 +496,11 @@ def craft_table(book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataF
     profit_now = ONE craft at the current listings (cheapest-20 rule), compared with the craft's own days for the conditions.
     batch = crafts at a time; None = suggested per recipe (suggest_batch: the most total profit at current listings). batch_profit_now = that batch's total
     at current listings (buying walks up the listings). cap = (multiplier, days): when given, an auction-house batch is cut to observed sales/day x
-    multiplier x days (sales are a lower bound, so the cap is off unless asked for)."""
+    multiplier x days (sales are a lower bound, so the cap is off unless asked for).
+    Gear (hist rows with sold_high_day, see with_gear): sold_day is the low sales count and sold_high the high one; a suggested batch is held to batch_most = what the low count says sells in
+    a day, at least 1, because every piece needs its own buyer."""
     cols = ["recipe_id", "recipe", "profession", "crafted_item_id", "crafted_item", "qty", "label", "best", "sells_typ", "cost_typ", "profit_typ", "margin",
-            "ah_value_typ", "vendor_value", "pays", "days_priced", "profitable_days", "sells_now", "cost_now", "profit_now", "conditions", "sold_day", "units_day",
+            "ah_value_typ", "vendor_value", "pays", "days_priced", "profitable_days", "sells_now", "cost_now", "profit_now", "conditions", "sold_day", "sold_high", "batch_most", "units_day",
             "cycles", "craft_s", "gph", "cooldown_s", "time_source", "batch", "batch_profit_now", "days_to_sell", "vendor_reagents", "crafted_steps", "missing", "bom", "steps"]
     if book is None or book.empty:
         return pd.DataFrame(columns=cols)
@@ -499,6 +530,9 @@ def craft_table(book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataF
     sells_typ = pd.Series(np.where(best == VENDOR, v_val, ah_typ), index=b.index)
     sold = hist.groupby("item_id")[["sold_low_day", "units_day"]].median() if len(hist) else pd.DataFrame(columns=["sold_low_day", "units_day"])
     sold_day = sold["sold_low_day"].reindex(prod.to_numpy()).set_axis(b.index)
+    high = hist.groupby("item_id")["sold_high_day"].median().dropna() if len(hist) and "sold_high_day" in hist.columns else pd.Series(dtype="float64")
+    sold_high = high.reindex(prod.to_numpy()).set_axis(b.index)
+    batch_most = (sold_day / qty).apply(np.floor).clip(lower=1).where(sold_high.notna() & (best == AH))
 
     rows = []
     for rid in b.index:
@@ -542,6 +576,8 @@ def craft_table(book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataF
     out["days_priced"] = n.astype(int)
     out["profitable_days"] = [f"{int(a)} of {int(c)}" if c else "" for a, c in zip(k, n)]
     out["sold_day"] = sold_day
+    out["sold_high"] = sold_high
+    out["batch_most"] = batch_most
     out["units_day"] = sold["units_day"].reindex(prod.to_numpy()).to_numpy()
     out["cooldown_s"] = cdown.reindex(b.index).fillna(0.0)
     out["time_source"] = tsrc.reindex(b.index)
@@ -556,6 +592,8 @@ def craft_table(book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataF
         s_for_batch = sn if np.isfinite(sn) else out.at[rid, "sells_typ"]      # nothing listed now: you would set the price; take the typical one
         if batch is None:
             eb = suggest_batch(plan["bom"], s_for_batch, vend, nowb) if plan else 0
+            if np.isfinite(batch_most[rid]):
+                eb = min(eb, int(batch_most[rid]))
         else:
             eb = max(int(batch or 1), 1)
         if cap and best[rid] == AH and np.isfinite(out.at[rid, "sold_day"]) and out.at[rid, "sold_day"] > 0 and eb > 0:
@@ -590,7 +628,7 @@ def craft_table(book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataF
             boms.append({})
             stps.append({})
         if pd.isna(out.at[rid, "ah_value_typ"]) and pd.isna(out.at[rid, "vendor_value"]):
-            missing[-1] = "; ".join([m for m in [missing[-1], "what it makes has no auction or vendor price (gear sells as single auctions, not covered yet)"] if m])
+            missing[-1] = "; ".join([m for m in [missing[-1], "what it makes has no auction price (not listed on enough days) and no vendor price"] if m])
         sd = out.at[rid, "sold_day"]
         dts.append(eb * q / sd if best[rid] == AH and np.isfinite(sd) and sd > 0 else np.nan)
         item = x["crafted_item"] or nm(x["crafted_item_id"])
@@ -614,7 +652,7 @@ def craft_table(book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataF
 
 
 VIEW_COLUMNS = ["Item crafted", "Profession", "Sell to", "Sells for, typical (g)", "Cost to craft, typical (g)", "Profit, typical (g)", "Margin, typical (%)",
-                "Profitable days", "Profit now, one craft (g)", "Current Price Conditions", "Sold/day (units)", "Cycles", "Gold/hour, typical (g)", "Batch",
+                "Profitable days", "Profit now, one craft (g)", "Current Price Conditions", "Sold/day (units)", "Gear sold/day, at most (units)", "Cycles", "Gold/hour, typical (g)", "Batch",
                 "Batch profit now (g)", "Days to sell", "Vendor reagents"]
 
 
@@ -659,6 +697,7 @@ def craft_view(t: pd.DataFrame, professions: Optional[Iterable[str]] = None, out
                          "Profit, typical (g)": v["profit_typ"].to_numpy(), "Margin, typical (%)": v["margin"].to_numpy() * 100.0,
                          "Profitable days": v["profitable_days"].to_numpy(), "Profit now, one craft (g)": v["profit_now"].to_numpy(),
                          "Current Price Conditions": v["conditions"].to_numpy(), "Sold/day (units)": v["sold_day"].to_numpy(),
+                         "Gear sold/day, at most (units)": v["sold_high"].to_numpy(),
                          "Cycles": v["cycles"].to_numpy(), "Gold/hour, typical (g)": v["gph"].to_numpy(), "Batch": v["batch"].astype(int).to_numpy(),
                          "Batch profit now (g)": v["batch_profit_now"].to_numpy(), "Days to sell": v["days_to_sell"].to_numpy(),
                          "Vendor reagents": v["vendor_reagents"].to_numpy()}).reset_index(drop=True)
@@ -673,14 +712,15 @@ SELL_COLUMNS = ["Sell to", "Per unit, typical (g)", "Per unit, now (g)", "Per cr
 def breakdown(recipe_id: int, book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataFrame], hist: pd.DataFrame, days: List[str],
               book_now: Optional[pd.DataFrame], cut: float, vend: Optional[pd.Series] = None, targets: Optional[pd.DataFrame] = None,
               times: Optional[pd.DataFrame] = None, mine: Iterable[str] = (), mode: str = PROFIT, overrides: Optional[Dict[int, str]] = None,
-              batch: Optional[int] = 1) -> dict:
+              batch: Optional[int] = 1, most: Optional[int] = None) -> dict:
     """One recipe, for the click-through, with the buy-or-craft plan (mode and the player's overrides applied):
       reagents  what you buy (REAGENT_COLUMNS; prices per unit; stock-up = the house's 'great' Buy target; max price shares the budget out in proportion:
                 budget = typical sells-for - vendor reagents, headroom = budget / the auction-house reagents' typical cost, each max = typical x headroom)
       steps     what you craft along the way (STEP_COLUMNS)
       selling   the auction house and vendor rows (SELL_COLUMNS)
       choices   [(item id, name, 'Buy' or 'Craft' as planned)] for every item in the tree one of your professions can craft
-      headroom, sells_typ, cycles, craft_s, gph, cooldown_s, missing (names)"""
+      headroom, sells_typ, cycles, craft_s, gph, cooldown_s, missing (names)
+    most = the largest batch to suggest (craft_table's batch_most, for gear)."""
     vend = vendor_items(items) if vend is None else vend
     _, sell_v = vendor_prices(items)
     names = item_names(items)
@@ -717,6 +757,7 @@ def breakdown(recipe_id: int, book: pd.DataFrame, regs: pd.DataFrame, items: Opt
     sn = v_unit * q if (np.isfinite(v_unit) and sells_typ == v_typ) else ah_unit_now * q * (1 - cut)
     if batch is None:
         eb = suggest_batch(plan["bom"], sn if np.isfinite(sn) else sells_typ, vend, nowb)
+        eb = min(eb, int(most)) if most is not None and np.isfinite(most) else eb
     else:
         eb = max(int(batch), 1)
     tg = targets.drop_duplicates("item_id").set_index("item_id") if targets is not None and len(targets) and "item_id" in targets.columns else pd.DataFrame()
@@ -763,11 +804,14 @@ def plan_text(cycles: float, secs: float, gph: float) -> str:
     return f"{cycles:g} crafting cycle{'s' if cycles != 1 else ''}, {secs:.1f} s of casting per craft: {g} at typical prices (casting time only)."
 
 
-def batch_text(k: int, total: float, suggested: bool) -> str:
-    """One plain line about the batch."""
+def batch_text(k: int, total: float, suggested: bool, held: bool = False) -> str:
+    """One plain line about the batch. held = the suggestion was cut to what gear seems to sell in a day."""
     if suggested and k <= 0:
         return "Suggested batch: none right now. At the current listings even one craft's reagents cost more than it sells for (or a reagent is not listed)."
     t = f"{total:,.2f}g" if total is not None and np.isfinite(total) else "no total (a reagent is not listed deep enough)"
+    if suggested and held:
+        return (f"Suggested batch: {k:,} craft{'s' if k != 1 else ''}, {t} profit in all at the current listings. Held to the low estimate of what sells in a day, because every piece of gear "
+                "needs its own buyer.")
     if suggested:
         return (f"Suggested batch: {k:,} craft{'s' if k != 1 else ''}, {t} profit in all at the current listings. It stops where the next craft's reagents "
                 "would cost more than one craft sells for; how fast you can sell them is in 'Days to sell'.")

@@ -138,6 +138,125 @@ class TestListings(unittest.TestCase):
         self.assertEqual(p.loc[80, "sold_day"], 0)
 
 
+PLAIN, REAL_BEAR = {"id": 50}, {"id": 50, "bonus_lists": [12722]}
+
+
+def two_days(hours=44):
+    """Item 50 hour by hour from Dec 29, 7:20 PM Eastern: Dec 30 is hours 5 to 28. One is always up at 5g; the others say what happens to them."""
+    out = []
+    for k in range(hours):
+        rows = [(1, PLAIN, 5.0, "LONG"), (90, REAL_BEAR, 0.01, "LONG")]
+        rows += [(2, PLAIN, 4.0, "LONG")] * (6 <= k <= 10)                # the cheapest, and gone: sold
+        rows += [(3, PLAIN, 9.0, "LONG")] * (13 <= k <= 14)               # dearer than what stays, and gone: taken down
+        rows += [(4, PLAIN, 4.5, "LONG")] * (15 <= k <= 17) + [(5, PLAIN, 4.5, "LONG")] * (k >= 18)     # gone with an identical one following: maybe sold
+        rows += [(7, {"id": 60}, 2.0, "LONG")] * (6 <= k <= 8)            # the last copy, and gone: maybe sold
+        out.append(hour(k, rows))
+    return out
+
+
+class Mem:
+    def __init__(self, files):
+        self.files = files
+
+    def list(self, prefix):
+        return [ObjectInfo(k, len(v)) for k, v in self.files.items() if k.startswith(prefix)]
+
+    def read_range(self, key, a, b):
+        return self.files[key][a:b]
+
+
+def store_of(frames, packed_days=("2026-12-30",)):
+    """The frames as the dataset holds them: whole UTC days packed, the rest hourly files."""
+    source, files, days = FV.source_name(110, False), {}, {}
+    for k, f in enumerate(frames):
+        ts = T0 + pd.Timedelta(hours=k)
+        days.setdefault(f"{ts:%Y-%m-%d}", []).append((ts, f))
+    for d, fs in days.items():
+        if d in packed_days:
+            files[FP.pack_key(source, d)] = FP.parquet_writer(*FP.pack([f for _, f in fs], [f"{t}" for t, _ in fs]))
+        for t, f in fs:
+            files[f"{source}/year={t:%Y}/month={t:%m}/day={t:%d}/hour_{t:%H_%M}.parquet"] = FF.to_parquet_bytes(f)
+    return Mem(files)
+
+
+class TestDailyGear(unittest.TestCase):
+    """v0.7.81: the two tables behind the Crafting tab's gear prices."""
+
+    NOW = pd.Timestamp("2026-12-31 19:30", tz="UTC")              # 2:30 PM Eastern on Dec 31: Dec 30 is whole, Dec 31 is not
+
+    def table(self, store):
+        runs, t, info = G.window(store, FV.source_name(110, False), self.NOW, 3, {50, 60}, G.suffix_names())
+        return G.daily(runs, t, "2026-12-31").set_index("item_id"), info
+
+    def test_one_whole_day_with_its_price_and_both_sales_counts(self):
+        d, info = self.table(store_of(two_days()))
+        self.assertEqual((info["packs"], info["files"]), (1, 8))                     # Dec 31 only as far as 3 AM Eastern
+        self.assertEqual(d.loc[50, "day"], "2026-12-30")
+        self.assertEqual(d.loc[50, "hours"], 24)
+        self.assertAlmostEqual(d.loc[50, "price_day"], 4.5)                          # the suffixed one at 0.01g is another thing
+        self.assertEqual((d.loc[50, "sold_low_day"], d.loc[50, "sold_high_day"]), (1, 2))
+        self.assertEqual((d.loc[60, "sold_low_day"], d.loc[60, "sold_high_day"], d.loc[60, "hours"]), (0, 1, 3))
+
+    def test_packs_and_hourly_files_give_the_same_table(self):
+        a, _ = self.table(store_of(two_days()))
+        b, info = self.table(store_of(two_days(), packed_days=()))
+        self.assertEqual(info["packs"], 0)
+        pd.testing.assert_frame_equal(a, b)
+
+    def test_older_days_are_kept_and_a_day_built_again_replaces_the_stored_one(self):
+        d = self.table(store_of(two_days()))[0].reset_index()[G.DAILY_COLUMNS]
+        old = pd.concat([d.assign(day="2026-12-01", price_day=1.0), d.assign(price_day=99.0)])
+        m = G.merge_daily(old, d)
+        self.assertEqual(sorted(set(m["day"])), ["2026-12-01", "2026-12-30"])
+        self.assertNotIn(99.0, set(m["price_day"]))
+        self.assertIs(G.merge_daily(pd.DataFrame(), d), d)
+
+    def test_the_newest_listings_by_price_level(self):
+        n = G.newest(store_of(two_days()), FV.source_name(110, False), self.NOW, {50}, G.suffix_names())
+        self.assertEqual(n["price_gold"].tolist(), [4.5, 5.0])
+        self.assertEqual(n["ts"].iloc[0], T0 + pd.Timedelta(hours=43))
+        self.assertEqual(list(n.columns), G.NOW_COLUMNS)
+        self.assertTrue(G.newest(Mem({}), "x", self.NOW, {50}, {}).empty)
+
+
+class TestGearJob(unittest.TestCase):
+    def go(self, **kw):
+        import forever_gear as J
+        store = store_of(two_days())
+        items = pd.DataFrame({"item_id": [50, 60, 1], "name": ["Sword", "Ring", "Ore"], "sell_price_copper": [100, 100, 1]})
+        store.files.update({T.KEYS["items"]: T.to_csv_gz(T.tidy(items, "items")),
+                            T.KEYS["recipes"]: T.to_csv_gz(T.tidy(pd.DataFrame({"recipe_id": [1], "recipe": ["Sword"], "profession": ["Smithing"], "crafted_item_id": [50], "crafted_item": ["Sword"]}), "recipes")),
+                            T.KEYS["reagents"]: T.to_csv_gz(T.tidy(pd.DataFrame({"recipe_id": [1], "reagent_item_id": [1], "reagent": ["Ore"], "quantity": [1]}), "reagents"))})
+        daily = pd.DataFrame({"house": 110, "kind": "commodity", "item_id": 1, "day": ["2026-12-30"], "hours": 24, "price_day": 1.0, "buy20": 1.0, "sold_low_day": 5.0, "units_day": 50.0})
+        store.files["daily/d_2026-12-30.csv.gz"] = FD.to_csv_gz(FD.tidy(daily))
+        orig, FV.houses_in_store = FV.houses_in_store, lambda s: [110]
+        commits = []
+        try:
+            r = J.run(argparse.Namespace(houses="all", days=3, top=5, **kw), store, now=TestDailyGear.NOW.to_pydatetime(), commit=lambda f, m: commits.append((f, m)))
+        finally:
+            FV.houses_in_store = orig
+        return r, commits
+
+    def test_report_only_stores_nothing_and_shows_what_changes(self):
+        r, commits = self.go()
+        self.assertEqual((r["code"], commits), (0, []))
+        self.assertIn("1 gear recipes with a typical profit; 1 of them sell 1+ a day", r["text"])
+
+    def test_save_stores_one_table_per_house(self):
+        r, commits = self.go(save=True)
+        self.assertEqual([list(f) for f, _ in commits], [["engine/h110/gear_daily.parquet"]])
+        self.assertEqual(r["code"], 0)
+
+    def test_the_daily_workflow_runs_it_and_can_run_it_alone(self):
+        import yaml
+        with open(os.path.join(_root, ".github/workflows/forever_daily.yml"), encoding="utf-8") as f:
+            steps = {s.get("name", "")[:18]: s for s in yaml.safe_load(f)["jobs"]["daily"]["steps"]}
+        self.assertIn("'only'", steps["Forever daily tabl"]["if"])
+        self.assertIn("'only'", steps["Forever buy target"]["if"])
+        self.assertIn("!cancelled()", steps["Forever gear price"]["if"])
+        self.assertIn("tools/forever_gear.py", steps["Forever gear price"]["run"])
+
+
 class TestReport(unittest.TestCase):
     def test_reads_the_packs_and_only_reports(self):
         import forever_gear_report as R
@@ -167,7 +286,7 @@ class TestReport(unittest.TestCase):
         self.assertIn("never listed: 1 products", r["text"])
 
     def test_the_job_cannot_store_anything(self):
-        for p in ("tools/forever_gear_report.py", "engine/forevergear.py"):
+        for p in ("tools/forever_gear_report.py", "engine/forevergear.py"):       # the job that stores gear_daily is tools/forever_gear.py
             with open(os.path.join(_root, p), encoding="utf-8") as f:
                 src = f.read()
             for word in ("HfApi", "upload", "create_commit", "CommitOperation", "delete"):

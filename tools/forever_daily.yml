@@ -18,6 +18,8 @@ name: Forever daily tables
 # Nothing in the report names an account or a character (the dataset's name is blanked out).
 # BUY TARGETS (v0.7.61): with save = yes (and buy = yes, the default), a second step refreshes each house's Buy targets from the hourly history this job stores
 # (tools/forever_buy.py: engine/h<house>/buy_targets, buy_calibration, buy_when, buy_meta).
+# GEAR PRICES (v0.7.81): a last step builds engine/h<house>/gear_daily from the regular auctions (tools/forever_gear.py): daily price and estimated sales of the gear recipes make or use.
+# It rebuilds the last 8 days each time and keeps older stored days.
 # Secrets used: HF_TOKEN (needs write access to the Forever dataset when save = yes; the same token the Forever fetcher uses).
 
 on:
@@ -46,6 +48,9 @@ on:
       buy:
         description: "yes = after the daily tables, refresh the Buy targets for every house (only when save = yes)"
         default: "yes"
+      gear:
+        description: "yes = also the daily gear prices for the Crafting tab; only = nothing but those; no = leave them out"
+        default: "yes"
 
 concurrency:
   group: forever-daily
@@ -67,6 +72,7 @@ jobs:
         run: pip install pandas numpy pyarrow requests huggingface_hub
 
       - name: Forever daily tables
+        if: ${{ (inputs.gear || 'yes') != 'only' }}
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           DAYS: ${{ inputs.days || '4' }}
@@ -87,13 +93,27 @@ jobs:
           { echo '### forever daily'; echo '```'; head -c 900000 out_daily.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Forever buy targets (v0.7.61; after the daily tables have stored the hourly history)
-        if: ${{ (inputs.save || (github.event_name == 'schedule' && 'yes') || 'no') == 'yes' && (inputs.buy || 'yes') == 'yes' }}
+        if: ${{ (inputs.save || (github.event_name == 'schedule' && 'yes') || 'no') == 'yes' && (inputs.buy || 'yes') == 'yes' && (inputs.gear || 'yes') != 'only' }}
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           set -o pipefail
           python tools/forever_buy.py --save --out out | tee out_buy.txt
           { echo '### forever buy targets'; echo '```'; head -c 400000 out_buy.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Forever gear prices (v0.7.81; also when a step above failed)
+        if: ${{ !cancelled() && (inputs.gear || 'yes') != 'no' }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HOUSES: ${{ inputs.houses || 'all' }}
+          SAVE: ${{ inputs.save || (github.event_name == 'schedule' && 'yes') || 'no' }}
+        run: |
+          set -o pipefail
+          mkdir -p out
+          EXTRA=""
+          if [ "$SAVE" = "yes" ]; then EXTRA="--save"; fi
+          python tools/forever_gear.py --houses "$HOUSES" $EXTRA --out out | tee out_gear.txt
+          { echo '### forever gear'; echo '```'; head -c 400000 out_gear.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Save the reports
         if: ${{ always() }}
@@ -103,4 +123,5 @@ jobs:
           path: |
             out/forever_daily.txt
             out/forever_buy.txt
+            out/forever_gear.txt
           if-no-files-found: ignore

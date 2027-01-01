@@ -50,6 +50,64 @@ def build(cut=CUT, add=(), drop=()):
     return t.set_index("recipe_id"), dict(items=items, book=book, regs=regs, hist=hist, days=days, book_now=book_now, vend=vend)
 
 
+def gear(price=9.0, low=3.0, high=8.0, hours=24):
+    """The Shirt (item 4, gear) as engine/h<house>/gear_daily and gear_now hold it."""
+    d = pd.DataFrame({"item_id": 4, "day": ["2026-11-26", "2026-11-27", "2026-11-28"], "hours": hours, "price_day": price, "units_day": 6.0, "sold_low_day": low, "sold_high_day": high})
+    n = pd.DataFrame({"item_id": [4, 4], "price_gold": [price, price + 1], "quantity": [2, 1], "listings": [2, 1]})
+    return d, n
+
+
+class TestGear(unittest.TestCase):
+    """v0.7.81: gear sells as single auctions and has its own two tables."""
+
+    def go(self, d, n, **kw):
+        items, recipes, reagents, daily, book_now = world()
+        book, regs = C.recipe_book(recipes, reagents)
+        hist, days = C.history(daily, 110)
+        args = (book, regs, items, C.with_gear(hist, days, d), days, C.book_with_gear(book_now.assign(quantity=1000), n), CUT, C.vendor_items(items))
+        return C.craft_table(*args, **kw).set_index("recipe_id"), args
+
+    def test_gear_sells_on_the_auction_house_when_that_pays_more_than_the_vendor(self):
+        t, _ = self.go(*gear())
+        r = t.loc[11]
+        self.assertEqual(r["best"], C.AH)
+        self.assertAlmostEqual(r["sells_typ"], 9.0 * 0.95)
+        self.assertAlmostEqual(r["sells_now"], 9.0 * 0.95)
+        self.assertEqual((r["sold_day"], r["sold_high"]), (3.0, 8.0))
+        self.assertEqual(self.go(*gear(price=5.1))[0].loc[11, "best"], C.VENDOR)             # 5.1 less the cut is under the vendor's 5
+
+    def test_a_suggested_batch_is_held_to_the_low_sales_count(self):
+        self.assertEqual(self.go(*gear())[0].loc[11, "batch"], 3)
+        self.assertEqual(self.go(*gear(low=0.0))[0].loc[11, "batch"], 1)
+        t, args = self.go(*gear(), batch=50)
+        self.assertEqual(t.loc[11, "batch"], 50)                                             # the player's own number is left alone
+        bd = C.breakdown(11, *args, batch=None, most=3)
+        self.assertEqual(bd["batch"], 3)
+        self.assertIn("Held to the low estimate", C.batch_text(3, 1.0, True, True))
+
+    def test_everything_else_stays_exactly_as_it_was(self):
+        a, _ = self.go(None, None)
+        b, _ = self.go(*gear())
+        rest = [i for i in a.index if i != 11]
+        pd.testing.assert_frame_equal(a.loc[rest].sort_index(), b.loc[rest].sort_index())
+        self.assertTrue(a["sold_high"].isna().all() and a["batch_most"].isna().all())
+        self.assertEqual(a.loc[11, "best"], C.VENDOR)
+
+    def test_too_few_hours_other_days_and_commodities_are_not_taken(self):
+        _, _, _, daily, book_now = world()
+        hist, days = C.history(daily, 110)
+        self.assertEqual(len(C.with_gear(hist, days, gear(hours=5)[0])), len(hist))
+        self.assertEqual(len(C.with_gear(hist, days, gear()[0].assign(day="2026-10-01"))), len(hist))
+        self.assertEqual(len(C.with_gear(hist, days, gear()[0].assign(item_id=1))), len(hist))
+        self.assertEqual(len(C.book_with_gear(book_now, gear()[1].assign(item_id=1))), len(book_now))
+
+    def test_gear_listings_hours_behind_the_others_are_not_now(self):
+        b = world()[4].assign(ts=pd.Timestamp("2026-11-30 12:00"))
+        n = gear()[1]
+        self.assertEqual(len(C.book_with_gear(b, n.assign(ts=pd.Timestamp("2026-11-30 11:00")))), len(b) + 2)
+        self.assertEqual(len(C.book_with_gear(b, n.assign(ts=pd.Timestamp("2026-11-30 05:00")))), len(b))
+
+
 class TestRecipeBook(unittest.TestCase):
     def test_placeholder_professions_are_dropped_and_quantities_read(self):
         _, recipes, reagents, _, _ = world()
@@ -185,7 +243,7 @@ class TestViews(unittest.TestCase):
         t, _ = build()
         v = C.craft_view(t.reset_index())
         self.assertEqual(list(v.columns), ["_id"] + C.VIEW_COLUMNS)
-        self.assertEqual(len(C.VIEW_COLUMNS), 17)                                   # v0.7.68: 12 + Cycles, Gold/hour, Batch, Batch profit, Days to sell
+        self.assertEqual(len(C.VIEW_COLUMNS), 18)                                   # v0.7.81: + Gear sold/day, at most; v0.7.68: 12 + Cycles, Gold/hour, Batch, Batch profit, Days to sell
         self.assertEqual(list(v["_id"]), [11, 13, 10])
         tt = t.reset_index()
         self.assertEqual(list(C.craft_view(tt, outlet="vendor")["_id"]), [11])

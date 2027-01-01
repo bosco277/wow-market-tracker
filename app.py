@@ -121,7 +121,8 @@ def craft_table_for(house: int, cut: float, vadd: tuple, vdrop: tuple, mine: tup
     cin = load_craft_inputs()
     cbook, cregs = CR.recipe_book(cin["recipes"], cin["reagents"])
     hist, days = CR.history(cin["daily"], house)
-    return CR.craft_table(cbook, cregs, cin["items"], hist, days, load("book_now", house), cut, CR.vendor_items(cin["items"], vadd, vdrop), cin["times"],
+    hist = CR.with_gear(hist, days, load("gear_daily", house))
+    return CR.craft_table(cbook, cregs, cin["items"], hist, days, CR.book_with_gear(load("book_now", house), load("gear_now", house)), cut, CR.vendor_items(cin["items"], vadd, vdrop), cin["times"],
                           mine, mode, batch, cap)
 
 
@@ -722,6 +723,8 @@ with tab_craft:
             ccap = (float(k1.number_input("Multiplier on observed sales", 0.1, 100.0, 2.0, 0.5, key="craft_cap_mult") or 2.0),
                     float(k2.number_input("Days of sales", 0.1, 60.0, 2.0, 0.5, key="craft_cap_days") or 2.0))
         chist, cdays = CR.history(cin["daily"], HOUSE)
+        chist = CR.with_gear(chist, cdays, load("gear_daily", HOUSE))
+        cbook_all = CR.book_with_gear(cbook_now, load("gear_now", HOUSE))
         ct = craft_table_for(HOUSE, ccut, tuple(vadd), tuple(vdrop), tuple(mine), cmode, cbatch, ccap)
         if not cdays:
             st.info("No daily price history for this house yet (the 'Forever daily tables' workflow writes it), so only vendor-only recipes can be priced.")
@@ -732,6 +735,9 @@ with tab_craft:
                        f"{now_when}, for ONE craft (the reagents' cheapest 20 units). 'Batch profit now' = the whole batch at the current listings, buying up the "
                        f"listings. 'Cycles' = presses of Create per craft, the reagents you craft included; 'Gold/hour, typical' = typical profit per hour of "
                        f"casting (Forever's own cast times; buying, mailing and posting not counted). Auction house cut on this house: {ccut:.0%} (checked in game Dec 1).")
+            if chist["sold_high_day"].notna().any():
+                st.caption("Gear sales are an estimate. Blizzard does not say whether a listing was bought or taken down, so for gear 'Sold/day' is the low count and 'Gear sold/day, at most' the high one. "
+                           "A suggested batch of gear is held to the low count, because every piece needs its own buyer. Gear that was not listed on enough days keeps its vendor price.")
         if cin["times"].empty:
             st.caption("No craft times stored yet (the 'Forever craft times' workflow writes them): every recipe uses its profession's typical time or 3 seconds.")
         c1, c2, c3 = st.columns([2, 2, 1])
@@ -780,14 +786,15 @@ with tab_craft:
                         except ValueError:
                             pass
                 row_batch = int(r["Batch"]) if pd.notna(r["Batch"]) else 1
-                bd = CR.breakdown(csel, cbook, cregs, cin["items"], chist, cdays, cbook_now, ccut, cvend, buy_targets, cin["times"], mine, cmode, ovr,
-                                  max(row_batch, 1) if (cbatch is not None or ccap) else None)
+                most = ct.set_index("recipe_id").at[csel, "batch_most"]
+                bd = CR.breakdown(csel, cbook, cregs, cin["items"], chist, cdays, cbook_all, ccut, cvend, buy_targets, cin["times"], mine, cmode, ovr,
+                                  max(row_batch, 1) if (cbatch is not None or ccap) else None, most)
                 st.markdown(f"**{r['Item crafted']}**")
                 watch_toggle("recipe", csel, "craft")
                 if r["Sell to"] != CR.VENDOR:
                     st.caption(WL.post_text(post_row(int(ct.set_index("recipe_id").at[csel, "crafted_item_id"]))))
                 st.caption(CR.plan_text(bd["cycles"], bd["craft_s"], bd["gph"]))
-                st.caption(CR.batch_text(bd["batch"], bd["batch_profit"], cbatch is None and not ccap))
+                st.caption(CR.batch_text(bd["batch"], bd["batch_profit"], cbatch is None and not ccap, pd.notna(most) and bd["batch"] == most))
                 if bd["choices"]:
                     st.markdown("**Buy or craft** (Auto follows the mode above; your choice applies wherever the item appears in this recipe)")
                     cols = st.columns(min(len(bd["choices"]), 4))
@@ -859,7 +866,7 @@ with tab_watch:
     if not wr:
         st.info("No recipes watched on this house yet (tick 'Watch this recipe' in a recipe's breakdown on the Crafting tab).")
     else:
-        rv, gv = WL.recipes_view(wr, ct, CR.NowBook(load("book_now", HOUSE)), buy_targets, post_when, wnames, cvend.index)
+        rv, gv = WL.recipes_view(wr, ct, CR.NowBook(CR.book_with_gear(load("book_now", HOUSE), load("gear_now", HOUSE))), buy_targets, post_when, wnames, cvend.index)
         if rv.empty:
             st.info("The watched recipes are not in the Crafting table (no recipe tables loaded, or they cannot be priced).")
         else:

@@ -592,7 +592,7 @@ class TestWorkflow(unittest.TestCase):
             on = d.get("on") or d.get(True)
             self.assertEqual(set(on), {"workflow_dispatch", "schedule"})
             inputs = on["workflow_dispatch"]["inputs"]
-            self.assertEqual(set(inputs), {"days", "end_date", "houses", "save", "sales", "rebuild", "buy"})       # buy: v0.7.61 buy-targets step
+            self.assertEqual(set(inputs), {"days", "end_date", "houses", "save", "sales", "rebuild", "buy", "gear"})       # buy: v0.7.61 buy-targets step; gear: v0.7.81
             self.assertEqual(inputs["buy"]["default"], "yes")
             self.assertEqual((inputs["save"]["default"], inputs["sales"]["default"], inputs["rebuild"]["default"], inputs["houses"]["default"], inputs["days"]["default"]),
                              ("no", "yes", "no", "all", "4"))                                                # report only by default, but the sales columns are on

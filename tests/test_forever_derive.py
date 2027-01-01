@@ -109,6 +109,31 @@ class TestForeverDerive(DeriveFixture):
         with open(os.path.join(self.root, FDV.HOUSES_KEY), encoding="utf-8") as f:
             self.assertEqual(sorted(json.load(f)["built"]), ["110", "113", "116"])   # 113's earlier tables are still stored, so it stays in the app
 
+    def with_recipes(self):
+        write(self.root, T.KEYS["recipes"], T.to_csv_gz(T.tidy(pd.DataFrame({"recipe_id": [1], "recipe": ["Sword"], "crafted_item_id": [50]}), "recipes")))
+
+    def test_the_newest_gear_listings_are_stored_with_each_house(self):
+        self.with_recipes()
+        asked = []
+
+        def newest(store, source, now, ids, names):
+            asked.append((source, set(ids)))
+            return pd.DataFrame({"item_id": [50], "price_gold": [2.0], "quantity": [1], "listings": [1], "ts": [pd.Timestamp(now).tz_localize(None)]})
+        with mock.patch.object(FDV.G, "newest", newest):
+            r = self.go(save=True)
+        self.assertEqual(r["code"], 0)
+        self.assertEqual(asked, [(FV.source_name(h, False), {50}) for h in (110, 113, 116)])
+        self.assertEqual(self.table(113, "gear_now")["price_gold"].tolist(), [2.0])
+
+    def test_a_gear_problem_is_reported_and_costs_nothing_else(self):
+        self.with_recipes()
+        with mock.patch.object(FDV.G, "newest", side_effect=OSError("no answer")):
+            r = self.go(save=True)
+        self.assertEqual(r["code"], 1)                                          # so the failure alert sees it
+        self.assertEqual(r["saved"], [110, 113, 116])
+        self.assertIn("gear listings: FAILED", r["text"])
+        self.assertTrue(len(self.table(110, "items")))
+
     def test_the_tables_match_each_house(self):
         self.go(save=True)
         a, b = self.table(110, "items").set_index("item_id"), self.table(113, "items").set_index("item_id")
