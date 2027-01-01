@@ -1310,3 +1310,14 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   - App: the Forecasts tab starts with the newest forecast of every item (chances, guess, 80% range, and "If you need it": wait for 10% off from an 80% chance, buy now under 50%, else either way); the record and
     its scoreboard follow. Item details draw the newest forecast on the price chart and state the chances. A forecast over 9 hours old is marked out of date.
   - Not shown on purpose: "buy this to resell" picks. They only paid when bought within hours of the forecast, and the test assumes everything sells at the lowest listing.
+* v0.7.78 (Jan 1 2027): THE QUICK DERIVE KEEPS ITS WORK AGAIN. No number in any table changes.
+  - Found in the first automatic round after v0.7.75 went live: the quick derive ran and saved all 12 houses, but GitHub refused to store its job cache ("cache write denied: token has no
+    writable scopes"). Since June 26 2026 GitHub gives runs started by workflow_run a read-only cache. So every quick run started again from the last full derive (12:40 UTC): right
+    numbers, but more hours to redo each time (up to 24), and the same hour stored twice because "no new hour" was never true.
+  - Now "Forever Auction Extractor" has a second job, refresh-tables, that starts "Forever derive" (mode = quick, save = yes) after a fetch that succeeded. A started run may write the cache.
+    The gate is the same (FOREVER_DERIVE_HOURLY = yes). If the derive cannot be started, the fetch run fails and the alert opens an issue.
+  - Not done: GitHub's own override (cache-mode: write), because it switches off a protection.
+  - The derive is no longer the third link of a chain, so the three-level limit no longer applies to it.
+  - Also found: GitHub does not start "Forever failure alert" after a run that another workflow started (seen: no alert run followed the first directly started derive). So since v0.7.75 a
+    failure of a daily job started by the clock would have gone unreported. Now the clock job also runs tools/forever_alert_sweep.py every 30 minutes: it reads the newest finished run of the
+    derive, compact, tables, daily tables and forecasts on main and opens, comments on or closes the same issues. A run is never reported twice. New jobs go in WATCHED (a test checks it).

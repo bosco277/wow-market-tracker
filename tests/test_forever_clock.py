@@ -96,7 +96,7 @@ class TestWiring(unittest.TestCase):
 
     def test_the_clock_job_may_start_workflows_and_passes_every_switch(self):
         job = self.wf("extract.yml")["jobs"]["clock"]
-        self.assertEqual(job["permissions"], {"actions": "write", "contents": "read"})
+        self.assertEqual(job["permissions"], {"actions": "write", "contents": "read", "issues": "write"})
         step = next(s for s in job["steps"] if "forever_clock.py" in s.get("run", ""))
         for _, _, var in C.JOBS:
             self.assertEqual(step["env"][var], "${{ vars.%s }}" % var)

@@ -93,7 +93,7 @@ retrying in a loop.
 ```
 Cloudflare Worker (owner's) ──dispatch──> "Hourly Auction Extractor" (Forever's clock, every 30 min; also the retail fetch unless RETAIL_JOBS = off)
                                             ├─ job `clock` (tools/forever_clock.py) starts the daily jobs below when they are due
-                                            └─ its completion starts ──> "Forever Auction Extractor" (fetch_forever.py) ── its success starts ──> quick "Forever derive"
+                                            └─ its completion starts ──> "Forever Auction Extractor" (fetch_forever.py) ── its last step starts ──> quick "Forever derive"
                                                                                               │   ──> HF dataset: raw hourly snapshots per house
                                                                                               │
   "Forever compact"        daily 06:30 UTC  (FOREVER_COMPACT_BUILD=yes)  copy-only packs: packed/<source>/year=/month=/day=/ledger.parquet
@@ -112,8 +112,9 @@ Cloudflare Worker (owner's) ──dispatch──> "Hourly Auction Extractor" (Fo
 
 **Two things to know.**
 - **Never delete or disable "Hourly Auction Extractor",** even with retail off: it is Forever's clock. To stop retail, set the repository variable `RETAIL_JOBS` to `off`.
-- **Don't rely on GitHub's own timers.** They start hours late or not at all. New daily jobs go in `JOBS` in `tools/forever_clock.py`. Nothing may be chained after the derive:
-  GitHub allows three chained workflows and the failure alert is the third.
+- **Don't rely on GitHub's own timers.** They start hours late or not at all. New daily jobs go in `JOBS` in `tools/forever_clock.py`. Jobs that keep work in
+  GitHub's job cache (the derive) must be *started* by another job (`gh workflow run`), not chained with `workflow_run`: GitHub gives chained runs a read-only cache.
+  GitHub does not run the failure alert after a job started that way, so list such a job in `WATCHED` in `tools/forever_alert_sweep.py`.
 
 **Reproducing it.** Each job has a script in `tools/` and a workflow. Workflows live in `.github/workflows/`, with a copy in `tools/*.yml`; tests check the
 copies match. Most jobs are **report-only unless `save = yes`**, and the report appears on the run's summary page and as an artifact.

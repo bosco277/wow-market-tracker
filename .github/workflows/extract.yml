@@ -20,6 +20,7 @@ jobs:
     permissions:
       actions: write         # to start the daily Forever jobs
       contents: read
+      issues: write          # to report a failed one
     steps:
       - run: echo "Retail jobs are ${{ vars.RETAIL_JOBS == 'off' && 'OFF' || 'on' }}. Forever starts when this run completes."
       - uses: actions/checkout@v4
@@ -31,6 +32,11 @@ jobs:
           FOREVER_DAILY_BUILD: ${{ vars.FOREVER_DAILY_BUILD }}
           FOREVER_FORECAST_BUILD: ${{ vars.FOREVER_FORECAST_BUILD }}
         run: python3 tools/forever_clock.py
+      - name: Report Forever jobs that failed (tools/forever_alert_sweep.py)
+        if: ${{ always() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/forever_alert_sweep.py
 
   extract-data:
     if: ${{ vars.RETAIL_JOBS != 'off' }}
