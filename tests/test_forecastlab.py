@@ -235,6 +235,54 @@ class TestTheJob(unittest.TestCase):
         self.assertEqual(r["text"].count("### 1 verdicts"), 2)
         self.assertEqual(files, before)
 
+    def test_the_retail_history_is_read_into_the_same_shape(self):
+        import forever_forecast_lab as J
+        hl = world(houses=(110,), items=250)[110]
+        groups = pd.DataFrame({"item_id": [1, 2], "group": ["Herb", "Ore"]})
+        day = pd.to_datetime(hl["ts"]).dt.strftime("%Y-%m-%d")
+        daily = pd.DataFrame({"item_id": [1, 2], "day": [day.iloc[0]] * 2, "sold_day": [50.0, 5.0], "units_day": [100.0, 0.0], "price_day": [1.0, 1.0]})
+
+        def pq(t):
+            b = io.BytesIO()
+            t.to_parquet(b)
+            return b.getvalue()
+        files = {f"engine/hourly/h_{d}.parquet": pq(x) for d, x in hl.groupby(day)}
+        files.update({"engine/item_daily.parquet": pq(daily), "engine/item_groups.parquet": pq(groups), "engine/other.parquet": b"never read"})
+
+        class Mem:
+            def list(self, prefix):
+                from engine.loader import ObjectInfo
+                return [ObjectInfo(k, len(v)) for k, v in files.items() if k.startswith(prefix)]
+
+            def read_range(self, key, a, b):
+                return files[key][a:b]
+        h, d, g = J.read_retail(Mem(), 60)
+        self.assertEqual(len(h), len(hl))
+        self.assertEqual(d["sold_low_day"].tolist(), [50.0, 5.0])
+        self.assertEqual(d["turnover_day"].iloc[0], 0.5)
+        self.assertTrue(np.isnan(d["turnover_day"].iloc[1]))                    # nothing listed: no share, not a division by zero
+        self.assertEqual(len(g), len(groups))
+        self.assertEqual(pd.to_datetime(J.read_retail(Mem(), 10)[0]["ts"]).dt.normalize().nunique(), 10)
+        r = J.run(argparse.Namespace(market="retail", houses="all", days=60, horizons="1", anchors="0"), Mem(), cfg=FAST)
+        self.assertEqual(r["code"], 0)
+        self.assertIn("RETAIL, one region-wide market", r["text"])
+        self.assertIn("the app's hint", r["text"])
+        self.assertIn("told to buy now", r["text"])
+
+    def test_the_hint_holds_only_when_it_is_right_every_week(self):
+        days = pd.date_range("2026-12-01", periods=14, freq="D")
+        rows = [dict(day=d, week=days[0] if i < 7 else days[7], p_drop=p, drop=float(p > 0.8), y=y) for i, d in enumerate(days) for p, y in ((0.9, 0.0), (0.2, 0.2), (0.6, 0.0))]
+        r = pd.DataFrame(rows)
+        c = L.check_hint({3: r}).iloc[0]
+        self.assertTrue(c["wait_holds"] and c["buy_holds"])
+        self.assertAlmostEqual(c["wait"], -10.0)
+        self.assertAlmostEqual(c["buy"], (np.exp(0.2) - 1) * 100)
+        bad = r.copy()
+        bad.loc[(bad["p_drop"] == 0.2) & (bad["week"] == days[7]), "y"] = -0.05      # in the second week waiting was cheaper after all: on average still dearer, but it does not hold
+        c = L.check_hint({3: bad}).iloc[0]
+        self.assertTrue(c["wait_holds"] and c["buy"] > 0 and not c["buy_holds"])
+        self.assertFalse(L.check_hint({3: r[r["day"] < days[9]]}).iloc[0]["wait_holds"])             # 9 days prove nothing
+
     def test_the_job_cannot_store_anything(self):
         with open(os.path.join(_root, "tools", "forever_forecast_lab.py"), encoding="utf-8") as f:
             src = f.read()

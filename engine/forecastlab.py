@@ -429,6 +429,23 @@ def grade_wait(r: pd.DataFrame, cfg: LabCfg = LabCfg()) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def check_hint(res: Dict[int, pd.DataFrame], cfg: LabCfg = LabCfg()) -> pd.DataFrame:
+    """Does the app's hint hold? One row per horizon; the rule was written down before it was first used (v0.7.79). "Wait" holds if waiting made the price paid lower on average, on most test
+    days and in every test week; "buy now" holds if waiting made it higher, the same way. `all` = what waiting does for every case: the hint is only worth something where it differs."""
+    rows = []
+    for H, r in res.items():
+        paid = pd.Series(np.where(r["drop"] == 1, np.log(1 - cfg.move), r["y"]), index=r.index)
+        row = dict(horizon=H, days=r["day"].nunique(), all=_pct(paid.mean()))
+        for who, m, sign in (("wait", r["p_drop"] >= cfg.wait_at, -1), ("buy", r["p_drop"] < cfg.buy_below, 1)):
+            x, t = paid[m] * sign, r[m]
+            d = x.groupby(t["day"]).mean()
+            row[who] = _pct(paid[m].mean()) if m.any() else np.nan
+            row[who + "_share"], row[who + "_days"] = float(m.mean()), float((d > 0).mean()) if len(d) else np.nan
+            row[who + "_holds"] = bool(len(d) >= cfg.min_test_days and x.mean() > 0 and (d > 0).mean() >= cfg.days_won and _every_week(t, x))
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
 def verdicts(res: Dict[int, pd.DataFrame], cfg: LabCfg = LabCfg()) -> pd.DataFrame:
     """One plain row per question and horizon: proven, not proven, or too few test days to say."""
     rows = []
@@ -492,6 +509,11 @@ def report(panel: pd.DataFrame, names: List[str], res: Dict[int, pd.DataFrame], 
     v = verdicts(res, cfg)
     for r in v.itertuples():
         out(f"  {'TOO FEW DAYS' if r.few else 'PROVEN' if r.proven else 'not proven':<13} {r.question + (f' {r.horizon} day' + ('s' if r.horizon > 1 else '')):<29} {r.result}")
+    out(f"  the app's hint ('wait' from a {cfg.wait_at:.0%} chance, 'buy now' under {cfg.buy_below:.0%}): what waiting changed about the price paid")
+    for c in check_hint(res, cfg).itertuples():
+        say = lambda ok: "HOLDS" if ok else "DOES NOT HOLD"
+        out(f"    {c.horizon} day{'s' if c.horizon > 1 else ' '}: told to wait {c.wait:+6.1f}% ({c.wait_share:.0%} of cases, right on {c.wait_days:.0%} of days) {say(c.wait_holds)}; "
+            f"told to buy now {c.buy:+6.1f}% ({c.buy_share:.0%}, right on {c.buy_days:.0%} of days) {say(c.buy_holds)}; everybody waiting {c.all:+6.1f}%; {c.days} unseen days")
     for H, r in res.items():
         out("")
         out(f"### 2 the price {H} day{'s' if H > 1 else ''} ahead ({r['day'].nunique()} unseen evenings)")
