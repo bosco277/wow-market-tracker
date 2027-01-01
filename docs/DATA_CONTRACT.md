@@ -1285,15 +1285,16 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
     late, or two before 3 PM. New question: "I need the item anyway: wait for 10% off, or buy now?" (grade_wait).
   - Honesty checks: changing the future changes no signal and no earlier forecast at 0, 6, 12 and 18; 0 of 96 questions falsely proven on markets with nothing to find, where waiting gains
     nothing on average.
-  - Results (run 53095329132: 12 houses, 1,505 items, Nov 18 to Dec 31; 21 / 19 / 15 unseen days for 1 / 3 / 7 days ahead; full report in analysis/2027-01-01-forecast-lab). Midnight, 6,
+  - Results (12 houses, 1,505 items, Nov 18 to Dec 31; 21 / 19 / 15 unseen days for 1 / 3 / 7 days ahead; full report in analysis/2027-01-01-forecast-lab). Midnight, 6,
     noon and 18 give the same picture:
       price: average miss 12 to 16% / 21 to 22% / 19 to 20% smaller than "stays put", better on every unseen day. But the TYPICAL 1-day miss barely moves (5.4% -> 5.3%).
       chance of 10%+ cheaper within 1 / 3 / 7 days: skill +18 to 19% / +22 to 23% / +25 to 26% over the past rate of similar items; what is said comes true (said 75%, came true 76%).
         The 7-day midnight chances between 15% and 75% ran 5 to 12 points too high (its first test week had little to learn from); the other hours were fine.
       chance of 10%+ higher: +12 to 15% / +15 to 16% / +10 to 11%. Between 25% and 65% it says 3 to 12 points too much.
       ranges: 50% ranges held 50 to 54%, 80% ranges 79 to 82%. They are wide (3 days ahead the 80% range is about 1.4 times the price): that is the market.
-      waiting: where the model says wait (70%+ chance of 10% off within 3 days; 58% of cases) the price paid fell 5.4 to 5.7% on average and was lower 9 times in 10; for as many items
-        picked by past rate 0.4 to 1.4%. Where it does not, waiting cost 13% more on average. 1 day: -7.0 to -7.5% and +4.5 to +6.3%.
+      waiting for 10% off instead of buying now, 3 days: from an 80% chance (46% of cases) the price paid fell about 7% on average and was lower 94% of the time; from 70 to 80% it broke even;
+        under 50% waiting cost about 17% more on average, because prices that do not dip often climb. 1 day: about -9% and +7 to +9%; 7 days: about -6% and +14%.
+        So "wait" is said from 80% and "buy now" under 50%. The first line, 70%, was moved after seeing these bands; the live record is the real test of it.
       gold, top 5% of items by chance of a rise: bought at once and sold 3 days later +31 to 34% a trade on average, typical +16 to 18%, 7 in 10 paid. Bought 2 to 6 hours later the typical
         trade makes only +2 to 6%, and 6 to 12 hours later it LOSES 3 to 7%. 1-day trades lose unless bought at once. Assumes every unit sells at that day's lowest listing.
   - What it leans on: distance from the recent average and the 7-day middle, the price on the other houses, height above the 14-day low. Stock and sales add little.
