@@ -4,6 +4,7 @@ name: Forever failure alert
 # repository's watchers, which includes its owner by default); while that issue is open, further failures of the same job add a comment instead of a new
 # issue. When the job next SUCCEEDS, it closes the issue with a "recovered" comment. Cancelled and skipped runs are ignored. Nothing else is touched.
 # The message holds the job name, the time and a link to the run: nothing names an account or a character.
+# GitHub does not start this after a run that another workflow started (the clock's daily jobs, the quick derive): tools/forever_alert_sweep.py reports those (v0.7.78).
 # GitHub only starts this for workflows on the default branch. Permissions: issues write (to open, comment, close), actions read.
 
 on:

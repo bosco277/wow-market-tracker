@@ -17,17 +17,14 @@ name: Forever derive
 #
 # SCHEDULE:
 #   full: once a day, started by the Cloudflare Worker "forever-derive" (cron 40 12 * * *, inputs save = yes; mode is not sent, so it is full).
-#   quick: right after every "Forever Auction Extractor" run that succeeded (about every 30 minutes), while the repository variable FOREVER_DERIVE_HOURLY is yes. It saves.
-#          A run that finds no new hour stores nothing and ends in about 2 minutes. Until v0.7.75 this was a GitHub timer (minute 50), which GitHub skipped most of the time:
-#          3 to 6 runs a day instead of 24.
+#   quick: started by "Forever Auction Extractor" when its fetch succeeded (about every 30 minutes; mode = quick, save = yes), while the repository variable
+#          FOREVER_DERIVE_HOURLY is yes. A run that finds no new hour stores nothing and ends in about 2 minutes.
+#          Do not go back to a workflow_run trigger here: GitHub gives those runs a read-only job cache, so the kept work would never be renewed (v0.7.78).
 # The repository is public, so Actions minutes are free.
 # Nothing in the report names an account or a character (the dataset's name is blanked out).
 # Secrets used: HF_TOKEN (needs write access to the Forever dataset when save = yes; the same token the Forever fetcher uses).
 
 on:
-  workflow_run:
-    workflows: ["Forever Auction Extractor"]
-    types: [completed]
   workflow_dispatch:
     inputs:
       hours:
@@ -55,7 +52,6 @@ concurrency:
 
 jobs:
   derive:
-    if: ${{ github.event_name != 'workflow_run' || (vars.FOREVER_DERIVE_HOURLY == 'yes' && github.event.workflow_run.conclusion == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -80,8 +76,8 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HOURS: ${{ inputs.hours || '96' }}
           HOUSES: ${{ inputs.houses || 'all' }}
-          SAVE: ${{ inputs.save || (github.event_name == 'workflow_run' && 'yes') || 'no' }}
-          MODE: ${{ inputs.mode || (github.event_name == 'workflow_run' && 'quick') || 'full' }}
+          SAVE: ${{ inputs.save || 'no' }}
+          MODE: ${{ inputs.mode || 'full' }}
           COMPARE: ${{ inputs.compare_packs || 'no' }}
           PROFILE: ${{ inputs.profile || 'no' }}
         run: |
