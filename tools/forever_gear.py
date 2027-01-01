@@ -81,7 +81,7 @@ def run(args, store, now=None, commit=FT.hf_commit):
             bn, gn = from_bytes(FT.read_key(store, key_for(h, "book_now"))), G.newest(store, source, now, ids, names)
             old = CR.craft_table(book, regs, items, hist, days, bn, cut, vend, times_t)
             new = CR.craft_table(book, regs, items, CR.with_gear(hist, days, full), days, CR.book_with_gear(bn, gn), cut, vend, times_t)
-            g = new[new["sold_high"].notna() & (new["best"] == CR.AH)]
+            g = new[new["sold_low"].notna() & (new["best"] == CR.AH)]
             out(f"  {h:>5} {info['packs']:>5} {info['files']:>5} {info['mb']:>5.0f} {d['item_id'].nunique():>6,} {d['day'].nunique():>4} {len(full):>7,} {info.get('suffix_only', 0):>11} | "
                 f"{int(old['profit_typ'].notna().sum()):>13,} {int(new['profit_typ'].notna().sum()):>6,} {len(g):>14,} {int((old['profit_typ'] > 0).sum()):>17,} {int((new['profit_typ'] > 0).sum()):>6,} {time.time() - t0:>4.0f}")
             tops.append((h, new, g))
@@ -92,13 +92,13 @@ def run(args, store, now=None, commit=FT.hf_commit):
     for h, new, g in tops:
         p = g[g["profit_typ"] > 0]
         out()
-        out(f"### house {h}: {len(p)} gear recipes with a typical profit; {int((p['sold_day'] >= 1).sum())} of them sell 1+ a day at the low count; "
-            f"{int((p['sold_high'] == 0).sum())} without any sale seen; {int((p['profit_now'] > 0).sum())} profitable now")
-        out(f"  {'item':<38} {'sells for':>10} {'cost':>9} {'profit':>9} {'now':>9} {'sold low':>8} {'high':>7} {'up':>4} {'batch':>5}")
-        for label, q in (("most profit per craft", p.head(int(args.top))), ("most profit a day at the low sales count", p.assign(x=p["profit_typ"] * p["sold_day"] / p["qty"]).nlargest(int(args.top), "x"))):
+        out(f"### house {h}: {len(p)} gear recipes with a typical profit; {int((p['sold_day'] >= 1).sum())} of them sell 1+ a day; "
+            f"{int((p['sold_day'] == 0).sum())} without any sale seen; {int((p['profit_now'] > 0).sum())} profitable now")
+        out(f"  {'item':<38} {'sells for':>10} {'cost':>9} {'profit':>9} {'now':>9} {'sold/day':>8} {'low':>7} {'up':>4} {'batch':>5}")
+        for label, q in (("most profit per craft", p.head(int(args.top))), ("most profit a day", p.assign(x=p["profit_typ"] * p["sold_day"] / p["qty"]).nlargest(int(args.top), "x"))):
             out(f"  -- {label}")
             for r in q.itertuples():
-                out(f"  {str(r.label)[:38]:<38} {money(r.sells_typ):>10} {money(r.cost_typ):>9} {money(r.profit_typ):>9} {money(r.profit_now):>9} {r.sold_day:>8.1f} {r.sold_high:>7.1f} {r.units_day:>4.0f} {int(r.batch):>5}")
+                out(f"  {str(r.label)[:38]:<38} {money(r.sells_typ):>10} {money(r.cost_typ):>9} {money(r.profit_typ):>9} {money(r.profit_now):>9} {r.sold_day:>8.1f} {r.sold_low:>7.1f} {r.units_day:>4.0f} {int(r.batch):>5}")
     code = 1 if failed or not files else 0
     out()
     out(f"{len(files)} file(s), {FT.kb(sum(len(v) for v in files.values()))} in all" + (f"; FAILED: {', '.join(map(str, failed))}" if failed else ""))

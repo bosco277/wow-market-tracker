@@ -5,7 +5,7 @@ Newest entry first. Each entry starts with what waits for the owner.
 ## Jan 1 2027 (daytime: everything merged and switched on)
 
 **Waiting for the owner**
-1. Merge `claude/app-fresh-files` (v0.7.85): it stops the error the live app showed right after v0.7.84 was merged. Restarting the app once (Manage app, Reboot app) clears the error right away.
+1. Two pull requests, in this order: `claude/app-fresh-files` (v0.7.85), then `claude/gear-sales-count` (v0.7.86, gear sales use the higher count, as agreed). The first stops the error the live app showed right after v0.7.84 was merged. Restarting the app once (Manage app, Reboot app) clears the error right away.
    Two things only the game can tell, no rush: how many crystals an epic gives; and whether Devilcore Gauntlets or Girdle of Arcane Insight can be disenchanted at all.
 2. Retail is off, so the Cloudflare timers that start the retail jobs "Daily Data Compaction" and "Daily chain" can be removed whenever convenient; their runs now do nothing. Keep the ones
    for "Hourly Auction Extractor" and "Forever derive".
@@ -14,6 +14,17 @@ Newest entry first. Each entry starts with what waits for the owner.
 **Live error after a merge, found and fixed** (v0.7.85)
 - The Disenchant tab stopped with a TypeError. The code on `main` was right; Streamlit ran the new page with the old copy of `disenchant.py` still in memory. Recreated in the real Streamlit: same error, same line.
 - The app now checks its own files on every run and loads again any that changed, so later merges cannot do this.
+
+**Sales numbers checked against the owner's real trades** (`analysis/2027-01-01-sales-check`)
+- Gear: the low count had 14% of 1,264 real purchases, the high count 47%. Both are too low; a third of the purchases were never in an hourly snapshot.
+- Commodities: cannot be settled, the owner's trades are too small a part of the market.
+- It is not only the purchases made to disenchant (the add-on lists those apart): the others alone give 11% and 45%.
+- So, at the owner's word, gear's "Sold/day" is now the higher count and "at most" is gone (v0.7.86, `claude/gear-sales-count`).
+- Its effect is large in the big houses: typical gear sales 1 a day before, 8 to 12 now; suggested batches about 5 to 7 pieces before, 22 to 33 now. Little of the higher count looks like listings that were only
+  taken down (4 to 5%). But it is what all sellers sell together, so a batch that size is more than one player should start with; the app says so. Judgment call: kept as agreed, not cut to a share.
+- Runs on the owner's PC with a read-only key the owner made; the trades never left it. The first figure (51% never seen) was partly a matching mistake of mine and is corrected.
+- From the add-on's own logic, three ideas put to the owner, none built: profit per day, best items to start from, almost profitable crafts. Its lost-deposit cost is not worth copying.
+- Pull requests 10 (v0.7.83) and 11 (v0.7.84, corrected disenchant values) were merged at the owner's word.
 
 **Done, at the owner's request**
 - Merged pull requests 2, 3 and 4 into `main` (v0.7.75 to v0.7.77). All 1,205 tests passed on that exact code first. This was a one-time instruction: the owner still merges everything else.

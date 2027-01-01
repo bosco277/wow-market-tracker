@@ -160,17 +160,18 @@ class TestGear(unittest.TestCase):
         self.assertEqual(r["best"], C.AH)
         self.assertAlmostEqual(r["sells_typ"], 9.0 * 0.95)
         self.assertAlmostEqual(r["sells_now"], 9.0 * 0.95)
-        self.assertEqual((r["sold_day"], r["sold_high"]), (3.0, 8.0))
+        self.assertEqual((r["sold_day"], r["sold_low"]), (8.0, 3.0))
         self.assertEqual(self.go(*gear(price=5.1))[0].loc[11, "best"], C.VENDOR)             # 5.1 less the cut is under the vendor's 5
 
-    def test_a_suggested_batch_is_held_to_the_low_sales_count(self):
-        self.assertEqual(self.go(*gear())[0].loc[11, "batch"], 3)
-        self.assertEqual(self.go(*gear(low=0.0))[0].loc[11, "batch"], 1)
+    def test_a_suggested_batch_is_held_to_a_day_of_sales(self):
+        self.assertEqual(self.go(*gear())[0].loc[11, "batch"], 8)
+        self.assertEqual(self.go(*gear(low=0.0))[0].loc[11, "batch"], 8)                     # the cautious count plays no part
+        self.assertEqual(self.go(*gear(low=0.0, high=0.0))[0].loc[11, "batch"], 1)
         t, args = self.go(*gear(), batch=50)
         self.assertEqual(t.loc[11, "batch"], 50)                                             # the player's own number is left alone
         bd = C.breakdown(11, *args, batch=None, most=3)
         self.assertEqual(bd["batch"], 3)
-        self.assertIn("Held to the low estimate", C.batch_text(3, 1.0, True, True))
+        self.assertIn("all sellers together", C.batch_text(3, 1.0, True, True))
 
     def test_gear_nobody_buys_comes_after_what_sells_and_before_what_loses_money(self):
         def order(**kw):
@@ -179,7 +180,7 @@ class TestGear(unittest.TestCase):
         self.assertEqual(order()[0][0], 11)                                                  # it sells: the best profit is first
         ids, p = order(low=0.0, high=0.0)
         self.assertEqual(ids[-1], 11)                                                        # the others all make money here, so it comes after them
-        t = pd.DataFrame({"recipe_id": [1, 2, 3, 4, 5], "best": C.AH, "sold_high": [0.0, 3.0, np.nan, np.nan, 0.0], "profit_typ": [900.0, 5.0, 2.0, -1.0, np.nan]})
+        t = pd.DataFrame({"recipe_id": [1, 2, 3, 4, 5], "best": C.AH, "sold_low": [0.0, 0.0, np.nan, np.nan, 0.0], "sold_day": [0.0, 3.0, 0.0, 7.0, 0.0], "profit_typ": [900.0, 5.0, 2.0, -1.0, np.nan]})
         self.assertEqual(C.ranked(t, "profit_typ")["recipe_id"].tolist(), [2, 3, 1, 4, 5])
         self.assertEqual(C.ranked(t.assign(best=C.VENDOR), "profit_typ")["recipe_id"].tolist(), [1, 2, 3, 4, 5])
 
@@ -188,7 +189,7 @@ class TestGear(unittest.TestCase):
         b, _ = self.go(*gear())
         rest = [i for i in a.index if i != 11]
         pd.testing.assert_frame_equal(a.loc[rest].sort_index(), b.loc[rest].sort_index())
-        self.assertTrue(a["sold_high"].isna().all() and a["batch_most"].isna().all())
+        self.assertTrue(a["sold_low"].isna().all() and a["batch_most"].isna().all())
         self.assertEqual(a.loc[11, "best"], C.VENDOR)
 
     def test_too_few_hours_other_days_and_commodities_are_not_taken(self):
@@ -341,7 +342,7 @@ class TestViews(unittest.TestCase):
         t, _ = build()
         v = C.craft_view(t.reset_index())
         self.assertEqual(list(v.columns), ["_id"] + C.VIEW_COLUMNS)
-        self.assertEqual(len(C.VIEW_COLUMNS), 20)                                   # v0.7.83: + Disenchant profit, Disenchant note; v0.7.81: + Gear sold/day, at most; v0.7.68: 12 + Cycles, Gold/hour, Batch, Batch profit, Days to sell
+        self.assertEqual(len(C.VIEW_COLUMNS), 20)                                   # v0.7.83: + Disenchant profit, Disenchant note; v0.7.81: + a second gear sales count; v0.7.68: 12 + Cycles, Gold/hour, Batch, Batch profit, Days to sell
         self.assertEqual(list(v["_id"]), [11, 13, 10])
         tt = t.reset_index()
         self.assertEqual(list(C.craft_view(tt, outlet="vendor")["_id"]), [11])
