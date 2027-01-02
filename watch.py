@@ -135,7 +135,7 @@ def items_view(ids: Iterable[int], names: Dict[int, str], daily_house: pd.DataFr
     return pd.DataFrame(rows, columns=["_id"] + ITEM_COLUMNS)
 
 
-RECIPE_COLUMNS = ["Item crafted", "Profit, typical (g)", "Profit now, one craft (g)", "Current Price Conditions", "Gold/hour, typical (g)", "Batch",
+RECIPE_COLUMNS = ["Item crafted", "Realistic profit (g)", "Profit, typical (g)", "Profit now, one craft (g)", "Current Price Conditions", "Gold/hour, typical (g)", "Batch",
                   "Batch profit now (g)", "Reagents at stock-up price now", "When to post"]
 REAGENT_COLUMNS = ["Recipe", "Reagent", "Price now (g)", "Stock-up price (g)", "Buy now"]
 
@@ -168,7 +168,7 @@ def recipes_view(ids: Iterable[int], ct: pd.DataFrame, nowb, targets: Optional[p
             hit += int(ok)
             grows.append({"Recipe": r["label"], "Reagent": names.get(int(i)) or f"Item {int(i)}", "Price now (g)": nw, "Stock-up price (g)": su, "Buy now": ok})
         p = int(r["crafted_item_id"])
-        rrows.append({"_id": rid, "Item crafted": r["label"], "Profit, typical (g)": r["profit_typ"], "Profit now, one craft (g)": r["profit_now"],
+        rrows.append({"_id": rid, "Item crafted": r["label"], "Realistic profit (g)": r["profit_real"], "Profit, typical (g)": r["profit_typ"], "Profit now, one craft (g)": r["profit_now"],
                       "Current Price Conditions": r["conditions"], "Gold/hour, typical (g)": r["gph"], "Batch": int(r["batch"]),
                       "Batch profit now (g)": r["batch_profit_now"], "Reagents at stock-up price now": f"{hit} of {tot}" if tot else "",
                       "When to post": short_post(pw.loc[p].to_dict() if len(pw) and p in pw.index else None) if r["best"] not in ("Vendor", "Disenchant") else ("vendor: any time" if r["best"] == "Vendor" else "disenchant: any time")})
