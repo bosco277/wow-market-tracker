@@ -85,14 +85,16 @@ def parse_names(text) -> List[str]:
 
 # ------------------------------------------------------------------ inputs
 
-SEASONAL = "SEASON OF DISCOVERY"      # a recipe category of another game version: of its 274 recipes, one made an item ever listed in five houses in six weeks (v0.7.89)
+SEASONAL = "SEASON OF DISCOVERY"      # the recipe category of another game version. None of its 287 recipes has a sign of being in Forever (v0.7.90, analysis/2027-01-02-forever-recipes)
 
 
-def seasonal_unseen(recipes: pd.DataFrame, listed: Iterable[int]) -> pd.DataFrame:
-    """The Season of Discovery recipes whose crafted item is not in `listed` (the items ever seen on the auction houses): most likely not in Forever at all."""
+def not_in_forever(recipes: pd.DataFrame, listed: Iterable[int]) -> pd.DataFrame:
+    """The Season of Discovery recipes. What Forever took over from that version has an ordinary category (Enchant Gloves - Holy Power), often under the same name (Golden Scale Boots), and stays.
+    Should an item only such a recipe makes ever be in `listed` (the items seen on the auction houses), that recipe is real after all and is not returned."""
     if recipes is None or recipes.empty or not {"category", "crafted_item_id"} <= set(recipes.columns):
         return pd.DataFrame(columns=getattr(recipes, "columns", []))
-    return recipes[(recipes["category"].astype(str).str.strip().str.upper() == SEASONAL) & recipes["crafted_item_id"].notna() & ~_num(recipes["crafted_item_id"]).isin(set(listed))]
+    season, made = recipes["category"].astype(str).str.strip().str.upper() == SEASONAL, _num(recipes["crafted_item_id"])
+    return recipes[season & ~(made.isin(set(listed)) & ~made.isin(set(made[~season].dropna())))]
 
 
 def recipe_book(recipes: pd.DataFrame, reagents: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame]:

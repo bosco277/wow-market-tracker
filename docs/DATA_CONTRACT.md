@@ -1422,3 +1422,11 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   - Buy targets: "Price now", "At target now" and a box for only those. Crafting and Buy targets: settings and filters folded, the explanation under the table.
   - Flips replayed on Forever (analysis/2027-01-02-flips): the track-record columns show that result (lib.FLIP_RECORD) until a house has a replay of its own; candidates with relist price at or under the
     usual price come first.
+- v0.7.90 (Jan 2 2027) FOREVER'S RECIPES ONLY. No stored table changes.
+  - The 287 recipes of the category SEASON OF DISCOVERY are left out of every table and list, the 13 enchants and tinkers among them too (craft.not_in_forever, replaces seasonal_unseen). The box that showed
+    them is gone. Owner's decision: the app is about Forever's recipes.
+  - Evidence (analysis/2027-01-02-forever-recipes): in all 12 houses, Nov 14 to Dec 31, none of their own scrolls and none of the items only they make was ever listed, against 680 scrolls and 1,475 items for
+    the other 2,207 recipes. Correction to v0.7.89: the one that seemed listed (Greater Mystic Wand) is made by Forever's own recipe.
+  - What Forever took over has an ordinary category and stays. A left-out recipe returns by itself when an item only it makes is listed in the house shown.
+  - An item missing from the client's ItemSparse table proves nothing: 2,262 listed items are missing there.
+  - Confidence label: measured why it does not move, and a label from each item's own record (analysis/2027-01-02-confidence). Not built; the owner decides.

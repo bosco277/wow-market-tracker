@@ -759,7 +759,7 @@ class TestCraftingTab(unittest.TestCase):
         self.assertEqual(st.query_params.get("wi"), "110:4|116:9")                   # other items and other houses stay
         self.assertEqual(st.session_state["watch_drop_items_110"], [])
 
-    def test_season_of_discovery_recipes_are_hidden_until_asked_for(self):
+    def test_season_of_discovery_recipes_are_left_out(self):
         from test_craft import world
         recipes = world()[1]
         name = lambda st: set(next(x for x, k in st.seen if "Profit, typical (g)" in x)["Item crafted"])
@@ -774,8 +774,8 @@ class TestCraftingTab(unittest.TestCase):
         items = w()[0]
         d["_files"]["tables/forever_items.csv.gz"] = gz(pd.concat([items, items.iloc[:1].assign(item_id=99999, name="Odd", sell_price_copper=990000)]))
         self.assertEqual(name(run_app(d, houses_json=HOUSES_JSON, selected_row=None)), before)
-        more = name(run_app(d, houses_json=HOUSES_JSON, selected_row=None, session={"craft_seasonal": True}))
-        self.assertEqual(len(more - before), 1)
+        d["_files"]["tables/forever_recipes.csv.gz"] = gz(pd.concat([recipes, odd.assign(category="Belts")]))                       # the same recipe in an ordinary category is Forever's
+        self.assertEqual(len(name(run_app(d, houses_json=HOUSES_JSON, selected_row=None)) - before), 1)
 
     def test_every_earlier_tab_is_kept(self):
         with open(os.path.join(_app_dir, "app.py"), encoding="utf-8") as fh:

@@ -1,0 +1,63 @@
+items ever listed 8113 {110: 7928, 111: 7964, 113: 7925, 114: 7953, 116: 7670, 117: 7767, 119: 7651, 120: 7467, 121: 5726, 123: 7668, 124: 7574, 125: 6037}
+       has_scroll  made_seen  scroll_seen  proof     n
+sod                                                   
+False        1732       1475          737   1618  2207
+True          239          1           14     15   287
+SoD things listed:
+                                           houses  days       first        last   rows
+item_id name                                                                          
+3871    Plans: Golden Scale Shoulders          12    25  2026-11-14  2026-12-31   9316
+3872    Plans: Golden Scale Leggings           12    25  2026-11-14  2026-12-31  23274
+3873    Plans: Golden Scale Cuirass            12    25  2026-11-14  2026-12-31  28795
+3875    Plans: Golden Scale Boots              11    25  2026-11-14  2026-12-31   4834
+4298    Pattern: Guardian Belt                 12    25  2026-11-14  2026-12-31  10610
+4300    Pattern: Guardian Leather Bracers      12    25  2026-11-14  2026-12-31  24778
+4352    Pattern: Boots of the Enchanter        12    25  2026-11-14  2026-12-31  24735
+7084    Pattern: Crimson Silk Shoulders        12    25  2026-11-14  2026-12-31  27204
+7086    Pattern: Earthen Silk Belt             12    25  2026-11-14  2026-12-31  29764
+8386    Pattern: Big Voodoo Robe               12    25  2026-11-14  2026-12-31  29304
+8387    Pattern: Big Voodoo Mask               12    25  2026-11-14  2026-12-31  29544
+9367    Plans: Golden Scale Gauntlets          10    25  2026-11-14  2026-12-31   6046
+14510   Pattern: Bottomless Bag                12    25  2026-11-14  2026-12-31   7246
+217287  Greater Mystic Wand                    12    25  2026-11-14  2026-12-31  73304
+249488  Formula: Enchant Bracer - Agility      10     8  2026-12-18  2026-12-31   2562
+SoD with proof:
+                        recipe      profession       cid  made_seen          scrolls  scroll_seen
+282     Golden Scale Gauntlets   Blacksmithing  217273.0      False   [9367, 217274]         True
+283         Golden Scale Boots   Blacksmithing  217275.0      False   [3875, 217276]         True
+284       Golden Scale Cuirass   Blacksmithing  217277.0      False   [3873, 217278]         True
+286     Golden Scale Shoulders   Blacksmithing  217283.0      False   [3871, 217284]         True
+287      Golden Scale Leggings   Blacksmithing  217285.0      False   [3872, 217286]         True
+781            Big Voodoo Mask  Leatherworking  217259.0      False   [8387, 217260]         True
+782            Big Voodoo Robe  Leatherworking  217261.0      False   [8386, 217262]         True
+783   Guardian Leather Bracers  Leatherworking  217263.0      False   [4300, 217264]         True
+784              Guardian Belt  Leatherworking  217265.0      False   [4298, 217266]         True
+1723         Earthen Silk Belt       Tailoring  217248.0      False   [7086, 217249]         True
+1724    Crimson Silk Shoulders       Tailoring  217250.0      False   [7084, 217251]         True
+1726    Boots of the Enchanter       Tailoring  217253.0      False   [4352, 217254]         True
+1739            Bottomless Bag       Tailoring  228994.0      False  [14510, 228993]         True
+2380       Greater Mystic Wand      Enchanting  217287.0       True               []        False
+2411  Enchant Bracer - Agility      Enchanting       NaN      False         [249488]         True
+        sum  count
+sod               
+False  2109   2207
+True    109    287
+other recipes without proof: 589 | made item: 476 | no item (enchants etc.) 113
+profession      cid    has_scroll
+Alchemy         True   False           3
+                       True           10
+Blacksmithing   True   True          153
+Cooking         True   True            4
+Enchanting      False  False          57
+                       True           56
+                True   False           4
+                       True           24
+Engineering     True   False           5
+                       True           59
+First Aid       True   True            2
+Leatherworking  True   True          114
+Mining          True   False           1
+Tailoring       True   False           1
+                       True           96
+own scroll: {False: 1619, True: 225} | own scroll listed: {False: 680, True: 0}
+Season of Discovery items listed that no other recipe makes: 0 | same name as another recipe: 64

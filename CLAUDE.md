@@ -190,7 +190,7 @@ copies match. Most jobs are **report-only unless `save = yes`**, and the report 
 
 ### Crafting
 
-- **Recipes.** All 2,311 recipes, priced per craft from the last 7 days.
+- **Recipes.** Forever's recipes only (about 2,040 that make an item; the 287 Season of Discovery ones in Blizzard's data are left out, v0.7.90), priced per craft from the last 7 days.
 - **Prices:**
   - **Reagents** cost the average of their cheapest 20 units (buy20), falling back to the lowest price.
   - **Crafted items** sell at their lowest listing, after the cut.

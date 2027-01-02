@@ -643,12 +643,16 @@ class TestBuyOrCraft(unittest.TestCase):
 
 
 class TestSeasonOfDiscovery(unittest.TestCase):
-    def test_only_what_was_never_listed_is_left_out(self):
-        r = pd.DataFrame({"recipe_id": [1, 2, 3, 4], "category": ["SEASON OF DISCOVERY", "Season of Discovery", "Plate Belts", None], "crafted_item_id": [10, 20, 30, 40]})
-        self.assertEqual(C.seasonal_unseen(r, {20})["recipe_id"].tolist(), [1])
-        self.assertEqual(C.seasonal_unseen(r, set())["recipe_id"].tolist(), [1, 2])
-        self.assertTrue(C.seasonal_unseen(pd.DataFrame(), {1}).empty)
-        self.assertTrue(C.seasonal_unseen(r.drop(columns="category"), {1}).empty)
+    def test_every_one_is_left_out_enchants_too(self):
+        r = pd.DataFrame({"recipe_id": [1, 2, 3, 4, 5], "category": ["SEASON OF DISCOVERY", "Season of Discovery", "Plate Belts", None, "SEASON OF DISCOVERY"], "crafted_item_id": [10, 20, 30, 40, None]})
+        self.assertEqual(C.not_in_forever(r, set())["recipe_id"].tolist(), [1, 2, 5])
+        self.assertEqual(C.not_in_forever(r, {20, 30})["recipe_id"].tolist(), [1, 5])              # its item turned up after all
+        self.assertTrue(C.not_in_forever(pd.DataFrame(), {1}).empty)
+        self.assertTrue(C.not_in_forever(r.drop(columns="category"), {1}).empty)
+
+    def test_an_item_forevers_own_recipe_makes_proves_nothing(self):
+        r = pd.DataFrame({"recipe_id": [1, 2], "category": ["SEASON OF DISCOVERY", "Wands"], "crafted_item_id": [10, 10]})        # Greater Mystic Wand
+        self.assertEqual(C.not_in_forever(r, {10})["recipe_id"].tolist(), [1])
 
 
 if __name__ == "__main__":
