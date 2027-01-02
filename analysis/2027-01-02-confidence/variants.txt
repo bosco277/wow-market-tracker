@@ -1,0 +1,45 @@
+(621804, 22) 2026-11-13 2026-12-31 0 s
+            houses   rows   sold
+day                             
+2026-11-13       2    269    269
+2026-11-14      12  10530  10530
+2026-11-15      12  10860  10860
+2026-11-16      12  11270  11270
+2026-11-17      12  11350  11350
+2026-12-29      12  13473  13473
+2026-12-30      12  13597  13597
+2026-12-31      12  13533  13533
+== every 3rd day, all: ranking quality 0.731 (today's label 0.655), first 0.724 second 0.738
+        mean          size       
+half   first second  first second
+lab                              
+High    0.79   0.80   4525   5037
+Low     0.23   0.23  37637  38136
+Medium  0.50   0.50  13363  13617
+== every day, all: ranking quality 0.745 (today's label 0.655), first 0.739 second 0.750
+        mean          size       
+half   first second  first second
+lab                              
+High    0.84   0.83   2923   4651
+Low     0.23   0.23  38763  39601
+Medium  0.55   0.52  13839  12538
+== every day, 30 d: ranking quality 0.745 (today's label 0.655), first 0.739 second 0.751
+        mean          size       
+half   first second  first second
+lab                              
+High    0.84   0.83   2923   4687
+Low     0.23   0.23  38763  39238
+Medium  0.55   0.52  13839  12865
+== every day, half-life 21 d: ranking quality 0.748 (today's label 0.655), first 0.742 second 0.754
+        mean          size       
+half   first second  first second
+lab                              
+High    0.86   0.87   1395   3774
+Low     0.23   0.23  39350  39969
+Medium  0.59   0.54  14780  13047
+== every day, half-life 10 d: ranking quality 0.749 (today's label 0.655), first 0.744 second 0.754
+        mean          size       
+half   first second  first second
+lab                              
+Low     0.26   0.23  42749  40695
+Medium  0.62   0.62  12776  16095

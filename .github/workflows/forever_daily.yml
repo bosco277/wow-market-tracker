@@ -18,6 +18,7 @@ name: Forever daily tables
 # Nothing in the report names an account or a character (the dataset's name is blanked out).
 # BUY TARGETS (v0.7.61): with save = yes (and buy = yes, the default), a second step refreshes each house's Buy targets from the hourly history this job stores
 # (tools/forever_buy.py: engine/h<house>/buy_targets, buy_calibration, buy_when, buy_meta).
+# CONFIDENCE (v0.7.91): a step works out every item's confidence label from all stored days (tools/forever_confidence.py: engine/h<house>/confidence_record, confidence_days).
 # GEAR PRICES (v0.7.81): a last step builds engine/h<house>/gear_daily from the regular auctions (tools/forever_gear.py): daily price and estimated sales of the gear recipes make or use.
 # It rebuilds the last 8 days each time and keeps older stored days.
 # Secrets used: HF_TOKEN (needs write access to the Forever dataset when save = yes; the same token the Forever fetcher uses).
@@ -101,6 +102,19 @@ jobs:
           python tools/forever_buy.py --save --out out | tee out_buy.txt
           { echo '### forever buy targets'; echo '```'; head -c 400000 out_buy.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Forever confidence labels (v0.7.91; also when a step above failed)
+        if: ${{ !cancelled() && (inputs.gear || 'yes') != 'only' }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          SAVE: ${{ inputs.save || (github.event_name == 'schedule' && 'yes') || 'no' }}
+        run: |
+          set -o pipefail
+          mkdir -p out
+          EXTRA=""
+          if [ "$SAVE" = "yes" ]; then EXTRA="--save"; fi
+          python tools/forever_confidence.py $EXTRA --out out | tee out_confidence.txt
+          { echo '### forever confidence'; echo '```'; head -c 100000 out_confidence.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Forever gear prices (v0.7.81; also when a step above failed)
         if: ${{ !cancelled() && (inputs.gear || 'yes') != 'no' }}
         env:
@@ -124,4 +138,5 @@ jobs:
             out/forever_daily.txt
             out/forever_buy.txt
             out/forever_gear.txt
+            out/forever_confidence.txt
           if-no-files-found: ignore
