@@ -10,7 +10,7 @@ import sys
 import types
 
 
-def _fresh_files(names=("disenchant", "craft", "rightnow", "watch", "houseflip", "forever_lib", "lib")):
+def _fresh_files(names=("disenchant", "craft", "rightnow", "watch", "houseflip", "forever_lib", "trackrecord", "lib")):
     """Load the app's own files, again when one has changed since it was loaded (v0.7.85). After a merge Streamlit runs the new app.py at once but can keep the old copies of these in memory, and a
     page that calls a function the new way then fails on the old one. In order: craft uses disenchant."""
     for name in names:
@@ -31,6 +31,7 @@ import disenchant as DE
 import watch as WL
 import houseflip as HFL
 import rightnow as RN
+import trackrecord as TR
 import forever_lib as F
 import pandas as pd
 import plotly.graph_objects as go
@@ -104,7 +105,8 @@ def _load(name: str, house: int) -> pd.DataFrame:
 def load(name: str, house: int) -> pd.DataFrame:
     """One table of one house: engine/h<house>/<name>.parquet in the Forever dataset; empty when it is not there."""
     try:
-        return _load(name, house)
+        t = _load(name, house)
+        return TR.apply(t, load("confidence_record", house)) if name in ("items", "shelves") else t          # v0.7.91: the label comes from the item's own track record
     except F.NotLoaded:
         FAILED.append(TABLE_NAME.get(name, name.replace("_", " ")))
         return pd.DataFrame()
@@ -112,7 +114,8 @@ def load(name: str, house: int) -> pd.DataFrame:
 
 TABLE_NAME = {"items": "the market table", "item_hourly": "hourly prices", "book_now": "current listings", "gear_now": "current gear listings", "gear_daily": "gear price history", "de_now": "gear to disenchant",
               "buy_targets": "buy targets", "buy_calibration": "buy target chances", "buy_when": "the cheapest hours", "buy_meta": "buy target dates", "post_when": "when to post", "now": "the hourly prices update",
-              "forecast_now": "the newest forecast", "forecast_ledger": "the forecast record", "shelves": "flips", "flips": "past buyouts", "calibration": "table dates", "calibration_history": "the confidence record",
+              "forecast_now": "the newest forecast", "forecast_ledger": "the forecast record", "shelves": "flips", "flips": "past buyouts", "calibration": "table dates", "calibration_history": "how wide the ranges were",
+              "confidence_record": "the confidence labels", "confidence_days": "the confidence record",
               "backtest_summary": "the flip track record"}
 
 
@@ -1353,26 +1356,46 @@ def draw_forecasts():
 # ---------------------------------------------------------------- Confidence
 @tab("Confidence")
 def draw_confidence():
-    mix = lib.confidence_mix(hist)
-    st.write("Confidence is earned item by item. An item is High only after your own sales agreed with the tool's prediction for it.")
-    a, b = st.columns(2)
-    fig = go.Figure()
-    for tier in lib.CONF_ORDER:
-        m = mix[mix["tier"] == tier]
-        fig.add_trace(go.Scatter(x=lib.to_et(m["data_last_ts"]), y=m["items"], name=tier, stackgroup="one", line=dict(color=lib.CONF_COLOR[tier])))
-    fig.update_layout(title="Items by confidence label over time", height=340, margin=dict(l=10, r=10, t=40, b=10))
-    a.plotly_chart(fig, **WIDE, key="conf_mix")
-    if "median_range_ratio" in hist:
-        fig = go.Figure(go.Scatter(x=lib.to_et(hist["data_last_ts"]), y=hist["median_range_ratio"], line=dict(color="#2B4C59")))
-        fig.update_layout(title="Median range width (high / low sales per day). Smaller = tighter error bars", height=340,
-                          margin=dict(l=10, r=10, t=40, b=10))
-        b.plotly_chart(fig, **WIDE, key="conf_range")
-    st.markdown("""
+    days = load("confidence_days", HOUSE)
+    s = TR.summary(days, 14)
+    st.write("How far you can trust an item's numbers, judged by its own record: did its sales per day and its price stay close to what we showed, over the next 3 days?")
+    if not s:
+        st.info("No track record for this house yet. It is worked out once a day, right after the Forever daily tables. Until then the labels are the older, simpler ones, which look at the last 3 days only.")
+    else:
+        for col, x in zip(st.columns(3), TR.LABELS):
+            held = f"their numbers held {s[x]['share']:.0%} of the time (last two weeks)" if s[x]["graded"] else "none checked yet"
+            col.markdown(f"**<span style='color:{lib.CONF_COLOR[x]}'>{x}</span>: {s[x]['items']:,} items**<br>{held}", unsafe_allow_html=True)
+        mix, held = TR.mix(days), TR.held_over_time(days)
+        a, b = st.columns(2)
+        fig = go.Figure()
+        for x in TR.LABELS:
+            m = mix[mix["tier"] == x]
+            fig.add_trace(go.Scatter(x=m["day"], y=m["items"], name=x, stackgroup="one", line=dict(color=lib.CONF_COLOR[x])))
+        fig.update_layout(title="Items by confidence label over time", height=340, margin=dict(l=10, r=10, t=40, b=10))
+        a.plotly_chart(fig, **WIDE, key="conf_mix")
+        fig = go.Figure()
+        for x in TR.LABELS:
+            m = held[held["tier"] == x]
+            fig.add_trace(go.Scatter(x=m["day"], y=m["share"], name=x, line=dict(color=lib.CONF_COLOR[x])))
+        fig.update_layout(title="How often the numbers held (last 7 days)", height=340, margin=dict(l=10, r=10, t=40, b=10), yaxis=dict(tickformat=".0%", range=[0, 1]))
+        b.plotly_chart(fig, **WIDE, key="conf_held")
+        st.caption(f"Data to {days['day'].iloc[-1]}. Renewed once a day. Each label was given before the days it is graded on.")
+    need = TR.NEED
+    st.markdown(f"""
 **How labels are decided**
-- **Low**: under 24 hours of data; lumpy and slow demand (testing showed these were overstated); a range more than 5x wide; or it sold nothing while first in line although the tool predicted a sale.
-- **Medium**: everything else. The highest label without a real-sales check.
-- **High**: your experiment checked this item and the predicted time fell inside what happened, with no check pointing the other way.
+- Every day we compare an item's sales per day and price over the last 3 days with the 3 days that follow. The check **holds** when sales stay within {TR.SALES_X} times and the price within {TR.PRICE_X - 1:.0%}.
+- **High**: at least {need["High"][0]} checks, and about two in three or more held.
+- **Medium**: at least {need["Medium"][0]} checks, and about two in five or more held.
+- **Low**: everything else, also items that are too new to judge.
+- Only the checks of the last {TR.MEMORY} days count, so an item can lose its label when its market gets restless.
+
+A High label means the numbers are steady. It does not prove the sales count itself: sales are estimates from hourly snapshots.
 """)
+    if "median_range_ratio" in hist:
+        with st.expander("How wide the sales ranges are"):
+            fig = go.Figure(go.Scatter(x=lib.to_et(hist["data_last_ts"]), y=hist["median_range_ratio"], line=dict(color="#2B4C59")))
+            fig.update_layout(title="Median range width (high / low sales per day). Smaller = tighter error bars", height=340, margin=dict(l=10, r=10, t=40, b=10))
+            st.plotly_chart(fig, **WIDE, key="conf_range")
 
 draw_tabs()
 

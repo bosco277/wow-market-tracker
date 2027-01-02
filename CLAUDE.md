@@ -99,6 +99,7 @@ Cloudflare Worker (owner's) ──dispatch──> "Hourly Auction Extractor" (Fo
   "Forever compact"        daily 06:30 UTC  (FOREVER_COMPACT_BUILD=yes)  copy-only packs: packed/<source>/year=/month=/day=/ledger.parquet
   "Forever daily tables"   daily 18:30 UTC  (FOREVER_DAILY_BUILD=yes)    daily/d_YYYY-MM-DD.csv.gz + hourly/h<house>/h_YYYY-MM-DD.parquet
         └─ buy step  (tools/forever_buy.py, after a saving run)          engine/h<house>/buy_{targets,calibration,when,meta}.parquet + post_when.parquet
+        └─ confidence step (tools/forever_confidence.py)                     engine/h<house>/confidence_{record,days}.parquet
   "Forever derive"  full: daily, dispatched by the Cloudflare Worker "forever-derive" (cron 12:40 UTC)
                     quick: after every Forever fetch (v0.7.75)          engine/h<house>/*.parquet (items, shelves, flips, calibration, book_now, gear_now, de_now, ...)
   "Forever tables"         daily (FOREVER_TABLES_DAILY=yes)              tables/forever_{items,recipes,reagents}.csv.gz + meta (Forever static data)
@@ -150,6 +151,7 @@ copies match. Most jobs are **report-only unless `save = yes`**, and the report 
 | `houseflip.py` | House flips: buy on neutral, resell on faction (or reverse with bigger margins / high velocity), fees, footnote, Auctionator list format |
 | `craft.py` | Crafting engine: recipe book, per-day costs, the `Planner` buy-or-craft tree (loop-safe, cooldowns, Dinkelbach for gold/hour), `NowBook` (buying up the live listings), `suggest_batch`, vendor list, breakdown |
 | `rightnow.py` | The Right now tab: this hour's best buys and crafts |
+| `trackrecord.py` | Confidence labels from each item's own record (v0.7.91): daily checks of sales and price against the 3 days after; the job is `tools/forever_confidence.py` |
 | `watch.py` | Watch lists (items / recipes per house) in the page address: `wi`, `wr` |
 | `engine/forever.py` | Loading snapshots (pack-aware), retries, scrubbing |
 | `engine/foreverpack.py` | Copy-only ledger packs (round-trip check before storing, sha256 read-back after) |
@@ -235,7 +237,7 @@ copies match. Most jobs are **report-only unless `save = yes`**, and the report 
 
 ### Confidence tab
 
-Not yet fed by Forever data.
+Forecasts: fed by "Forever forecast" every 6 hours (v0.7.77). Confidence: each item's own track record (v0.7.91).
 
 ## 8. Key measurements and decisions (details in DATA_CONTRACT)
 

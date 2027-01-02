@@ -5,23 +5,25 @@ Newest entry first. Each entry starts with what waits for the owner.
 ## Jan 2 2027 (morning: merged, Forever's recipes only, why Confidence stands still)
 
 **Waiting for the owner**
-1. One pull request: `claude/forever-recipes` (v0.7.90).
-2. Should the Confidence label be rebuilt on each item's own record (`analysis/2027-01-02-confidence`)? It would change the label on every tab.
-3. Backblaze: on hold at the owner's word. Nothing was changed.
+1. Two pull requests, in this order: `claude/forever-recipes` (v0.7.90), then `claude/confidence-record` (v0.7.91). Merging only the second brings in both.
+2. Backblaze: on hold at the owner's word. Nothing was changed.
 
 **Done**
 - Pull requests 14, 15 and 16 (v0.7.87 to v0.7.89) merged at the owner's word, after all 1,316 tests passed once more.
 - v0.7.90: the 287 Season of Discovery recipes are gone from the app. None shows any sign of being in Forever in 12 houses over seven weeks.
 
+- v0.7.91, at the owner's word: the confidence label now comes from each item's own track record, and the Confidence tab shows how often each label was right.
+
 **Found**
-- Confidence cannot move: the label looks at three days only, and "High" needs test listings that Forever does not have.
+- Confidence could not move: the label looks at three days only, and "High" needs test listings that Forever does not have.
 - A label from each item's own record works: High held 80% of the time over the next three days, Medium about 50%, Low about 23%. High would have grown from nothing to 15% of house 110 by Dec 27.
 
 **Judgment call**
+- Confidence: checks of the last 45 days, every day. A version that weighs newer days more was hardly better and harder to explain.
 - A left-out recipe comes back by itself when an item only it can make is listed. No box to show the others.
 
 **Runs**
-- None started. Read-only downloads of the stored packs; nothing in the dataset was changed.
+- None started. Read-only downloads of the stored packs and day files; nothing in the dataset was changed. The new labels appear after the first daily run that follows the merge (1:30 PM Eastern).
 
 ## Jan 2 2027 (overnight: realistic profits, bug fixes, a Right now page)
 

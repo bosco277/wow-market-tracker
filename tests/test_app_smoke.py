@@ -197,7 +197,7 @@ def run_app(data, query=None, houses_json=None, session=None, **kw):  # kw: sele
     pd.read_parquet = read
     saved_path = list(sys.path)
     sys.path.insert(0, _app_dir)
-    for m in ("lib", "forever_lib", "houseflip", "craft", "rightnow"):
+    for m in ("lib", "forever_lib", "houseflip", "craft", "rightnow", "trackrecord"):
         sys.modules.pop(m, None)
     try:
         with mock.patch.dict(sys.modules, {"streamlit": st, "plotly": px, "plotly.graph_objects": go}):

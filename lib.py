@@ -1,7 +1,7 @@
 """Data helpers for the front end. No Streamlit or Plotly in here, so they can be tested without a browser.
 
 Rule for every number the app shows: it comes with a range and a confidence label. `rng` formats low-best-high; the
-Confidence screen shows how many items are High / Medium / Low over time and how wide the ranges are.
+label comes from the item's own track record (trackrecord.py, v0.7.91); the Confidence screen shows how many items have each label and how often it was right.
 """
 from __future__ import annotations
 

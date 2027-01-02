@@ -1429,4 +1429,13 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
     the other 2,207 recipes. Correction to v0.7.89: the one that seemed listed (Greater Mystic Wand) is made by Forever's own recipe.
   - What Forever took over has an ordinary category and stays. A left-out recipe returns by itself when an item only it makes is listed in the house shown.
   - An item missing from the client's ItemSparse table proves nothing: 2,262 listed items are missing there.
-  - Confidence label: measured why it does not move, and a label from each item's own record (analysis/2027-01-02-confidence). Not built; the owner decides.
+  - Confidence label: measured why it does not move, and a label from each item's own record (analysis/2027-01-02-confidence).
+- v0.7.91 (Jan 2 2027) CONFIDENCE FROM EACH ITEM'S OWN RECORD (trackrecord.py). The owner's decision.
+  - A check each day: mean sold_day and price_day of 3 days against the 3 days after (2 of 3 days are enough; days under 12 usable hours do not count). Holds when sales stay within 1.5x and the price within
+    1.2x. Score = (held/3 + 1) / (checks/3 + 3) over the last 45 days. High: 15+ checks and score 0.65+. Medium: 9+ checks and 0.40+. Low: the rest, too new included. Only items with sold_high_day of 20+.
+  - New tables, written by the "Forever daily tables" job (tools/forever_confidence.py, a step of its own): engine/h<house>/confidence_record (one row per item) and confidence_days (one row per day: items per
+    label, how many were graded and how many held). Worked out again from the last 150 day files each time; a label of a day uses only the days before it.
+  - The app lays the record over the labels of the derive in load() (tables items and shelves), so Market, Flips and House flips show the same label. The derive still writes its own label: it shows until a
+    house has a record, and for an item with under 24 hours of data.
+  - Confidence tab: items per label over time, and how often each label held. The width of the ranges moved into a fold-out.
+  - It measures how steady the numbers are, not whether the sales count is right.
