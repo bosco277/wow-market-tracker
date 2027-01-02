@@ -1,0 +1,57 @@
+faction 1st +1 top50 shown    shown   8,823 got   5,865 kept 66% middle 72% under half 36% lost 14%
+faction 1st +1 top50 q25      shown   6,581 got   6,102 kept 93% middle 99% under half 18% lost 7%
+faction 1st +1 top50 adapt5   shown   6,429 got   6,020 kept 94% middle 100% under half 18% lost 7%
+faction 1st +1 top50 adapt20  shown   6,309 got   5,997 kept 95% middle 100% under half 17% lost 7%
+faction 1st +1 top50 min      shown   6,041 got   5,902 kept 98% middle 103% under half 15% lost 6%
+faction 1st +3 top50 shown    shown   8,883 got   4,981 kept 56% middle 66% under half 41% lost 21%
+faction 1st +3 top50 q25      shown   6,656 got   5,522 kept 83% middle 96% under half 27% lost 13%
+faction 1st +3 top50 adapt5   shown   6,503 got   5,549 kept 85% middle 98% under half 26% lost 13%
+faction 1st +3 top50 adapt20  shown   6,385 got   5,550 kept 87% middle 99% under half 26% lost 12%
+faction 1st +3 top50 min      shown   6,116 got   5,458 kept 89% middle 104% under half 23% lost 10%
+faction 2nd +1 top50 shown    shown 170,059 got 137,110 kept 81% middle 85% under half 22% lost 4%
+faction 2nd +1 top50 q25      shown 144,037 got 138,085 kept 96% middle 100% under half 9% lost 2%
+faction 2nd +1 top50 adapt5   shown 135,902 got 136,054 kept 100% middle 100% under half 9% lost 2%
+faction 2nd +1 top50 adapt20  shown 133,715 got 135,552 kept 101% middle 100% under half 8% lost 2%
+faction 2nd +1 top50 min      shown 133,635 got 135,542 kept 101% middle 100% under half 8% lost 1%
+faction 2nd +3 top50 shown    shown 127,411 got  88,939 kept 70% middle 76% under half 31% lost 8%
+faction 2nd +3 top50 q25      shown 108,165 got  89,672 kept 83% middle 97% under half 21% lost 5%
+faction 2nd +3 top50 adapt5   shown 103,015 got  89,044 kept 86% middle 99% under half 20% lost 5%
+faction 2nd +3 top50 adapt20  shown 101,492 got  88,959 kept 88% middle 99% under half 19% lost 5%
+faction 2nd +3 top50 min      shown 101,425 got  88,915 kept 88% middle 100% under half 18% lost 5%
+neutral 1st +1 top50 shown    shown   2,105 got   1,369 kept 65% middle 63% under half 44% lost 19%
+neutral 1st +1 top50 q25      shown   1,461 got   1,390 kept 95% middle 97% under half 22% lost 9%
+neutral 1st +1 top50 adapt5   shown   1,352 got   1,363 kept 101% middle 100% under half 19% lost 7%
+neutral 1st +1 top50 adapt20  shown   1,307 got   1,342 kept 103% middle 100% under half 17% lost 7%
+neutral 1st +1 top50 min      shown   1,286 got   1,340 kept 104% middle 100% under half 16% lost 6%
+neutral 1st +3 top50 shown    shown   2,113 got   1,071 kept 51% middle 44% under half 53% lost 29%
+neutral 1st +3 top50 q25      shown   1,452 got   1,194 kept 82% middle 82% under half 35% lost 18%
+neutral 1st +3 top50 adapt5   shown   1,349 got   1,227 kept 91% middle 90% under half 33% lost 16%
+neutral 1st +3 top50 adapt20  shown   1,306 got   1,213 kept 93% middle 90% under half 32% lost 16%
+neutral 1st +3 top50 min      shown   1,284 got   1,241 kept 97% middle 98% under half 30% lost 15%
+neutral 2nd +1 top50 shown    shown   5,273 got   4,674 kept 89% middle 84% under half 28% lost 10%
+neutral 2nd +1 top50 q25      shown   4,529 got   4,953 kept 109% middle 100% under half 14% lost 4%
+neutral 2nd +1 top50 adapt5   shown   4,130 got   4,759 kept 115% middle 100% under half 13% lost 4%
+neutral 2nd +1 top50 adapt20  shown   4,108 got   4,809 kept 117% middle 100% under half 12% lost 4%
+neutral 2nd +1 top50 min      shown   4,090 got   4,818 kept 118% middle 103% under half 12% lost 4%
+neutral 2nd +3 top50 shown    shown   3,718 got   3,004 kept 81% middle 77% under half 33% lost 13%
+neutral 2nd +3 top50 q25      shown   3,279 got   3,087 kept 94% middle 93% under half 26% lost 9%
+neutral 2nd +3 top50 adapt5   shown   3,022 got   2,966 kept 98% middle 98% under half 25% lost 8%
+neutral 2nd +3 top50 adapt20  shown   3,005 got   3,011 kept 100% middle 100% under half 24% lost 8%
+neutral 2nd +3 top50 min      shown   2,988 got   3,007 kept 101% middle 100% under half 24% lost 8%
++3, shown >= 1g, sold/day 0     896 shown  28,041 got  20,458 kept 73% middle 62% under half 44% lost 18%
++3, shown >= 1g, sold/day 1-5   2471 shown  96,216 got  66,620 kept 69% middle 72% under half 38% lost 15%
++3, shown >= 1g, sold/day 5-20  1905 shown  37,276 got  28,635 kept 77% middle 79% under half 31% lost 8%
++3, shown >= 1g, sold/day 20+   1304 shown  10,826 got   8,710 kept 80% middle 86% under half 27% lost 11%
++3, q25 >= 1g, sold/day 0     747 shown  23,934 got  20,670 kept 86% middle 80% under half 33% lost 13%
++3, q25 >= 1g, sold/day 1-5   2028 shown  78,489 got  67,135 kept 86% middle 93% under half 29% lost 11%
++3, q25 >= 1g, sold/day 5-20  1520 shown  29,322 got  27,906 kept 95% middle 100% under half 21% lost 6%
++3, q25 >= 1g, sold/day 20+   963 shown   8,597 got   8,674 kept 101% middle 101% under half 14% lost 4%
++3, min >= 1g, sold/day 0     688 shown  22,254 got  20,587 kept 93% middle 85% under half 30% lost 11%
++3, min >= 1g, sold/day 1-5   1833 shown  71,985 got  66,485 kept 92% middle 100% under half 25% lost 9%
++3, min >= 1g, sold/day 5-20  1333 shown  26,358 got  27,263 kept 103% middle 108% under half 18% lost 5%
++3, min >= 1g, sold/day 20+   861 shown   8,088 got   8,348 kept 103% middle 105% under half 13% lost 3%
+shown median sold/day of the top 50 13.0 share under 1 a day 0.11
+q25 median sold/day of the top 50 14.61 share under 1 a day 0.11
+adapt5 median sold/day of the top 50 17.0 share under 1 a day 0.1
+adapt20 median sold/day of the top 50 20.8 share under 1 a day 0.11
+min median sold/day of the top 50 18.450000000000003 share under 1 a day 0.11

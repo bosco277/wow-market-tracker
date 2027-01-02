@@ -693,7 +693,8 @@ de_salv = bool(st.session_state.get("de_salv", DE_SALV_Q))
 with tab_craft:
     st.write("What every recipe earns on this house, per craft, from the last week of prices. Each reagent is bought or, with a profession you have, crafted "
              "(whichever the mode below prefers); reagents cost the average of their cheapest 20 units, vendor reagents their vendor price; what the recipe makes "
-             "sells at its lowest listing (after the cut) or to a vendor (no cut), whichever pays more. Click a recipe for its plan, reagents and stock-up prices.")
+             "sells at its lowest listing (after the cut) or to a vendor (no cut), whichever pays more. Best realistic profit first: what you would still make if the price "
+             "fell to its lowest of the week before you sold. Click a recipe for its plan, reagents and stock-up prices.")
     cin = load_craft_inputs()
     if cin["error"]:
         st.warning(f"Could not load the crafting tables: {cin['error']}")
@@ -762,6 +763,9 @@ with tab_craft:
             st.info("No daily price history for this house yet (the 'Forever daily tables' workflow writes it), so only vendor-only recipes can be priced.")
         else:
             now_when = pd.Timestamp(cbook_now["ts"].max()).strftime("%a %b %d %H:%M") + " UTC" if len(cbook_now) and "ts" in cbook_now.columns else "unknown"
+            st.caption("'Realistic profit' = the sale at the lowest daily price of the last week (or the price now, when that is lower), less what the reagents cost now. Prices move before you sell, and "
+                       "the crafts that look best are often the ones whose price is briefly high: in our test on December prices the best crafts by typical profit kept 66 to 81% of it a day "
+                       "later and 56 to 70% after three days; by realistic profit nearly all of it, and 88%. An item can still fall further.")
             st.caption(f"Typical = the middle value over the last {len(cdays)} days with prices ({cdays[0]} to {cdays[-1]}, US Eastern days; today is not in it yet). "
                        f"'Profitable days' = on how many of those days the craft made money. 'Profit now' and 'Current Price Conditions' use the hourly listings as of "
                        f"{now_when}, for ONE craft (the reagents' cheapest 20 units). 'Batch profit now' = the whole batch at the current listings, buying up the "
@@ -785,7 +789,7 @@ with tab_craft:
                           format_func=lambda o: {"any": "Best of all", "ah": "Auction house", "vendor": "Vendor", "de": "Disenchant"}[o])
         de_only = c2.checkbox("Craft to disenchant: makes a profit that way and beats a vendor", value=False, key="craft_de_only",
                               help="Every such recipe, even when the auction house pays more: useful for gear that rarely sells there. Best disenchant profit first.")
-        min_profit = c3.number_input("Typical profit at least (g)", -100000.0, 100000.0, None, 0.1, key="craft_min_profit", placeholder="any",
+        min_profit = c3.number_input("Realistic profit at least (g)", -100000.0, 100000.0, None, 0.1, key="craft_min_profit", placeholder="any",
                                      help="Empty = every recipe, the ones that lose money included (they sort to the bottom).")
         hide_losers = c3.checkbox("Hide recipes that lose money", value=False, key="craft_hide_losers")
         if hide_losers:
@@ -806,7 +810,7 @@ with tab_craft:
         priced = ct[ct["profit_typ"].notna()]
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("Recipes priced", f"{len(priced):,} of {len(ct):,}")
-        m2.metric("Profitable on a typical day", f"{int((priced['profit_typ'] > 0).sum()):,}")
+        m2.metric("Realistic profit above zero", f"{int((priced['profit_real'] > 0).sum()):,}", help=f"On a typical day {int((priced['profit_typ'] > 0).sum()):,} would make money.")
         m3.metric("Vendor is the better outlet", f"{int(((priced['best'] == CR.VENDOR) & (priced['profit_typ'] > 0)).sum()):,}")
         m4.metric("Crafting a reagent yourself", f"{int((priced['cycles'] > 1).sum()):,}", help="Recipes whose plan crafts at least one reagent.")
         if cview.empty:
@@ -833,6 +837,8 @@ with tab_craft:
                 watch_toggle("recipe", csel, "craft")
                 if r["Sell to"] == CR.AH:
                     st.caption(WL.post_text(post_row(int(ct.set_index("recipe_id").at[csel, "crafted_item_id"]))))
+                real = ct.set_index("recipe_id").loc[csel]
+                st.caption(CR.realistic_text(real["sells_real"], real["profit_real"]))
                 st.caption(CR.plan_text(bd["cycles"], bd["craft_s"], bd["gph"]))
                 st.caption(CR.batch_text(bd["batch"], bd["batch_profit"], cbatch is None and not ccap, pd.notna(most) and bd["batch"] == most))
                 if bd["choices"]:

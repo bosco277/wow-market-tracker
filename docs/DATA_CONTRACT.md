@@ -1393,3 +1393,8 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   the cheapest at 20 to 24%. If sellers take the cheapest down as rarely as dearer ones, 4 to 5% of the high count is that.
   Effect (typical profit unchanged everywhere, every item that is not gear unchanged): in the big houses typical gear sales of profitable recipes go from 1 to 8 to 12 a day, the average suggested batch from 5 to 7
   up to 22 to 33 pieces. All sellers together: one player sells only a share of it, which the app now says.
+- v0.7.87 (Jan 2 2027) REALISTIC PROFIT orders the Crafting tab (analysis/2027-01-02-realistic-profit). craft_table: sells_real = the lowest of the window's daily prices and the price now, after the cut, never
+  under the vendor price; profit_real = sells_real - what the reagents cost now (typical cost when not listed deep enough); gph_real = the same per hour of casting. Blank wherever the typical profit is blank.
+  ranked() sorts by profit_real (gph_real in gold-per-hour mode), and "0 sold on a typical day comes after what sells" now holds for every auction house sale, not only gear.
+  Why: bought on the day shown and sold later, the 50 best crafts by typical profit kept 66 to 81% of it after a day and 56 to 70% after three (22 days, 4 faction houses); by profit_real 98 to 101% and 88 to 89%
+  for about the same gold. Typical profit, batch and every stored table are unchanged. The profit filter and "Hide recipes that lose money" use profit_real.

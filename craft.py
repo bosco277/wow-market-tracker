@@ -20,6 +20,9 @@ Prices
 Everything in the main table is per craft (you cannot make less than one). "Typical" = the middle value over the window's days, each day priced with that day's prices;
 typical profit = typical sells-for - typical cost, so the row adds up. Profitable days = on how many of the days priced the better outlet made money.
 Current Price Conditions compares profit now with the craft's own days: above most of them = better than usual, below most = worse than usual.
+Realistic profit (v0.7.87) is what the table is ordered by: reagents at what they cost now, the sale at the lowest of the window's daily prices and the price now, never under the vendor price.
+You sell after the price has moved, and the crafts that look best are the ones whose price is briefly high: on three weeks of Forever data the top crafts by typical profit kept 66% to 81% of it a
+day later and 56% to 70% after three days; by realistic profit 98% to 101% and 88% to 89%, for about the same gold earned (analysis/2027-01-02-realistic-profit).
 """
 import io
 from typing import Dict, Iterable, List, Optional, Tuple
@@ -531,6 +534,7 @@ def craft_table(book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataF
     sells-for / cost / profit / margin (typical), profitable days, profit now and its condition, sold/day, cycles, seconds, gold per hour, the batch used and
     days to sell, vendor reagents, what is missing, and the plan itself (bom, steps).
     profit_now = ONE craft at the current listings (cheapest-20 rule), compared with the craft's own days for the conditions.
+    profit_real = the realistic profit (see the top of this file): sells_real - what the reagents cost now (typical cost when they are not listed deep enough). Rows are ordered by it.
     batch = crafts at a time; None = suggested per recipe (suggest_batch: the most total profit at current listings). batch_profit_now = that batch's total
     at current listings (buying walks up the listings). cap = (multiplier, days): when given, an auction-house batch is cut to observed sales/day x
     multiplier x days (sales are a lower bound, so the cap is off unless asked for).
@@ -540,7 +544,7 @@ def craft_table(book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataF
     disenchant (de['compete']), it pays more than the auction house and the vendor, and the item is in the game files or has been seen listed (see disenchant.py). sold_day is then how many of the item a day the main
     material's sales would take, and batch_profit_now has one Arcane Salvager taken off when one is used on green gear."""
     cols = ["recipe_id", "recipe", "profession", "crafted_item_id", "crafted_item", "qty", "label", "best", "sells_typ", "cost_typ", "profit_typ", "margin",
-            "ah_value_typ", "vendor_value", "pays", "days_priced", "profitable_days", "sells_now", "cost_now", "profit_now", "conditions", "sold_day", "sold_low", "batch_most", "units_day",
+            "sells_real", "profit_real", "gph_real", "ah_value_typ", "vendor_value", "pays", "days_priced", "profitable_days", "sells_now", "cost_now", "profit_now", "conditions", "sold_day", "sold_low", "batch_most", "units_day",
             "cycles", "craft_s", "gph", "cooldown_s", "time_source", "batch", "batch_profit_now", "days_to_sell", "vendor_reagents", "crafted_steps", "missing", "bom", "steps",
             "de_value_typ", "de_profit_typ", "de_profit_now", "de_note"]
     if book is None or book.empty:
@@ -692,33 +696,40 @@ def craft_table(book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataF
     out["profit_now"] = out["sells_now"] - out["cost_now"]
     out["conditions"] = [condition(pn, prof_daily.loc[rid].to_numpy() if D else [], True) for rid, pn in zip(out.index, out["profit_now"])]
     out["cycles"], out["craft_s"], out["batch"], out["batch_profit_now"], out["days_to_sell"] = cyc, secs, eb_l, bp, dts
-    out["gph"] = out["profit_typ"] / (out["craft_s"] / 3600.0).where(out["craft_s"] > 0)
+    hours = (out["craft_s"] / 3600.0).where(out["craft_s"] > 0)
+    out["gph"] = out["profit_typ"] / hours
+    week_low = ah_daily.min(axis=1, skipna=True).mask(best == DISENCHANT, dv["daily"].min(axis=1, skipna=True)) if D else pd.Series(np.nan, index=b.index)
+    low = pd.concat([week_low, out["sells_now"]], axis=1).astype("float64").min(axis=1, skipna=True)           # the week's lowest day, or now when that is lower
+    out["sells_real"] = pd.concat([low, v_val], axis=1).astype("float64").max(axis=1, skipna=True)             # a vendor always takes it
+    out["profit_real"] = out["sells_real"] - out["cost_now"].fillna(out["cost_typ"])
+    out["gph_real"] = out["profit_real"] / hours
     out["vendor_reagents"], out["crafted_steps"], out["missing"], out["label"] = vr, steps_txt, missing, labels
     out["bom"], out["steps"] = boms, stps
     out["de_value_typ"], out["de_note"] = de_typ, dv["note"]
     out["de_profit_typ"], out["de_profit_now"] = de_typ - out["cost_typ"], dv["now"] - out["cost_now"]
     out.loc[out["cost_typ"].isna(), ["profit_typ", "margin", "gph"]] = np.nan
+    out.loc[out["profit_typ"].isna(), ["sells_real", "profit_real", "gph_real"]] = np.nan          # a listing now without the days behind it is not enough
     out = out.reset_index().rename(columns={"index": "recipe_id"})
-    return ranked(out[cols], "gph" if mode == GPH else "profit_typ")
+    return ranked(out[cols], "gph_real" if mode == GPH else "profit_real")
 
 
 def ranked(t: pd.DataFrame, by: str) -> pd.DataFrame:
-    """Best first by `by`; recipes without a price last. Gear that sells on the auction house in theory only (0 sold on a typical day) comes after every profitable
-    recipe that does sell, and before the ones that lose money: its profit is an asking price (v0.7.82, the owner's choice)."""
-    unsold = (t["best"] == AH) & t["sold_low"].notna() & (_num(t["sold_day"]) == 0) & (_num(t[by]) > 0)
+    """Best first by `by`; recipes without a price last. What sells on the auction house in theory only (0 sold on a typical day) comes after every profitable
+    recipe that does sell, and before the ones that lose money: its profit is an asking price (v0.7.82 for gear, the owner's choice; v0.7.87 for everything)."""
+    unsold = (t["best"] == AH) & (_num(t["sold_day"]) == 0) & (_num(t[by]) > 0)
     group = np.where(_num(t[by]).isna(), 3, np.where(unsold, 1, np.where(_num(t[by]) > 0, 0, 2)))
     return t.assign(_g=group).sort_values(["_g", by], ascending=[True, False], na_position="last", kind="mergesort").drop(columns="_g").reset_index(drop=True)
 
 
-VIEW_COLUMNS = ["Item crafted", "Profession", "Sell to", "Sells for, typical (g)", "Cost to craft, typical (g)", "Profit, typical (g)", "Disenchant profit, typical (g)", "Margin, typical (%)",
-                "Profitable days", "Profit now, one craft (g)", "Current Price Conditions", "Sold/day (units)", "Gear sold/day, cautious count (units)", "Cycles", "Gold/hour, typical (g)", "Batch",
-                "Batch profit now (g)", "Days to sell", "Vendor reagents", "Disenchant note"]
+VIEW_COLUMNS = ["Item crafted", "Sell to", "Realistic profit (g)", "Sold/day (units)", "Profit now, one craft (g)", "Profit, typical (g)", "Batch", "Batch profit now (g)", "Days to sell",
+                "Profitable days", "Current Price Conditions", "Cost to craft, typical (g)", "Sells for, typical (g)", "Margin, typical (%)", "Gold/hour, typical (g)", "Cycles", "Profession",
+                "Disenchant profit, typical (g)", "Gear sold/day, cautious count (units)", "Vendor reagents", "Disenchant note"]
 
 
 def craft_view(t: pd.DataFrame, professions: Optional[Iterable[str]] = None, outlet: str = "any", min_profit: Optional[float] = None, min_pays: float = 0.0,
                min_sold: float = 0.0, vendor_reagents: bool = True, unpriced: bool = False, query: str = "", vendor_pass: bool = False, disenchant: bool = False) -> pd.DataFrame:
-    """The Crafting table as shown: `_id` holds the recipe id for clicks; rows keep the table's order (typical profit, or gold per hour in that mode), so
-    money-losers sit at the bottom. min_profit None = every priced recipe, losers included (v0.7.68; it could not go below 0 before, which hid them).
+    """The Crafting table as shown: `_id` holds the recipe id for clicks; rows keep the table's order (realistic profit, or realistic gold per hour in that mode), so
+    money-losers sit at the bottom. min_profit (on the realistic profit) None = every priced recipe, losers included (v0.7.68; it could not go below 0 before, which hid them).
     outlet: 'any', 'ah' or 'vendor'. min_sold removes every row with fewer units seen sold a day, a blank counting as none (v0.7.68: vendor crafts
     passed it before, which left rows with no sales after 'sales > 1'); vendor_pass=True lets crafts sold to a vendor through (a vendor buys everything).
     disenchant=True: only crafts that make a profit disenchanted and are worth more that way than at a vendor, whatever the auction house pays; best disenchant profit first.
@@ -740,7 +751,7 @@ def craft_view(t: pd.DataFrame, professions: Optional[Iterable[str]] = None, out
         if disenchant:
             v = v[(v["de_profit_typ"] > 0) & (v["de_value_typ"] > v["vendor_value"].fillna(0))].sort_values("de_profit_typ", ascending=False, kind="mergesort")
         if min_profit is not None:
-            v = v[v["profit_typ"] >= float(min_profit)]
+            v = v[v["profit_real"] >= float(min_profit)]
         if min_pays > 0:
             v = v[v["pays"].fillna(0) >= float(min_pays)]
         if min_sold > 0:
@@ -758,13 +769,13 @@ def craft_view(t: pd.DataFrame, professions: Optional[Iterable[str]] = None, out
                              "Missing": v["missing"].to_numpy()}).reset_index(drop=True)
     return pd.DataFrame({"_id": v["recipe_id"].astype(int).to_numpy(), "Item crafted": v["label"].to_numpy(), "Profession": v["profession"].to_numpy(),
                          "Sell to": v["best"].to_numpy(), "Sells for, typical (g)": v["sells_typ"].to_numpy(), "Cost to craft, typical (g)": v["cost_typ"].to_numpy(),
-                         "Profit, typical (g)": v["profit_typ"].to_numpy(), "Disenchant profit, typical (g)": v["de_profit_typ"].to_numpy(), "Margin, typical (%)": v["margin"].to_numpy() * 100.0,
+                         "Realistic profit (g)": v["profit_real"].to_numpy(), "Profit, typical (g)": v["profit_typ"].to_numpy(), "Disenchant profit, typical (g)": v["de_profit_typ"].to_numpy(), "Margin, typical (%)": v["margin"].to_numpy() * 100.0,
                          "Profitable days": v["profitable_days"].to_numpy(), "Profit now, one craft (g)": v["profit_now"].to_numpy(),
                          "Current Price Conditions": v["conditions"].to_numpy(), "Sold/day (units)": v["sold_day"].to_numpy(),
                          "Gear sold/day, cautious count (units)": v["sold_low"].to_numpy(),
                          "Cycles": v["cycles"].to_numpy(), "Gold/hour, typical (g)": v["gph"].to_numpy(), "Batch": v["batch"].astype(int).to_numpy(),
                          "Batch profit now (g)": v["batch_profit_now"].to_numpy(), "Days to sell": v["days_to_sell"].to_numpy(),
-                         "Vendor reagents": v["vendor_reagents"].to_numpy(), "Disenchant note": v["de_note"].to_numpy()}).reset_index(drop=True)
+                         "Vendor reagents": v["vendor_reagents"].to_numpy(), "Disenchant note": v["de_note"].to_numpy()})[["_id"] + VIEW_COLUMNS].reset_index(drop=True)
 
 
 REAGENT_COLUMNS = ["Reagent", "Amount", "Buy from", "Typical price (g)", "Current price (g)", "Current Price Conditions", "Stock-up price (g)",
@@ -886,6 +897,13 @@ def batch_text(k: int, total: float, suggested: bool, held: bool = False) -> str
         return (f"Suggested batch: {k:,} craft{'s' if k != 1 else ''}, {t} profit in all at the current listings. It stops where the next craft's reagents "
                 "would cost more than one craft sells for; how fast you can sell them is in 'Days to sell'.")
     return f"Batch of {k:,}: {t} profit in all at the current listings."
+
+
+def realistic_text(sells: float, profit: float) -> str:
+    """One plain line: where a recipe's realistic profit comes from."""
+    if not (np.isfinite(sells) and np.isfinite(profit)):
+        return ""
+    return f"Realistic profit: {profit:,.2f}g a craft. It counts on {sells:,.2f}g for the sale (after the cut, at the lowest price of the last week or now), with the reagents bought at today's prices."
 
 
 def headroom_text(h: float) -> str:

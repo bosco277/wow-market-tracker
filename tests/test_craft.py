@@ -179,9 +179,9 @@ class TestGear(unittest.TestCase):
             return list(t.index[t["profit_typ"].notna()]), t["profit_typ"]
         self.assertEqual(order()[0][0], 11)                                                  # it sells: the best profit is first
         ids, p = order(low=0.0, high=0.0)
-        self.assertEqual(ids[-1], 11)                                                        # the others all make money here, so it comes after them
+        self.assertEqual(ids, [13, 11, 10])                                                  # after the arrows, which sell; before the bar, whose realistic profit is a loss
         t = pd.DataFrame({"recipe_id": [1, 2, 3, 4, 5], "best": C.AH, "sold_low": [0.0, 0.0, np.nan, np.nan, 0.0], "sold_day": [0.0, 3.0, 0.0, 7.0, 0.0], "profit_typ": [900.0, 5.0, 2.0, -1.0, np.nan]})
-        self.assertEqual(C.ranked(t, "profit_typ")["recipe_id"].tolist(), [2, 3, 1, 4, 5])
+        self.assertEqual(C.ranked(t, "profit_typ")["recipe_id"].tolist(), [2, 1, 3, 4, 5])        # v0.7.87: not only gear
         self.assertEqual(C.ranked(t.assign(best=C.VENDOR), "profit_typ")["recipe_id"].tolist(), [1, 2, 3, 4, 5])
 
     def test_everything_else_stays_exactly_as_it_was(self):
@@ -325,6 +325,68 @@ class TestCraftTable(unittest.TestCase):
         self.assertAlmostEqual(t.loc[10, "sold_day"], 40)
 
 
+class TestRealisticProfit(unittest.TestCase):
+    """v0.7.87: the sale at the week's lowest daily price (or now, when lower), the reagents at today's cost; the table is ordered by it."""
+
+    def go(self, bar=(3.0, 2.8, 3.4), now=((2, 3.1, 50), (1, 1.0, 1000)), **kw):
+        items, recipes, reagents, daily, _ = world()
+        ours = (daily["house"] == 110) & (daily["item_id"] == 2)
+        daily.loc[ours, "price_day"] = list(bar)
+        book, regs = C.recipe_book(recipes, reagents)
+        b = pd.DataFrame(now, columns=["item_id", "price_gold", "quantity"]) if now else None
+        return C.craft_table(book, regs, items, *C.history(daily, 110), b, CUT, **kw).set_index("recipe_id")
+
+    def test_it_sells_at_the_weeks_lowest_day_and_buys_at_todays_cost(self):
+        r = self.go().loc[10]
+        self.assertAlmostEqual(r["sells_real"], 2.8 * 0.95)
+        self.assertAlmostEqual(r["profit_real"], 2.8 * 0.95 - 2 * 1.0)
+        self.assertAlmostEqual(r["profit_typ"], 3.0 * 0.95 - 2.2)                               # typical stays as it was
+        self.assertAlmostEqual(r["gph_real"], r["profit_real"] / (r["craft_s"] / 3600.0))
+
+    def test_a_lower_price_now_counts(self):
+        self.assertAlmostEqual(self.go(now=((2, 2.5, 50), (1, 1.0, 1000))).loc[10, "sells_real"], 2.5 * 0.95)
+
+    def test_a_vendor_price_is_the_least_it_can_bring(self):
+        self.assertAlmostEqual(self.go(now=((2, 0.2, 50), (1, 1.0, 1000))).loc[10, "sells_real"], 0.5)
+        r = self.go().loc[11]
+        self.assertEqual((r["best"], r["sells_real"]), (C.VENDOR, 5.0))
+
+    def test_reagents_not_listed_now_cost_their_typical_price(self):
+        r = self.go(now=None).loc[10]
+        self.assertAlmostEqual(r["profit_real"], 2.8 * 0.95 - r["cost_typ"])
+
+    def test_a_listing_now_without_price_days_gives_no_realistic_profit(self):
+        items, recipes, reagents, daily, _ = world()
+        items.loc[items["item_id"] == 4, "sell_price_copper"] = 0                               # the shirt: no vendor price, listed now, no days
+        book, regs = C.recipe_book(recipes, reagents)
+        b = pd.DataFrame({"item_id": [4, 2], "price_gold": [50.0, 1.0], "quantity": [1, 100]})
+        r = C.craft_table(book, regs, items, *C.history(daily, 110), b, CUT).set_index("recipe_id").loc[11]
+        self.assertGreater(r["profit_now"], 40)
+        self.assertTrue(np.isnan(r["profit_typ"]) and np.isnan(r["profit_real"]))
+
+    def test_it_is_never_more_than_the_typical_sale(self):
+        for t in (self.go(), self.go(bar=(3.0, 9.0, 3.0)), build()[0]):
+            p = t[t["profit_typ"].notna()]
+            self.assertTrue((p["sells_real"] <= p["sells_typ"] + 1e-9).all())
+            self.assertTrue(t.loc[t["profit_typ"].isna(), "profit_real"].isna().all())
+
+    def test_the_table_and_its_filters_follow_it(self):
+        t = self.go(bar=(30.0, 0.1, 30.0)).reset_index()                                        # a bar that typically brings 30 but fell to 0.1 on one day
+        self.assertGreater(t.set_index("recipe_id").loc[10, "profit_typ"], 20)
+        self.assertEqual(C.craft_view(t)["_id"].tolist()[-1], 10)
+        self.assertNotIn(10, C.craft_view(t, min_profit=0.0)["_id"].tolist())
+        real = C.craft_view(t)["Realistic profit (g)"]
+        self.assertTrue(real.is_monotonic_decreasing)
+
+    def test_gold_per_hour_mode_is_ordered_by_realistic_gold_per_hour(self):
+        g = self.go(mode=C.GPH)["gph_real"].dropna()
+        self.assertTrue(g.is_monotonic_decreasing)
+
+    def test_the_words(self):
+        self.assertIn("1.50g a craft", C.realistic_text(4.0, 1.5))
+        self.assertEqual(C.realistic_text(np.nan, 1.0), "")
+
+
 class TestConditions(unittest.TestCase):
     def test_bands(self):
         days = [1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6]
@@ -342,7 +404,7 @@ class TestViews(unittest.TestCase):
         t, _ = build()
         v = C.craft_view(t.reset_index())
         self.assertEqual(list(v.columns), ["_id"] + C.VIEW_COLUMNS)
-        self.assertEqual(len(C.VIEW_COLUMNS), 20)                                   # v0.7.83: + Disenchant profit, Disenchant note; v0.7.81: + a second gear sales count; v0.7.68: 12 + Cycles, Gold/hour, Batch, Batch profit, Days to sell
+        self.assertEqual(len(C.VIEW_COLUMNS), 21)                                   # v0.7.87: + Realistic profit; v0.7.83: + Disenchant profit, Disenchant note; v0.7.81: + a second gear sales count; v0.7.68: 12 + Cycles, Gold/hour, Batch, Batch profit, Days to sell
         self.assertEqual(list(v["_id"]), [11, 13, 10])
         tt = t.reset_index()
         self.assertEqual(list(C.craft_view(tt, outlet="vendor")["_id"]), [11])
