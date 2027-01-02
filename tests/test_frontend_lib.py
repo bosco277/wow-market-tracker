@@ -232,6 +232,10 @@ class TestLedgerViews(unittest.TestCase):
         self.assertEqual(lib.day_to_utc("2026-11-02"), pd.Timestamp("2026-11-02 17:00"))      # winter time, UTC-5
         self.assertEqual(lib.day_to_utc("2026-07-01"), pd.Timestamp("2026-07-01 16:00"))      # summer time, UTC-4
         self.assertIsNone(lib.day_to_utc("2026-11-02").tzinfo)
+        self.assertEqual(lib.to_et(lib.day_to_utc("2026-11-02")), pd.Timestamp("2026-11-02 12:00"))
+        self.assertEqual(lib.to_et(pd.Series(pd.to_datetime(["2026-12-01 03:00", "2026-07-01 03:00"]))), [pd.Timestamp("2026-11-30 22:00"), pd.Timestamp("2026-06-30 23:00")])
+        self.assertEqual(lib.to_et([]), [])
+        self.assertEqual((lib.et_text("2027-01-01 11:00"), lib.et_text("2027-01-01 17:05")), ("Fri Jan 1, 6 AM ET", "Fri Jan 1, 12:05 PM ET"))
 
 
 if __name__ == "__main__":
@@ -616,7 +620,7 @@ class TestBuyMeta(unittest.TestCase):
         self.assertIn("2,400 items listed", text)
         self.assertIn("58 days of history", text)
         self.assertIn("12 h ago", text)
-        self.assertIn("through Tue Nov 17 05:00 UTC", text)
+        self.assertIn("through Tue Nov 17, 12 AM ET", text)
         text, stale = lib.buy_meta_caption(self.meta(), now=pd.Timestamp("2026-11-19 06:30"))
         self.assertTrue(stale)
         self.assertIn("missed a run", text)                                               # older than a day and a half

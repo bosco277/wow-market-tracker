@@ -333,5 +333,32 @@ class TestForeverPage(unittest.TestCase):
             self.assertTrue(any("No daily tables stored yet" in str(a[0]) for a, k in self.calls("info")))
 
 
+class TestFetching(unittest.TestCase):
+    """v0.7.88: a missing file is an empty table; a file that cannot be fetched is tried again and then reported."""
+
+    def test_missing_or_failed(self):
+        kinds = {n: type(n, b, {}) for n, b in (("EntryNotFoundError", (Exception,)),)}
+        kinds["RemoteEntryNotFoundError"] = type("RemoteEntryNotFoundError", (kinds["EntryNotFoundError"],), {})
+        kinds["LocalEntryNotFoundError"] = type("LocalEntryNotFoundError", (kinds["EntryNotFoundError"], FileNotFoundError), {})
+        self.assertEqual([F.is_missing(kinds[n]()) for n in ("EntryNotFoundError", "RemoteEntryNotFoundError", "LocalEntryNotFoundError")], [True, True, False])
+        self.assertTrue(F.is_missing(FileNotFoundError()))
+        self.assertFalse(F.is_missing(ConnectionError()))
+
+    def test_one_hiccup_is_forgiven_and_two_are_reported(self):
+        def after(n, err):
+            left = [err] * n
+
+            def get():
+                if left:
+                    raise left.pop()
+                return "ok"
+            return get
+        self.assertEqual(F.fetch_again(after(1, ConnectionError("secret/name")), wait=0), "ok")
+        self.assertIsNone(F.fetch_again(after(1, FileNotFoundError()), wait=0))
+        with self.assertRaises(F.NotLoaded) as e:
+            F.fetch_again(after(2, ConnectionError("secret/name")), wait=0)
+        self.assertNotIn("secret", str(e.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

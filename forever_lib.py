@@ -43,6 +43,36 @@ NUM_COLUMNS = ["house", "item_id", "hours", "flagged_hours", "price_day", "price
 
 
 # ------------------------------------------------------------------------------------------------ reading
+class NotLoaded(Exception):
+    """A stored file that should be readable but was not (v0.7.88). `partial` holds what did load."""
+
+    def __init__(self, what: str, partial=None):
+        super().__init__(what)
+        self.partial = partial
+
+
+def is_missing(e: Exception) -> bool:
+    """True when the store answered that the file does not exist (a table not written yet); False when it could not be fetched (network, a bad key, a half download)."""
+    names = {c.__name__ for c in type(e).__mro__}
+    if "LocalEntryNotFoundError" in names:                 # Hugging Face: no connection and no copy on this server
+        return False
+    return "EntryNotFoundError" in names or isinstance(e, FileNotFoundError)
+
+
+def fetch_again(get, tries: int = 2, wait: float = 0.5):
+    """get(), tried again after a moment when it fails for another reason than a missing file (which gives None)."""
+    import time
+    for n in range(tries):
+        try:
+            return get()
+        except Exception as e:
+            if is_missing(e):
+                return None
+            if n == tries - 1:
+                raise NotLoaded(type(e).__name__) from None
+            time.sleep(wait)
+
+
 def scrub(text, repo: str = DEFAULT_REPO) -> str:
     """An error message with the dataset's name and owner blanked out (nothing on screen names an account)."""
     t = str(text)

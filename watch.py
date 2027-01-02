@@ -108,7 +108,8 @@ def items_view(ids: Iterable[int], names: Dict[int, str], daily_house: pd.DataFr
                sold_day: Optional[pd.Series], post: Optional[pd.DataFrame], vendor_sell: Optional[pd.Series] = None) -> pd.DataFrame:
     """One row per watched item, in the order starred: typical (7-day median of the daily lowest price), now (lowest listing this hour), its condition against
     its own days, the lowest seen in 7 days, the Buy targets 'great' price with its chance, a Buy now tick when it is listed at or under that price now, sales,
-    and when to post. An item with no auction data on this house (gear, for now) says so and shows what a vendor pays."""
+    and when to post. An item with no auction data on this house says so and shows what a vendor pays. Gear comes in through daily_house and now_low like everything else (v0.7.88); it has no
+    Buy target, so no stock-up price."""
     import craft as CR
     ids = [int(i) for i in ids]
     tg = targets.drop_duplicates("item_id").set_index("item_id") if targets is not None and len(targets) and "item_id" in targets.columns else pd.DataFrame()
@@ -120,13 +121,14 @@ def items_view(ids: Iterable[int], names: Dict[int, str], daily_house: pd.DataFr
         vals = pd.to_numeric(di["price_day"], errors="coerce").to_numpy() if len(di) else np.array([])
         typ = float(np.nanmedian(vals)) if len(vals) and np.isfinite(vals).any() else np.nan
         low7 = float(pd.to_numeric(di["price_min"], errors="coerce").min()) if len(di) and "price_min" in di.columns else np.nan
+        low7 = float(np.nanmin(vals)) if not np.isfinite(low7) and np.isfinite(vals).any() else low7
         nw = float(now_low.get(i, np.nan)) if now_low is not None else np.nan
         su = float(tg.at[i, "great_g"]) if len(tg) and i in tg.index and "great_g" in tg.columns else np.nan
         ch = float(tg.at[i, "great_p3d"]) * 100.0 if len(tg) and i in tg.index and "great_p3d" in tg.columns and pd.notna(tg.at[i, "great_p3d"]) else np.nan
         note = ""
         if not np.isfinite(typ) and not np.isfinite(nw):
             vs = float(vendor_sell.get(i, np.nan)) if vendor_sell is not None else np.nan
-            note = "no auction data on this house (gear sells as single auctions, not covered yet)" + (f"; a vendor pays {vs:.4f}g" if np.isfinite(vs) else "")
+            note = "no auction data on this house" + (f"; a vendor pays {vs:.4f}g" if np.isfinite(vs) else "")
         rows.append({"_id": i, "Item": names.get(i) or f"Item {i}", "Typical price (g)": typ, "Price now (g)": nw,
                      "Current Price Conditions": CR.condition(nw, vals, high_is_good=False), "Lowest in the last 7 days (g)": low7,
                      "Stock-up price (g)": su, "Chance in 3 days (%)": ch, "Buy now": bool(np.isfinite(nw) and np.isfinite(su) and nw <= su),

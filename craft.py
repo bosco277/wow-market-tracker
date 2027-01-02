@@ -529,7 +529,7 @@ def batch_profit(bom: Dict[int, float], sells: float, vend: pd.Series, nowb: "No
 def craft_table(book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataFrame], hist: pd.DataFrame, days: List[str],
                 book_now: Optional[pd.DataFrame], cut: float, vend: Optional[pd.Series] = None, times: Optional[pd.DataFrame] = None,
                 mine: Iterable[str] = (), mode: str = PROFIT, batch: Optional[int] = None, cap: Optional[Tuple[float, float]] = None,
-                de: Optional[dict] = None) -> pd.DataFrame:
+                de: Optional[dict] = None, sales: Optional[pd.Series] = None) -> pd.DataFrame:
     """One row per recipe, per craft, with each reagent bought or crafted as the Planner chooses (mode PROFIT: cheapest; GPH: best gold per hour). Columns:
     sells-for / cost / profit / margin (typical), profitable days, profit now and its condition, sold/day, cycles, seconds, gold per hour, the batch used and
     days to sell, vendor reagents, what is missing, and the plan itself (bom, steps).
@@ -540,6 +540,8 @@ def craft_table(book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataF
     multiplier x days (sales are a lower bound, so the cap is off unless asked for).
     Gear (hist rows with sold_high_day, see with_gear): sold_day is the high sales count and sold_low the low one (v0.7.86: the high one fits real trades better, and both are too low); a suggested batch is held to
     batch_most = what sells in a day, at least 1, because every piece needs its own buyer.
+    sales {item id: units sold a day} = the Market table's best estimate, used for everything that is not gear, so Sold/day is the same number on every tab (v0.7.88; the daily files' cautious count before,
+    and still for an item it does not hold).
     Disenchanting (de, see disenchanting()): de_value_typ / de_profit_typ / de_profit_now are filled for everything that can be disenchanted. It becomes the best sale only when the player can
     disenchant (de['compete']), it pays more than the auction house and the vendor, and the item is in the game files or has been seen listed (see disenchant.py). sold_day is then how many of the item a day the main
     material's sales would take, and batch_profit_now has one Arcane Salvager taken off when one is used on green gear."""
@@ -573,18 +575,19 @@ def craft_table(book: pd.DataFrame, regs: pd.DataFrame, items: Optional[pd.DataF
     best = np.where(v_val.notna() & ~(ah_typ > v_val), VENDOR, np.where(ah_typ.notna(), AH, ""))
     best = pd.Series(best, index=b.index)
     sells_typ = pd.Series(np.where(best == VENDOR, v_val, ah_typ), index=b.index)
-    sold_all = hist.groupby("item_id")["sold_low_day"].median() if len(hist) else pd.Series(dtype="float64")
+    sold_all = hist.groupby("item_id")["sold_low_day"].median().astype("float64") if len(hist) else pd.Series(dtype="float64")
+    sold_all = sold_all if sales is None else pd.to_numeric(sales, errors="coerce").dropna().astype("float64").combine_first(sold_all)
     dv = _disenchant_values(de, prod, qty, LOW.reindex(columns=D), nowb, sold_all, cut)
     de_typ = dv["daily"].median(axis=1, skipna=True) if D else pd.Series(np.nan, index=b.index)
     if de and de["compete"]:
         win = (de_typ > sells_typ.fillna(0.0)) & (dv["note"] != DE.UNCHECKED)
         best, sells_typ = best.mask(win, DISENCHANT), sells_typ.mask(win, de_typ)
     sold = hist.groupby("item_id")[["sold_low_day", "units_day"]].median() if len(hist) else pd.DataFrame(columns=["sold_low_day", "units_day"])
-    sold_day = sold["sold_low_day"].reindex(prod.to_numpy()).set_axis(b.index)
+    low_count = _num(sold["sold_low_day"].reindex(prod.to_numpy())).set_axis(b.index)
     high = hist.groupby("item_id")["sold_high_day"].median().dropna() if len(hist) and "sold_high_day" in hist.columns else pd.Series(dtype="float64")
-    high = high.reindex(prod.to_numpy()).set_axis(b.index)
-    sold_low = sold_day.where(high.notna()).mask(best == DISENCHANT)
-    sold_day = high.combine_first(sold_day).mask(best == DISENCHANT, dv["sold"])
+    high = _num(high.reindex(prod.to_numpy())).set_axis(b.index)
+    sold_low = low_count.where(high.notna()).mask(best == DISENCHANT)
+    sold_day = high.combine_first(sold_all.reindex(prod.to_numpy()).set_axis(b.index)).mask(best == DISENCHANT, dv["sold"]).astype("float64")
     batch_most = (sold_day / qty).apply(np.floor).clip(lower=1).where(sold_low.notna() & (best == AH))
 
     rows = []
