@@ -179,10 +179,19 @@ def normal_price_text(median, p10, p90, days) -> str:
 
 
 def shelf_table(shelves: pd.DataFrame, verdicts: tuple = ("candidate", "weak")) -> pd.DataFrame:
-    """Flip shelves worth looking at, best first (the engine already sorts by fails, warns, then profit if undercut)."""
+    """Flip shelves worth looking at, best first (the engine already sorts by fails, warns, then profit if undercut). v0.7.89: candidates whose relist price is at or under the item's usual price come
+    first; in the replay on December listings they kept about half of the profit shown, the other candidates 3 to 21% (analysis/2027-01-02-flips)."""
     if shelves is None or shelves.empty:
         return pd.DataFrame()
-    return shelves[shelves["verdict"].isin(verdicts)].reset_index(drop=True)
+    t = shelves[shelves["verdict"].isin(verdicts)]
+    if {"target_gold", "long_median_gold"} <= set(t.columns):
+        first = (t["verdict"] == "candidate") & (t["target_gold"] <= t["long_median_gold"])
+        t = pd.concat([t[first], t[~first]])
+    return t.reset_index(drop=True)
+
+
+# The Flips screener replayed on Forever's own listings (houses 110 and 113, eight days in December): {verdict: (relist price reached within 4 h, within 12 h, undercut risk)}; used when a house has no replay of its own
+FLIP_RECORD = {"candidate": (0.36, 0.58, 0.55), "weak": (0.14, 0.29, 0.55)}
 
 
 def shelf_hours(row) -> str:
@@ -719,7 +728,7 @@ def buy_note(depth: float) -> str:
 
 def buy_view(t: pd.DataFrame, tier: str = "great", price_tiers=None, groups=None, query: str = "", min_depth: float = 0.0, min_prob: float = 0.0,
              prob_days: int = 3, min_units: float = 0.0, max_depth: Optional[float] = BUY_EXTREME, cut: float = 0.05,
-             sold_day: Optional[pd.Series] = None) -> pd.DataFrame:
+             sold_day: Optional[pd.Series] = None, now: Optional[pd.Series] = None, at_now: bool = False) -> pd.DataFrame:
     """The shopping list for one kind of target (good / great / steal), filtered, best first. Depth and chances are fractions in the table, percents in the view.
     `Worth (g)` = the units usually near the floor at that price x (the 7-day median - the target): the gold saved against paying the median for those units.
     An item with no calibrated chance (nothing graded at its depth yet) passes a chance filter of 0 and fails any higher one.
@@ -727,8 +736,9 @@ def buy_view(t: pd.DataFrame, tier: str = "great", price_tiers=None, groups=None
     v0.7.70: per unit, `Saving per unit (g)` = median - target (Worth divided by the units) and `Resale profit per unit (g)` = median x (1 - the house's cut) - target
     (what one unit bought at the target makes if resold at the median; negative for a shallow target, which only pays as inventory). `sold_day` (item id -> units
     seen sold a day, the market table's best estimate) gives `Sold/day (units)` and `Days to sell near floor` = units near floor / sold a day: how long the pile
-    sitting near the floor takes to clear. Sales are lower bounds, so the days are on the long side."""
-    cols = ["_id", "Item", "Group", "7-day median (g)", "Buy below (g)", "Depth under median (%)", "Chance in 1 day (%)", "Chance in 3 days (%)", "Chance in 7 days (%)",
+    sitting near the floor takes to clear. Sales are lower bounds, so the days are on the long side.
+    v0.7.89: `now` (item id -> lowest price listed now) gives `Price now (g)` and `At target now`; at_now=True keeps only the items that are at or under their target right now."""
+    cols = ["_id", "Item", "Group", "7-day median (g)", "Buy below (g)", "Price now (g)", "At target now", "Depth under median (%)", "Chance in 1 day (%)", "Chance in 3 days (%)", "Chance in 7 days (%)",
             "Units near floor (units)", "Saving per unit (g)", "Resale profit per unit (g)", "Worth (g)", "Sold/day (units)", "Days to sell near floor", "Note"]
     if t is None or t.empty:
         return pd.DataFrame(columns=cols)
@@ -751,11 +761,16 @@ def buy_view(t: pd.DataFrame, tier: str = "great", price_tiers=None, groups=None
     q = (query or "").strip().lower()
     if q:
         keep &= name.str.lower().str.contains(q, regex=False) | v["item_id"].astype(str).str.contains(q, regex=False)
-    v, name, group = v[keep], name[keep], group[keep]
+    low = v["item_id"].astype(int).map(now).astype(float) if now is not None else pd.Series(np.nan, index=v.index)
+    at = (low <= v[f"{tier}_g"]).fillna(False).astype(bool)
+    if at_now:
+        keep &= at
+    v, name, group, low, at = v[keep], name[keep], group[keep], low[keep], at[keep]
     sd = v["item_id"].astype(int).map(sold_day).astype(float) if sold_day is not None else pd.Series(np.nan, index=v.index)
     out = pd.DataFrame({"_id": v["item_id"].astype(int).to_numpy(),
                         "Item": [n if n else f"item {int(i)}" for n, i in zip(name, v["item_id"])],
                         "Group": group.to_numpy(), "7-day median (g)": v["med7_g"].to_numpy(), "Buy below (g)": v[f"{tier}_g"].to_numpy(),
+                        "Price now (g)": low.to_numpy(), "At target now": at.to_numpy(),
                         "Depth under median (%)": v[f"{tier}_depth"].to_numpy() * 100.0,
                         "Chance in 1 day (%)": v[f"{tier}_p1d"].to_numpy() * 100.0, "Chance in 3 days (%)": v[f"{tier}_p3d"].to_numpy() * 100.0,
                         "Chance in 7 days (%)": v[f"{tier}_p7d"].to_numpy() * 100.0, "Units near floor (units)": v[f"{tier}_units"].to_numpy(),

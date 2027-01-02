@@ -4,11 +4,13 @@ Pick a ruleset, then an auction house; every tab shows that house (houses are ne
 Every estimate is shown as low - best - high with a confidence label. Nothing here is advice to buy; the ranges are the point.
 Click a row in the Market or Flips table to see that item's charts below it."""
 import importlib
+import inspect
 import os
 import sys
+import types
 
 
-def _fresh_files(names=("disenchant", "craft", "watch", "houseflip", "forever_lib", "lib")):
+def _fresh_files(names=("disenchant", "craft", "rightnow", "watch", "houseflip", "forever_lib", "lib")):
     """Load the app's own files, again when one has changed since it was loaded (v0.7.85). After a merge Streamlit runs the new app.py at once but can keep the old copies of these in memory, and a
     page that calls a function the new way then fails on the old one. In order: craft uses disenchant."""
     for name in names:
@@ -28,6 +30,7 @@ import craft as CR
 import disenchant as DE
 import watch as WL
 import houseflip as HFL
+import rightnow as RN
 import forever_lib as F
 import pandas as pd
 import plotly.graph_objects as go
@@ -66,12 +69,32 @@ WIDE = _stretch()
 FAILED = []
 
 
+@st.cache_data(ttl=60, show_spinner="Loading tables...")
+def _paths(house: int) -> dict:
+    """Every table of one house fetched at the same time (v0.7.89; one after the other before): {name: where the copy is, or None when there is no such file}. What fails is left out; _load asks for it again."""
+    from concurrent.futures import ThreadPoolExecutor
+    from huggingface_hub import hf_hub_download
+    token, out = _secret("HF_TOKEN"), {}
+
+    def one(name):
+        try:
+            out[name] = F.fetch_again(lambda: hf_hub_download(HF_REPO, f"engine/h{int(house)}/{name}.parquet", repo_type="dataset", token=token))
+        except F.NotLoaded:
+            pass
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        list(ex.map(one, TABLE_NAME))
+    return out
+
+
 @st.cache_data(ttl=600, show_spinner="Loading tables...")
 def _load(name: str, house: int) -> pd.DataFrame:
     def get():
         local = os.environ.get("DERIVED_DIR")
         if local:
             return pd.read_parquet(os.path.join(local, f"h{int(house)}", f"{name}.parquet"))
+        have = _paths(house)
+        if name in have:
+            return None if have[name] is None else pd.read_parquet(have[name])
         from huggingface_hub import hf_hub_download
         return pd.read_parquet(hf_hub_download(HF_REPO, f"engine/h{int(house)}/{name}.parquet", repo_type="dataset", token=_secret("HF_TOKEN")))
     t = F.fetch_again(get)
@@ -171,12 +194,22 @@ def load_craft_inputs(n_days: int = CR.DAYS + 3) -> dict:
         return e.partial
 
 
+def recipe_book_for(cin: dict, house: int, seasonal: bool):
+    """(recipes, their reagents, how many were left out): without the Season of Discovery recipes whose item was never seen listed, unless `seasonal` (v0.7.89)."""
+    seen = set()
+    for t in (cin["daily"], load("gear_daily", house), load("book_now", house), load("gear_now", house), load("de_now", house)):
+        seen |= set(t["item_id"].dropna().astype(int)) if "item_id" in t.columns else set()
+    out = CR.seasonal_unseen(cin["recipes"], seen)
+    recipes = cin["recipes"] if seasonal or out.empty else cin["recipes"].drop(out.index)
+    return (*CR.recipe_book(recipes, cin["reagents"]), len(out))
+
+
 @st.cache_data(ttl=900, show_spinner="Working out every recipe...")
-def craft_table_for(house: int, cut: float, vadd: tuple, vdrop: tuple, mine: tuple, mode: str, batch: int, cap, de_args: tuple, data: tuple) -> pd.DataFrame:
+def craft_table_for(house: int, cut: float, vadd: tuple, vdrop: tuple, mine: tuple, mode: str, batch: int, cap, de_args: tuple, seasonal: bool, data: tuple) -> pd.DataFrame:
     """The Crafting table for one house and one set of choices (cached: the buy-or-craft tree over every recipe takes a few seconds). `data` = what the tables hold right now (craft_stamp): new
     prices, or a table that failed to load and is back, give a new result at once."""
     cin = load_craft_inputs()
-    cbook, cregs = CR.recipe_book(cin["recipes"], cin["reagents"])
+    cbook, cregs = recipe_book_for(cin, house, seasonal)[:2]
     hist, days = CR.history(cin["daily"], house)
     hist = CR.with_gear(hist, days, load("gear_daily", house))
     return CR.craft_table(cbook, cregs, cin["items"], hist, days, CR.book_with_gear(load("book_now", house), load("gear_now", house)), cut, CR.vendor_items(cin["items"], vadd, vdrop), cin["times"],
@@ -228,15 +261,26 @@ def load_items(house: int, cal_table: pd.DataFrame):
     return F.apply_now(load("items", house), load("now", house), built)
 
 
-(items, NOW_TS), hourly, prof = load_items(HOUSE, cal), load("item_hourly", HOUSE), load("profile", HOUSE)
+items, NOW_TS = load_items(HOUSE, cal)
 shelves = load("shelves", HOUSE)
-ledger = lib.clean_ledger(load("forecast_ledger", HOUSE))      # every midnight forecast, graded once its days are over (v0.7.77)
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def _ledger(house: int, rows: int) -> pd.DataFrame:
+    return lib.clean_ledger(load("forecast_ledger", house))
+
+
+def get_ledger() -> pd.DataFrame:
+    """Every midnight forecast, graded once its days are over (v0.7.77). Loaded only where it is shown (v0.7.89)."""
+    return _ledger(HOUSE, len(load("forecast_ledger", HOUSE)))
+
+
 fc_now = lib.clean_now(load("forecast_now", HOUSE))            # the newest forecast, made every 6 hours (v0.7.77)
 shelves_old = len(shelves) > 0 and "test_regime" not in shelves.columns
 shelves_ver = str(shelves["engine_version"].iloc[0]) if len(shelves) and "engine_version" in shelves.columns else "unknown"
 shelves = lib.ensure_shelf_columns(shelves)
 backtest = load("backtest_summary", HOUSE)
-bt_rates = lib.backtest_rates(backtest)
+bt_rates = lib.backtest_rates(backtest) or lib.FLIP_RECORD
 buy_targets, buy_cal, buy_when, buy_meta = (load(n, HOUSE) for n in ("buy_targets", "buy_calibration", "buy_when", "buy_meta"))
 post_when = load("post_when", HOUSE)          # v0.7.72: when to post, per item (written by the daily buy step)
 # v0.7.72: the watch lists (items and recipes, per house) live in the page address, so each person's bookmark holds their own
@@ -352,7 +396,7 @@ def column_config(df: pd.DataFrame, gold_as_text: bool = True) -> dict:
             continue
         if gold_as_text and c.endswith("(g)"):
             continue
-        if c in ("Item ID", "Days priced", "Batch", "Item level"):
+        if c in ("Item ID", "Days priced", "Batch", "Item level", "Make up to (crafts)"):
             cfg[c] = st.column_config.NumberColumn(c, format="%d")
         elif c.endswith("(g)"):
             cfg[c] = st.column_config.NumberColumn(c, format="%.4f")
@@ -434,6 +478,7 @@ def item_detail(pick: int, key: str):
     k[2].metric("Sold per day (low - best - high)", lib.rng(r["daily_low"], r["daily_est"], r["daily_high"]))
     k[3].markdown(f"**Confidence: <span style='color:{lib.CONF_COLOR[r['confidence']]}'>{r['confidence']}</span>**<br>{r['confidence_reason']}",
                   unsafe_allow_html=True)
+    hourly, ledger = load("item_hourly", HOUSE), get_ledger()
     h = hourly[hourly["item_id"] == pick].sort_values("ts").reset_index(drop=True) if "item_id" in hourly else pd.DataFrame()
     if h.empty:
         st.info("No hourly history for this item in the tables yet.")
@@ -533,11 +578,58 @@ def item_detail(pick: int, key: str):
             ev = lib.past_events_table(f)
             st.dataframe(gold_text(ev), hide_index=True, **WIDE, column_config=column_config(ev))
 
-tab_market, tab_buy, tab_flip, tab_house, tab_craft, tab_de, tab_watch, tab_fc, tab_conf = st.tabs(["Market", "Buy targets", "Flips", "House flips", "Crafting", "Disenchant", "Watch list",
-                                                                                              "Forecasts", "Confidence"])
+TABS = ["Right now", "Market", "Buy targets", "Flips", "House flips", "Crafting", "Disenchant", "Watch list", "Forecasts", "Confidence"]
+# v0.7.89: only the open tab is worked out (every click used to work out all of them). The widgets of a closed tab are not on the page, and Streamlit forgets those, so their values are held here
+TAB_KEYS = {"Market": ("find_", "mk_", "market_"), "Buy targets": ("buy_",), "Flips": ("flip_",), "House flips": ("hf_",), "Crafting": ("craft_",), "Disenchant": ("de_",), "Forecasts": ("fc_", "fcnow_")}
+DRAW = {}
+
+
+def tab(name: str):
+    def keep(f):
+        DRAW[name] = f
+        return f
+    return keep
+
+
+BY_HOUSE = ("find_item", "buy_price_tiers", "buy_groups", "buy_pool", "buy_when_pool")      # their choices differ per house, so a closed tab starts afresh on another house
+
+
+def hold(name: str):
+    """Keep what the widgets of this tab are set to, although they are not on the page (or only just came back)."""
+    moved = st.session_state.get("_held_house") != HOUSE
+    for k in list(st.session_state):
+        k = str(k)
+        if not k.startswith(TAB_KEYS.get(name, ("\0",))) or k == "buy_csv" or not isinstance(st.session_state[k], (str, int, float, bool, list, tuple, type(None))):
+            continue
+        if moved and (k in BY_HOUSE or k.startswith("fc_") or k.endswith("_fc_method")):
+            continue
+        st.session_state[k] = st.session_state[k]
+
+
+def draw_tabs():
+    can = inspect.signature(st.tabs).parameters
+    # older Streamlit versions cannot tell which tab is open: everything is drawn, as before
+    boxes = list(st.tabs(TABS, **{k: v for k, v in (("key", "tab"), ("on_change", "rerun"), ("bind", "query-params")) if k in can and "on_change" in can}))
+    shown = [n for n, b in zip(TABS, boxes) if getattr(b, "open", None) is not False]
+    if len(shown) < len(TABS):
+        for name in TABS:
+            if name not in shown or st.session_state.get("_open_tab") != name:
+                hold(name)
+        st.session_state["_open_tab"], st.session_state["_held_house"] = (shown or [None])[0], HOUSE
+    for name, box in zip(TABS, boxes):
+        if name in shown:
+            with box:
+                DRAW[name]()
+
+
+def setting(key: str, default):
+    """What a widget on another tab is set to; its default when it has not been on the page yet."""
+    return st.session_state.get(key, default)
+
 
 # ---------------------------------------------------------------- Market
-with tab_market:
+@tab("Market")
+def draw_market():
     labels = lib.item_labels(items)                              # {item_id: "Name (id)"}
     by_label = {v: k for k, v in labels.items()}
     options = sorted(by_label)
@@ -558,9 +650,9 @@ with tab_market:
                        help="The same list as on the Watch list tab, one per house. It is saved in this page's web address: bookmark the page to keep it.")
     watch_ids = WATCH["item"].get(HOUSE, [])
     c3, c4, c5 = st.columns([1, 3, 1])
-    minf = c3.number_input("Min price (gold)", 0.0, 100000.0, 0.0, 0.5)
-    conf = c4.multiselect("Confidence", lib.CONF_ORDER, default=lib.CONF_ORDER)
-    watched = c5.checkbox("Watched only")
+    minf = c3.number_input("Min price (gold)", 0.0, 100000.0, 0.0, 0.5, key="mk_min")
+    conf = c4.multiselect("Confidence", lib.CONF_ORDER, default=lib.CONF_ORDER, key="mk_conf")
+    watched = c5.checkbox("Watched only", key="mk_watched")
     if found:
         item_detail(by_label[found], "find")
         st.divider()
@@ -575,12 +667,10 @@ with tab_market:
     if sel is not None:
         item_detail(sel, "market")
 
-# ---------------------------------------------------------------- Flips
 # ---------------------------------------------------------------- Buy targets
-with tab_buy:
-    st.write("What to pay when you are gathering inventory. For every item, the price at or under which it is a good buy compared with its own last week, "
-             "and how often that price has actually shown up. Scan the auction house in game and buy what is at or under the number. "
-             "This does not look at what you will do with the items.")
+@tab("Buy targets")
+def draw_buy():
+    st.write("What to pay when you are gathering inventory: for every item a price that is good compared with its own last week, and how often it shows up. It does not look at what you will do with the items.")
     if buy_targets.empty:
         st.info("No buy targets for this house yet. They are worked out once a day, right after the Forever daily tables, from the house's hourly history; "
                 "an item needs most of its last 7 days of prices first. Check the 'Forever daily tables' run on GitHub if this stays empty.")
@@ -589,46 +679,52 @@ with tab_buy:
         if caption:
             (st.warning if stale else st.caption)(caption)
         bt = lib.buy_names(buy_targets, items)
-        c1, c2, c3 = st.columns([2, 2, 2])
+        c1, c2 = st.columns([1, 1])
         tier_key = c1.radio("How low", list(lib.BUY_TIERS), index=1, format_func=lambda k: lib.BUY_TIERS[k], key="buy_tier",
                             help="Good prices come up often; steals are rare but the cheapest. The chance columns say how often.")
-        tiers_present = sorted(bt["price_tier"].dropna().unique().tolist()) if "price_tier" in bt.columns else []
-        price_tiers = c2.multiselect("Price level", tiers_present, default=tiers_present, key="buy_price_tiers",
-                                     help="Items are judged against items of a similar price, so each level has its own calibration.")
-        group_opts = sorted(g for g in bt["group"].dropna().unique().tolist() if g) if "group" in bt.columns else []
-        groups_sel = c3.multiselect("Item group", group_opts, key="buy_groups", help="Leave empty for all groups.")
-        show_extreme = st.checkbox("Include extreme discounts (target more than 50% under the median)", value=False, key="buy_extreme",
-                                   help="Left out by default. A price that far under an item's own week is usually a one-off listing or an item whose price swings between two levels. "
-                                        "Tick to see them anyway; each carries a note.")
-        d1, d2, d3, d4 = st.columns(4)
-        query = d1.text_input("Name or ID contains", key="buy_query")
-        min_prob = d2.slider("At least this chance within 3 days (%)", 0, 100, 50, 5, key="buy_min_prob") / 100.0
-        min_depth = d3.slider("At least this far under the median (%)", 0, 30, 3, 1, key="buy_min_depth") / 100.0
-        min_units = d4.number_input("At least this many units near the floor", min_value=0, value=0, step=10, key="buy_min_units")
+        query = c2.text_input("Name or ID contains", key="buy_query")
+        at_now = c2.checkbox("Only what is at or under its target right now", value=False, key="buy_at_now", help="By the newest listings, refreshed about once an hour.")
+        with st.expander("Filters: price level, group, chance, depth, units"):
+            f1, f2 = st.columns(2)
+            tiers_present = sorted(bt["price_tier"].dropna().unique().tolist()) if "price_tier" in bt.columns else []
+            price_tiers = f1.multiselect("Price level", tiers_present, default=tiers_present, key="buy_price_tiers",
+                                         help="Items are judged against items of a similar price, so each level has its own calibration.")
+            group_opts = sorted(g for g in bt["group"].dropna().unique().tolist() if g) if "group" in bt.columns else []
+            groups_sel = f2.multiselect("Item group", group_opts, key="buy_groups", help="Leave empty for all groups.")
+            d2, d3, d4 = st.columns(3)
+            min_prob = d2.slider("At least this chance within 3 days (%)", 0, 100, 50, 5, key="buy_min_prob") / 100.0
+            min_depth = d3.slider("At least this far under the median (%)", 0, 30, 3, 1, key="buy_min_depth") / 100.0
+            min_units = d4.number_input("At least this many units near the floor", min_value=0, value=0, step=10, key="buy_min_units")
+            show_extreme = st.checkbox("Include extreme discounts (target more than 50% under the median)", value=False, key="buy_extreme",
+                                       help="Left out by default. A price that far under an item's own week is usually a one-off listing or an item whose price swings between two levels. "
+                                            "Tick to see them anyway; each carries a note.")
         bfaction = (HMAP.get(HOUSE) or {}).get("faction")
         bcut = HFL.FEES["neutral_cut"] if bfaction == "neutral" else HFL.FEES["faction_cut"]
         view_args = dict(tier=tier_key, price_tiers=price_tiers, groups=groups_sel, query=query, min_depth=min_depth, min_prob=min_prob, prob_days=3, min_units=float(min_units),
-                         cut=bcut, sold_day=SALES)
-        view = lib.buy_view(bt, max_depth=None if show_extreme else lib.BUY_EXTREME, **view_args)
-        hidden = 0 if show_extreme else len(lib.buy_view(bt, max_depth=None, **view_args)) - len(view)
-        a1, a2, a3 = st.columns(3)
+                         cut=bcut, sold_day=SALES, now=CR.now_prices(load("book_now", HOUSE)))
+        view = lib.buy_view(bt, max_depth=None if show_extreme else lib.BUY_EXTREME, at_now=at_now, **view_args)
+        hidden = 0 if show_extreme else len(lib.buy_view(bt, max_depth=None, at_now=at_now, **view_args)) - len(view)
+        a1, a0, a2, a3 = st.columns(4)
         a1.metric("Items on this list", f"{len(view):,}")
+        a0.metric("At their target right now", f"{int(view['At target now'].sum()) if len(view) else 0:,}")
         a2.metric("Combined worth of the list", lib.short_num(float(view["Worth (g)"].sum())) + "g" if len(view) else "0g",
                   help="Each item's Worth added up: units usually sitting near the floor at that price, times how far the target is under the 7-day median. It assumes you bought every "
                        "item's whole usual pile, so read it as a size gauge, not a total you could realistically save. It is a saving against paying the median, not a profit.")
         rhythm = lib.buy_when_verdict(lib.buy_when_row(buy_when, "everything", tier_key))[1] == "rhythm"
         a3.metric("Best hours (US Eastern)", "see below" if rhythm else "no reliable hour", help="Whether some hours of the day reliably have more low prices. Details at the bottom of this tab.")
-        st.caption(f"Per unit: 'Saving per unit' = the 7-day median minus the target (Worth is that times the units near the floor); 'Resale profit per unit' = "
-                   f"what one unit bought at the target makes if you resell it at the median after this house's {bcut:.0%} cut (negative for a shallow target: "
-                   "those only pay as inventory). 'Days to sell near floor' = the units sitting near the floor divided by units seen sold a day; sales we see are "
-                   "a lower bound, so the real figure is shorter.")
         if hidden:
             st.caption(f"{hidden:,} more item{'s' if hidden != 1 else ''} would pass these filters but {'has' if hidden == 1 else 'have'} a target more than 50% under {'its' if hidden == 1 else 'their'} median, "
-                       "so they are left out. Tick the box above to see them.")
+                       "so they are left out. Tick 'Include extreme discounts' under Filters to see them.")
         if view.empty:
             st.info("No item passes these filters. Loosen the chance or depth sliders.")
         else:
             sel = pick_row(view, "buy_table", height=520)
+            st.caption(f"Per unit: 'Saving per unit' = the 7-day median minus the target (Worth is that times the units near the floor); 'Resale profit per unit' = "
+                       f"what one unit bought at the target makes if you resell it at the median after this house's {bcut:.0%} cut (negative for a shallow target: "
+                       "those only pay as inventory). 'Days to sell near floor' = the units sitting near the floor divided by units seen sold a day; sales we see are "
+                       "a lower bound, so the real figure is shorter.")
+            st.caption("These are good prices for things you need. As something to resell, a target price has only paid for items under 1g: about three in four of the best such buys made money after 3 days in our "
+                       "December test. At 1g and up it was a coin flip that lost gold overall, because a price at its weekly low is often just falling. The Right now tab lists the kind that paid.")
             auctionator_export(view, f"WMD Buy {tier_key} {HOUSE}")
             with st.expander("Copy the list for your in-game notes (best first)"):
                 st.code(lib.buy_copy_text(view, 40), language=None)
@@ -673,7 +769,8 @@ with tab_buy:
         st.caption("These are price levels, not instructions. They are set from the item's own recent past, so after a real shift (a patch, a new season) they lag for about a week. "
                    "Prices shown on the Market tab can be older than these.")
 
-with tab_flip:
+@tab("Flips")
+def draw_flips():
     st.write("Cheap units sitting below a gap in the price tiers: buy them, relist at the tier above the gap. These are candidates to "
              "check against the live auction house, not instructions. Limits per flip come from the engine run (units and gold). "
              "Click a row to see the item's charts and its full list of checks below.")
@@ -681,7 +778,7 @@ with tab_flip:
         st.warning(f"This flip table was written by engine {shelves_ver}, but the other tables by engine {ver}, so the normal-price check and "
                    "sales-per-day columns are blank. If you just ran derive: check that its log says 'Uploaded ... files to engine/', then use the menu "
                    "(top right) > Clear cache, or wait 10 minutes. If the engine numbers are old, the engine code in the repo needs updating first.")
-    only = st.checkbox("Candidates only (hide weak)", value=False)
+    only = st.checkbox("Candidates only (hide weak)", value=False, key="flip_only")
     sh = lib.shelf_table(shelves, ("candidate",) if only else ("candidate", "weak"))
     sel = None
     if sh.empty:
@@ -690,6 +787,9 @@ with tab_flip:
         show = lib.flip_numbers(sh, bt_rates)
         sel = pick_row(show, "flip_table")
         auctionator_export(show, f"WMD Flips {HOUSE}")
+        st.caption("How such flips did when we replayed eight days of December listings on two faction houses: the relist price was seen within a day for 7 in 10 candidates and for 4 in 10 weak ones. Taken together, "
+                   "candidates made about a quarter of the profit shown, and weak ones about nothing. Best were candidates you relist at or under the item's usual price: about half, so they are listed first. "
+                   "This assumes your listing sells as soon as that price is seen, so count on less." + (" Neutral houses were not part of the test." if (HMAP.get(HOUSE) or {}).get("faction") == "neutral" else ""))
     with st.expander("What the checks mean"):
         st.markdown("Each shelf is tested six ways. **Verdict: candidate** means no check failed and at most one warned; **weak** means none failed "
                     "but more than one warned. The 'Watch out for' column lists anything that did not pass.")
@@ -710,7 +810,8 @@ with tab_flip:
                        "read of whether cheaper listings would have appeared. This is price behaviour, not a record of profit.")
 
 # ---------------------------------------------------------------- House flips (buy on one house of the ruleset, resell on another)
-with tab_house:
+@tab("House flips")
+def draw_house():
     faction = (HMAP.get(HOUSE) or {}).get("faction")
     neutral = F.neutral_of(HOUSE, HMAP, HOUSES)
     if faction not in ("alliance", "horde"):
@@ -761,137 +862,187 @@ with tab_house:
         st.caption("Profit and margin already have the resell house's auction house cut taken off (the assumptions are in the note at the bottom of the page). "
                    "Sales per day are lower bounds, so 'days to sell' is cautious.")
 
-ct, cvend = pd.DataFrame(), pd.Series(dtype="float64")     # the Crafting table, also used by the Watch list tab
-
-# Arcane Salvager (v0.7.84: its measured effect, no percentage to fill in): ticked on the Disenchant tab, used by the Crafting tab too. Kept in the page address (salv=1; any older salv=... also means
-# used); a click is in session_state before the page runs again
+# Arcane Salvager (v0.7.84: its measured effect, no percentage to fill in): ticked on the Disenchant tab, used by the Crafting and Right now tabs too. Kept in the page address (salv=1; any older salv=...
+# also means used); a click is in session_state before the page runs again
 DE_SALV_Q = bool(str(st.query_params.get("salv", "")).strip())
-de_salv = bool(st.session_state.get("de_salv", DE_SALV_Q))
+de_salv = bool(setting("de_salv", DE_SALV_Q))
+CUT = HFL.FEES["neutral_cut"] if (HMAP.get(HOUSE) or {}).get("faction") == "neutral" else HFL.FEES["faction_cut"]
+_CRAFTING = []
 
-# ---------------------------------------------------------------- Crafting (v0.7.63; v0.7.64 per craft; v0.7.67 buy-or-craft tree, gold per hour, batch)
-with tab_craft:
-    st.write("What every recipe earns on this house, per craft, from the last week of prices. Each reagent is bought or, with a profession you have, crafted "
-             "(whichever the mode below prefers); reagents cost the average of their cheapest 20 units, vendor reagents their vendor price; what the recipe makes "
-             "sells at its lowest listing (after the cut) or to a vendor (no cut), whichever pays more. Best realistic profit first: what you would still make if the price "
-             "fell to its lowest of the week before you sold. Click a recipe for its plan, reagents and stock-up prices.")
-    cin = load_craft_inputs()
+
+def crafting() -> types.SimpleNamespace:
+    """The Crafting tab's tables and settings, worked out once per run and only when a tab needs them (v0.7.89): Crafting itself, the Watch list's recipes and Right now. The settings are the widgets on
+    the Crafting tab; while that tab is closed, what they were last set to, and before that what the page address says."""
+    if _CRAFTING:
+        return _CRAFTING[0]
+    c = types.SimpleNamespace(cin=load_craft_inputs())
+    c.seasonal = bool(setting("craft_seasonal", False))
+    c.book, c.regs, c.left_out = recipe_book_for(c.cin, HOUSE, c.seasonal)
+    c.profs = sorted(p for p in c.book["profession"].dropna().unique().tolist() if p) if len(c.book) else []
+    c.mine_default = [p for p in CR.parse_names(st.query_params.get("prof", "")) if p in c.profs]
+    c.mine = [p for p in setting("craft_mine", c.mine_default) if p in c.profs]
+    c.de_args = (bool(setting("craft_de", str(st.query_params.get("de", "")) == "1")), de_salv)
+    c.known_vendor = [n for n in CR.VENDOR_REAGENTS if n.lower() in {v.lower() for v in CR.item_names(c.cin["items"]).values()}]
+    c.vadd = CR.parse_names(setting("craft_vadd", str(st.query_params.get("vadd", ""))))
+    c.drop_default = [n for n in CR.parse_names(st.query_params.get("vdrop", "")) if n in c.known_vendor]
+    c.vdrop = list(setting("craft_vdrop", c.drop_default))
+    c.vend = CR.vendor_items(c.cin["items"], c.vadd, c.vdrop)
+    c.mode = setting("craft_mode", CR.PROFIT)
+    c.batch = max(int(setting("craft_batch", 1) or 1), 1) if setting("craft_batch_mode", "suggested") == "mine" else None
+    c.cap = (float(setting("craft_cap_mult", 2.0) or 2.0), float(setting("craft_cap_days", 2.0) or 2.0)) if setting("craft_cap", False) else None
+    c.hist, c.days = CR.history(c.cin["daily"], HOUSE)
+    c.hist = CR.with_gear(c.hist, c.days, load("gear_daily", HOUSE))
+    c.book_now = load("book_now", HOUSE)
+    c.book_all = CR.book_with_gear(c.book_now, load("gear_now", HOUSE))
+    c.ct = craft_table_for(HOUSE, CUT, tuple(c.vadd), tuple(c.vdrop), tuple(c.mine), c.mode, c.batch, c.cap, c.de_args, c.seasonal, craft_stamp(c.cin, HOUSE)) if len(c.book) else pd.DataFrame()
+    _CRAFTING.append(c)
+    return c
+
+
+def disenchant_bargains(cin: dict, margin: float):
+    """(table, material prices, material ids) of the gear listed under its disenchant value: the Disenchant tab and Right now."""
+    gear, ids = DE.gear_table(cin["items"]), DE.material_ids(cin["items"])
+    hist, _ = CR.history(cin["daily"], HOUSE)
+    typ = hist.groupby("item_id")["price_day"].median() if len(hist) else pd.Series(dtype="float64")
+    price = DE.lower_of(CR.now_prices(load("book_now", HOUSE)), typ)
+    return DE.bargains(load("de_now", HOUSE), gear, DE.worth(DE.units(gear, ids, de_salv), price, CUT), margin, de_salv), price, ids
+
+
+# ---------------------------------------------------------------- Right now (v0.7.89): the best of the other tabs, this hour
+@tab("Right now")
+def draw_now():
+    c, top = crafting(), 10
+    stamp = c.book_now["ts"].max() if len(c.book_now) and "ts" in c.book_now.columns else None
+    st.write(f"The best things to do on this house right now, by the listings of **{lib.et_text(stamp) if stamp is not None else 'an unknown time'}**. New listings arrive about once an hour, so check the price in game first.")
+    names = CR.item_names(c.cin["items"])
+
+    def short(t: pd.DataFrame, list_name: str, names_of=None, exact: bool = True):
+        t = t.head(top)
+        show = t.drop(columns=["_id"])
+        st.dataframe(gold_text(show), hide_index=True, **WIDE, column_config=column_config(show))
+        auctionator_export(t if names_of is None else pd.DataFrame({"Item": names_of(t)}), list_name, exact)
+
+    watched = WATCH["item"].get(HOUSE, [])
+    if watched and len(buy_targets) and "great_g" in buy_targets.columns:
+        low, aim = CR.now_prices(c.book_all), buy_targets.drop_duplicates("item_id").set_index("item_id")["great_g"]
+        hits = [i for i in watched if low.get(i, float("nan")) <= aim.get(i, float("nan"))]
+        if hits:
+            st.success("On your watch list and at its stock-up price now: " + ", ".join(f"{names.get(i) or f'Item {i}'} ({lib.gsc(low[i])})" for i in hits))
+
+    st.subheader("Buy and resell")
+    bn = RN.buy_now(buy_targets, c.book_now, c.hist, SALES, CUT, names)
+    if bn.empty:
+        st.info("Nothing passes right now." if len(buy_targets) else "No buy targets for this house yet.")
+    else:
+        short(bn, f"WMD Now buy {HOUSE}")
+        st.caption(f"Items under 1g at their weekly low that were dearer yesterday; {len(bn):,} pass, the best {min(len(bn), top)} are shown. 'Sells for about' = the lower of the week's middle price and yesterday's. "
+                   "'Buy' is at most a quarter of what sells in a day, because others sell too. In our December test 71 to 81% of such a list made money after 3 days, and the lists as a whole made 56 to 117% of the "
+                   "profit shown, so spread your gold. Dearer items are left out: there the same rule gained in one half of the month and lost in the other.")
+
+    st.subheader("Craft and sell")
+    if c.ct.empty:
+        st.info("No recipe tables found.")
+    else:
+        cn = RN.craft_now(c.ct, c.vend, CR.NowBook(c.book_all), c.mine)
+        if cn.empty:
+            st.info("No craft makes a realistic profit right now.")
+        else:
+            rows = c.ct.set_index("recipe_id")
+            short(cn, f"WMD Now reagents {HOUSE}", lambda t: CR.reagents_of(rows.loc[t["_id"]], c.cin["items"], c.vend.index))
+            st.caption(("Your professions only. " if c.mine else "All professions: tick yours on the Crafting tab to see only what you can make. ") +
+                       "'Realistic profit' counts on the lowest price of the last week. 'Make up to' is at most a quarter of what sells in a day, because others sell too. The list to copy holds the reagents.")
+
+    st.subheader("Buy and disenchant")
+    dn = disenchant_bargains(c.cin, 0.15)[0]
+    if dn.empty:
+        st.info("No gear is listed far enough under its disenchant value right now.")
+    else:
+        short(dn[["_id", "Item", "Quality", "Lowest listed (g)", "Pay at most (g)", "Listed at that price or less (units)", "Cost (g)", "Worth disenchanted (g)", "Profit (g)", "Note"]], f"WMD Now disenchant {HOUSE}", exact=False)
+        st.caption(("An Arcane Salvager is counted, as set on the Disenchant tab. " if de_salv else "No Arcane Salvager is counted (set it on the Disenchant tab). ") + "Profit is for every unit listed at 'Pay at most' or less, and an average: single items swing a lot.")
+
+
+# ---------------------------------------------------------------- Crafting (v0.7.63; v0.7.64 per craft; v0.7.67 buy-or-craft tree, gold per hour, batch; v0.7.89 the table near the top)
+@tab("Crafting")
+def draw_craft():
+    c = crafting()
+    cin, cbook, cregs, cbook_now, cvend, ct, mine, cmode, cbatch, ccap, ccut, de_args = c.cin, c.book, c.regs, c.book_now, c.vend, c.ct, c.mine, c.mode, c.batch, c.cap, CUT, c.de_args
+    cprofs, chist, cdays, cbook_all = c.profs, c.hist, c.days, c.book_all
     if cin["error"]:
         st.warning(f"Could not load the crafting tables: {cin['error']}")
-    cbook, cregs = CR.recipe_book(cin["recipes"], cin["reagents"])
-    cbook_now = load("book_now", HOUSE)
     if cbook.empty:
         st.info("No recipe tables found. The 'Forever tables' workflow writes them (tables/forever_recipes.csv.gz and tables/forever_reagents.csv.gz).")
     else:
-        cfaction = (HMAP.get(HOUSE) or {}).get("faction")
-        ccut = HFL.FEES["neutral_cut"] if cfaction == "neutral" else HFL.FEES["faction_cut"]
-        cprofs = sorted(p for p in cbook["profession"].dropna().unique().tolist() if p)
-        # your professions, the vendor list (both kept in the page address so a bookmark remembers them), the mode and the batch
-        mine_default = [p for p in CR.parse_names(st.query_params.get("prof", "")) if p in cprofs]
-        mine = st.multiselect("My professions (crafting a reagent is only considered for these)", cprofs, default=mine_default, key="craft_mine",
-                              help="Tick every profession you can craft with, on any character. Saved in the page address: bookmark the page.")
-        de_can = st.checkbox("I can disenchant", value=str(st.query_params.get("de", "")) == "1", key="craft_de",
-                             help="Disenchanting then competes with the auction house and the vendor as the best way to sell a craft. 'Disenchant profit' is shown either way. Saved in the page address.")
+        # your professions, the vendor list (both kept in the page address so a bookmark remembers them), the mode and the batch: crafting() reads these widgets by their keys
+        t1, t2, t3 = st.columns([3, 2, 2])
+        t1.multiselect("My professions (crafting a reagent is only considered for these)", cprofs, default=c.mine_default, key="craft_mine",
+                       help="Tick every profession you can craft with, on any character. Saved in the page address: bookmark the page.")
+        cquery = t2.text_input("Recipe or item contains", key="craft_query")
+        only_mine = t3.checkbox("Only recipes I can craft", value=False, key="craft_only_mine", help="Uses 'My professions'.")
+        hide_losers = t3.checkbox("Hide recipes that lose money", value=False, key="craft_hide_losers")
+        with st.expander("Settings: disenchanting, vendor reagents, buy or craft, batch size"):
+            st.checkbox(f"Show Season of Discovery recipes ({c.left_out:,})", value=False, key="craft_seasonal",
+                        help="They come with Blizzard's recipe data, but what they make was never seen on these auction houses, so they are most likely not in Forever.")
+            st.checkbox("I can disenchant", value=de_args[0] if "craft_de" not in st.session_state else False, key="craft_de",
+                        help="Disenchanting then competes with the auction house and the vendor as the best way to sell a craft. 'Disenchant profit' is shown either way. Saved in the page address.")
+            v1, v2 = st.columns(2)
+            v1.text_input("Also bought from a vendor (item names, separated by commas)", value=str(st.query_params.get("vadd", "")), key="craft_vadd",
+                          help="Reagents a vendor stocks without limit that the built-in list misses. They are priced at Forever's vendor price.")
+            v2.multiselect("Not bought from a vendor", c.known_vendor, default=c.drop_default, key="craft_vdrop",
+                           help="Remove an item from the built-in vendor list; it is then priced at the auction house.")
+            b1, b2, b3 = st.columns([2, 2, 2])
+            b1.radio("Buy or craft each reagent to get", [CR.PROFIT, CR.GPH], horizontal=True, key="craft_mode",
+                     format_func=lambda m: {CR.PROFIT: "Most profit per craft", CR.GPH: "Most gold per hour"}[m],
+                     help="Most profit: every reagent you can craft more cheaply than you can buy is crafted. Most gold per hour: crafting a reagent saves "
+                          "gold but takes casting time; the choice that earns the most per hour of casting wins.")
+            bmode = b2.radio("Batch size", ["suggested", "mine"], horizontal=True, key="craft_batch_mode",
+                             format_func=lambda m: {"suggested": "Suggested", "mine": "My number"}[m],
+                             help="Suggested: per recipe, the batch that makes the most total profit at the current listings (it stops where the next craft's "
+                                  "reagents would cost more than one craft sells for). It does not know how fast you can sell: see 'Days to sell'.")
+            if bmode == "mine":
+                b2.number_input("Crafts at a time", 1, 100000, 1, 1, key="craft_batch")
+            use_cap = b3.checkbox("Cap the batch at observed sales", value=False, key="craft_cap",
+                                  help="Off by default: sales we see are a lower bound (a listing posted and sold inside one hour is in no snapshot), so a cap "
+                                       "built on them cuts good crafts. On: an auction-house batch is cut to sales/day x multiplier x days.")
+            if use_cap:
+                k1, k2 = st.columns(2)
+                k1.number_input("Multiplier on observed sales", 0.1, 100.0, 2.0, 0.5, key="craft_cap_mult")
+                k2.number_input("Days of sales", 0.1, 60.0, 2.0, 0.5, key="craft_cap_days")
         try:
-            st.query_params["de"] = "1" if de_can else ""
-        except Exception:
-            pass
-        de_args = (de_can, de_salv)
-        known_vendor = [n for n in CR.VENDOR_REAGENTS if n.lower() in {v.lower() for v in CR.item_names(cin["items"]).values()}]
-        v1, v2 = st.columns(2)
-        vadd_text = v1.text_input("Also bought from a vendor (item names, separated by commas)", value=str(st.query_params.get("vadd", "")), key="craft_vadd",
-                                  help="Reagents a vendor stocks without limit that the built-in list misses. They are priced at Forever's vendor price.")
-        drop_default = [n for n in CR.parse_names(st.query_params.get("vdrop", "")) if n in known_vendor]
-        vdrop = v2.multiselect("Not bought from a vendor", known_vendor, default=drop_default, key="craft_vdrop",
-                               help="Remove an item from the built-in vendor list; it is then priced at the auction house.")
-        vadd = CR.parse_names(vadd_text)
-        try:
+            st.query_params["de"] = "1" if de_args[0] else ""
             st.query_params["prof"] = ", ".join(mine)
-            st.query_params["vadd"] = ", ".join(vadd)
-            st.query_params["vdrop"] = ", ".join(vdrop)
+            st.query_params["vadd"] = ", ".join(c.vadd)
+            st.query_params["vdrop"] = ", ".join(c.vdrop)
         except Exception:
             pass
-        bad_names = CR.unmatched_names(cin["items"], vadd)
+        bad_names = CR.unmatched_names(cin["items"], c.vadd)
         if bad_names:
             st.caption("No item with a vendor price matches: " + ", ".join(bad_names) + ". Check the spelling (it must match the item's name).")
-        cvend = CR.vendor_items(cin["items"], vadd, vdrop)
-        b1, b2, b3 = st.columns([2, 2, 2])
-        cmode = b1.radio("Buy or craft each reagent to get", [CR.PROFIT, CR.GPH], horizontal=True, key="craft_mode",
-                         format_func=lambda m: {CR.PROFIT: "Most profit per craft", CR.GPH: "Most gold per hour"}[m],
-                         help="Most profit: every reagent you can craft more cheaply than you can buy is crafted. Most gold per hour: crafting a reagent saves "
-                              "gold but takes casting time; the choice that earns the most per hour of casting wins.")
-        bmode = b2.radio("Batch size", ["suggested", "mine"], horizontal=True, key="craft_batch_mode",
-                         format_func=lambda m: {"suggested": "Suggested", "mine": "My number"}[m],
-                         help="Suggested: per recipe, the batch that makes the most total profit at the current listings (it stops where the next craft's "
-                              "reagents would cost more than one craft sells for). It does not know how fast you can sell: see 'Days to sell'.")
-        cbatch = None
-        if bmode == "mine":
-            cbatch = max(int(b2.number_input("Crafts at a time", 1, 100000, 1, 1, key="craft_batch") or 1), 1)
-        use_cap = b3.checkbox("Cap the batch at observed sales", value=False, key="craft_cap",
-                              help="Off by default: sales we see are a lower bound (a listing posted and sold inside one hour is in no snapshot), so a cap "
-                                   "built on them cuts good crafts. On: an auction-house batch is cut to sales/day x multiplier x days.")
-        ccap = None
-        if use_cap:
-            k1, k2 = st.columns(2)
-            ccap = (float(k1.number_input("Multiplier on observed sales", 0.1, 100.0, 2.0, 0.5, key="craft_cap_mult") or 2.0),
-                    float(k2.number_input("Days of sales", 0.1, 60.0, 2.0, 0.5, key="craft_cap_days") or 2.0))
-        chist, cdays = CR.history(cin["daily"], HOUSE)
-        chist = CR.with_gear(chist, cdays, load("gear_daily", HOUSE))
-        cbook_all = CR.book_with_gear(cbook_now, load("gear_now", HOUSE))
-        ct = craft_table_for(HOUSE, ccut, tuple(vadd), tuple(vdrop), tuple(mine), cmode, cbatch, ccap, de_args, craft_stamp(cin, HOUSE))
-        if not cdays:
-            st.info("No daily price history for this house yet (the 'Forever daily tables' workflow writes it), so only vendor-only recipes can be priced.")
-        else:
-            now_when = lib.et_text(cbook_now["ts"].max()) if len(cbook_now) and "ts" in cbook_now.columns else "unknown"
-            st.caption("'Realistic profit' = the sale at the lowest daily price of the last week (or the price now, when that is lower), less what the reagents cost now. Prices move before you sell, and "
-                       "the crafts that look best are often the ones whose price is briefly high: in our test on December prices the best crafts by typical profit kept 66 to 81% of it a day "
-                       "later and 56 to 70% after three days; by realistic profit nearly all of it, and 88%. An item can still fall further.")
-            st.caption(f"Typical = the middle value over the last {len(cdays)} days with prices ({cdays[0]} to {cdays[-1]}, US Eastern days; today is not in it yet). "
-                       f"'Profitable days' = on how many of those days the craft made money. 'Profit now' and 'Current Price Conditions' use the hourly listings as of "
-                       f"{now_when}, for ONE craft (the reagents' cheapest 20 units). 'Batch profit now' = the whole batch at the current listings, buying up the "
-                       f"listings. 'Cycles' = presses of Create per craft, the reagents you craft included; 'Gold/hour, typical' = typical profit per hour of "
-                       f"casting (Forever's own cast times; buying, mailing and posting not counted). Auction house cut on this house: {ccut:.0%} (checked in game Dec 1).")
-            if chist["sold_high_day"].notna().any():
-                st.caption("Gear sales are an estimate. Blizzard does not say whether a listing was bought or taken down, so this is a count of listings that left the way sold ones do. Checked against about 1,300 real trades, 'Sold/day' saw a little under half of them and the 'cautious count' about one in seven, so gear can sell better than shown. "
-                           "It counts all sellers together, not your share. A suggested batch of gear is held to one day of it, so start smaller: every piece needs its own buyer. Gear with no sale on a typical day is listed below everything profitable that does sell: its profit is only an asking price. Gear that was not listed on enough days keeps its vendor price.")
-            if ct["de_value_typ"].notna().any():
-                st.caption("'Disenchant profit' = what the craft's dust, essences, shards or crystals sell for after the cut, less the cost to craft. It is an average: the odds were checked against about "
-                           "1,400 real disenchants on Forever, but single items swing a lot. Epics count as one Nexus Crystal, which nobody has confirmed. " +
-                           ("An Arcane Salvager is counted: up to one more dust or essence from green gear, nothing extra from blue; one is taken off each batch of green gear that is sold disenchanted. " if de_salv else "No Arcane Salvager is counted (set it on the Disenchant tab). ") +
-                           "'Not checked' = the item is not in the game files and was never seen listed here, so try one before making more; such a craft is never picked as 'Disenchant' by itself. "
-                           "When disenchanting is the best sale, 'Sold/day' = how many of the item a day the sales of its main material would take.")
-        if cin["times"].empty:
-            st.caption("No craft times stored yet (the 'Forever craft times' workflow writes them): every recipe uses its profession's typical time or 3 seconds.")
-        c1, c2, c3 = st.columns([2, 2, 1])
-        only_mine = c1.checkbox("Only recipes I can craft", value=False, key="craft_only_mine", help="Uses 'My professions'.")
-        prof_sel = c1.multiselect("Profession", cprofs, key="craft_prof", help="Leave empty for all professions.")
-        outlet = c2.radio("Sell to", ["any", "ah", "vendor", "de"], horizontal=True, key="craft_outlet",
-                          format_func=lambda o: {"any": "Best of all", "ah": "Auction house", "vendor": "Vendor", "de": "Disenchant"}[o])
-        de_only = c2.checkbox("Craft to disenchant: makes a profit that way and beats a vendor", value=False, key="craft_de_only",
-                              help="Every such recipe, even when the auction house pays more: useful for gear that rarely sells there. Best disenchant profit first.")
-        min_profit = c3.number_input("Realistic profit at least (g)", -100000.0, 100000.0, None, 0.1, key="craft_min_profit", placeholder="any",
-                                     help="Empty = every recipe, the ones that lose money included (they sort to the bottom).")
-        hide_losers = c3.checkbox("Hide recipes that lose money", value=False, key="craft_hide_losers")
+        with st.expander("Filters: profession, where to sell, profit, sales"):
+            c1, c2, c3 = st.columns([2, 2, 1])
+            prof_sel = c1.multiselect("Profession", cprofs, key="craft_prof", help="Leave empty for all professions.")
+            outlet = c2.radio("Sell to", ["any", "ah", "vendor", "de"], horizontal=True, key="craft_outlet",
+                              format_func=lambda o: {"any": "Best of all", "ah": "Auction house", "vendor": "Vendor", "de": "Disenchant"}[o])
+            de_only = c2.checkbox("Craft to disenchant: makes a profit that way and beats a vendor", value=False, key="craft_de_only",
+                                  help="Every such recipe, even when the auction house pays more: useful for gear that rarely sells there. Best disenchant profit first.")
+            min_profit = c3.number_input("Realistic profit at least (g)", -100000.0, 100000.0, None, 0.1, key="craft_min_profit", placeholder="any",
+                                         help="Empty = every recipe, the ones that lose money included (they sort to the bottom).")
+            d2, d3 = st.columns(2)
+            min_pays = d2.slider("Profitable on at least this share of days (%)", 0, 100, 0, 10, key="craft_min_pays") / 100.0
+            min_sold = d3.number_input("Auction house sales at least (units/day)", 0.0, 100000.0, 0.0, 1.0, key="craft_min_sold",
+                                       help="Removes every recipe whose crafted item sells fewer units a day on this auction house (no sales seen = none).")
+            vendor_pass = d3.checkbox("Keep crafts sold to a vendor", value=False, key="craft_vendor_pass",
+                                      help="A vendor buys everything, so a vendor craft needs no auction house sales; tick to keep them when filtering by sales.")
+            hide_vendor = d2.checkbox("Hide recipes that need a vendor-bought reagent", value=False, key="craft_hide_vendor")
         if hide_losers:
             min_profit = max(float(min_profit), 0.0) if min_profit is not None else 0.0
-        d1, d2, d3 = st.columns(3)
-        cquery = d1.text_input("Recipe or item contains", key="craft_query")
-        min_pays = d2.slider("Profitable on at least this share of days (%)", 0, 100, 0, 10, key="craft_min_pays") / 100.0
-        min_sold = d3.number_input("Auction house sales at least (units/day)", 0.0, 100000.0, 0.0, 1.0, key="craft_min_sold",
-                                   help="Removes every recipe whose crafted item sells fewer units a day on this auction house (no sales seen = none).")
-        vendor_pass = d3.checkbox("Keep crafts sold to a vendor", value=False, key="craft_vendor_pass",
-                                  help="A vendor buys everything, so a vendor craft needs no auction house sales; tick to keep them when filtering by sales.")
-        hide_vendor = st.checkbox("Hide recipes that need a vendor-bought reagent", value=False, key="craft_hide_vendor")
+        if not cdays:
+            st.info("No daily price history for this house yet (the 'Forever daily tables' workflow writes it), so only vendor-only recipes can be priced.")
         profs_shown = [p for p in (prof_sel or cprofs) if p in mine] if only_mine else prof_sel
         if only_mine and not profs_shown:
             st.info("Tick your professions under 'My professions' to use 'Only recipes I can craft'.")
         cview = CR.craft_view(ct, profs_shown if not (only_mine and not profs_shown) else ["-"], outlet, min_profit, min_pays, min_sold,
                               vendor_reagents=not hide_vendor, query=cquery, vendor_pass=vendor_pass, disenchant=de_only)
-        priced = ct[ct["profit_typ"].notna()]
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Recipes priced", f"{len(priced):,} of {len(ct):,}")
-        m2.metric("Realistic profit above zero", f"{int((priced['profit_real'] > 0).sum()):,}", help=f"On a typical day {int((priced['profit_typ'] > 0).sum()):,} would make money.")
-        m3.metric("Vendor is the better outlet", f"{int(((priced['best'] == CR.VENDOR) & (priced['profit_typ'] > 0)).sum()):,}")
-        m4.metric("Crafting a reagent yourself", f"{int((priced['cycles'] > 1).sum()):,}", help="Recipes whose plan crafts at least one reagent.")
+        st.caption("Per craft, best realistic profit first: what you would still make if the price fell to its lowest of the week before you sold. Click a recipe for its plan, reagents and stock-up prices.")
         if cview.empty:
             st.info("No recipe passes these filters.")
         else:
@@ -936,6 +1087,38 @@ with tab_craft:
                 st.dataframe(gold_text(bd["selling"]), hide_index=True, **WIDE, column_config=column_config(bd["selling"]))
                 if bd["cooldown_s"] > 0:
                     st.caption("This recipe has a cooldown: gold per hour only holds for the crafts the cooldown allows.")
+        if len(ct):
+            priced = ct[ct["profit_typ"].notna()]
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Recipes priced", f"{len(priced):,} of {len(ct):,}")
+            m2.metric("Realistic profit above zero", f"{int((priced['profit_real'] > 0).sum()):,}", help=f"On a typical day {int((priced['profit_typ'] > 0).sum()):,} would make money.")
+            m3.metric("Vendor is the better outlet", f"{int(((priced['best'] == CR.VENDOR) & (priced['profit_typ'] > 0)).sum()):,}")
+            m4.metric("Crafting a reagent yourself", f"{int((priced['cycles'] > 1).sum()):,}", help="Recipes whose plan crafts at least one reagent.")
+        with st.expander("What the columns mean"):
+            st.write("What every recipe earns on this house, per craft, from the last week of prices. Each reagent is bought or, with a profession you have, crafted "
+                     "(whichever the mode in the settings prefers); reagents cost the average of their cheapest 20 units, vendor reagents their vendor price; what the recipe makes "
+                     "sells at its lowest listing (after the cut) or to a vendor (no cut), whichever pays more.")
+            st.caption("'Realistic profit' = the sale at the lowest daily price of the last week (or the price now, when that is lower), less what the reagents cost now. Prices move before you sell, and "
+                       "the crafts that look best are often the ones whose price is briefly high: in our test on December prices the best crafts by typical profit kept 66 to 81% of it a day "
+                       "later and 56 to 70% after three days; by realistic profit nearly all of it, and 88%. An item can still fall further.")
+            if cdays:
+                now_when = lib.et_text(cbook_now["ts"].max()) if len(cbook_now) and "ts" in cbook_now.columns else "unknown"
+                st.caption(f"Typical = the middle value over the last {len(cdays)} days with prices ({cdays[0]} to {cdays[-1]}, US Eastern days; today is not in it yet). "
+                           f"'Profitable days' = on how many of those days the craft made money. 'Profit now' and 'Current Price Conditions' use the hourly listings as of "
+                           f"{now_when}, for ONE craft (the reagents' cheapest 20 units). 'Batch profit now' = the whole batch at the current listings, buying up the "
+                           f"listings. 'Cycles' = presses of Create per craft, the reagents you craft included; 'Gold/hour, typical' = typical profit per hour of "
+                           f"casting (Forever's own cast times; buying, mailing and posting not counted). Auction house cut on this house: {ccut:.0%} (checked in game Dec 1).")
+                if chist["sold_high_day"].notna().any():
+                    st.caption("Gear sales are an estimate. Blizzard does not say whether a listing was bought or taken down, so this is a count of listings that left the way sold ones do. Checked against about 1,300 real trades, 'Sold/day' saw a little under half of them and the 'cautious count' about one in seven, so gear can sell better than shown. "
+                               "It counts all sellers together, not your share. A suggested batch of gear is held to one day of it, so start smaller: every piece needs its own buyer. What sells nothing on a typical day is listed below everything profitable that does sell: its profit is only an asking price. Gear that was not listed on enough days keeps its vendor price.")
+                if ct["de_value_typ"].notna().any():
+                    st.caption("'Disenchant profit' = what the craft's dust, essences, shards or crystals sell for after the cut, less the cost to craft. It is an average: the odds were checked against about "
+                               "1,400 real disenchants on Forever, but single items swing a lot. Epics count as one Nexus Crystal, which nobody has confirmed. " +
+                               ("An Arcane Salvager is counted: up to one more dust or essence from green gear, nothing extra from blue; one is taken off each batch of green gear that is sold disenchanted. " if de_salv else "No Arcane Salvager is counted (set it on the Disenchant tab). ") +
+                               "'Not checked' = the item is not in the game files and was never seen listed here, so try one before making more; such a craft is never picked as 'Disenchant' by itself. "
+                               "When disenchanting is the best sale, 'Sold/day' = how many of the item a day the sales of its main material would take.")
+            if cin["times"].empty:
+                st.caption("No craft times stored yet (the 'Forever craft times' workflow writes them): every recipe uses its profession's typical time or 3 seconds.")
         unp = CR.craft_view(ct, prof_sel, unpriced=True, query=cquery)
         with st.expander(f"Recipes that cannot be priced yet ({len(unp):,})"):
             st.dataframe(unp.drop(columns=["_id"]), hide_index=True, **WIDE)
@@ -950,9 +1133,12 @@ with tab_craft:
         auctionator_export(vf, f"WMD Vendor flips {HOUSE}")
     st.caption("Vendor prices are Forever's own (from Blizzard's item data); compare one or two with a vendor in game.")
 
+
 # ---------------------------------------------------------------- Disenchant (v0.7.83): gear listed for less than its materials sell for
-with tab_de:
+@tab("Disenchant")
+def draw_de():
     st.write("Weapons and armor listed on this house for less than their dust, essences, shards or crystals sell for. Buy at or under 'Pay at most', disenchant, sell the materials.")
+    cin = load_craft_inputs()
     de_gear, de_ids, de_book = DE.gear_table(cin["items"]), DE.material_ids(cin["items"]), load("de_now", HOUSE)
     e1, e2, e3 = st.columns(3)
     de_margin = e1.slider("Profit over what you pay, at least (%)", 0, 100, 15, 5, key="de_margin", help="Sets 'Pay at most'. Some room is wise: the odds are averages and material prices move.") / 100.0
@@ -976,9 +1162,6 @@ with tab_de:
     else:
         dt = DE.bargains(de_book, de_gear, DE.worth(DE.units(de_gear, de_ids, salv), de_price, dcut), de_margin, salv)
         dt = dt[(dt["Quality"].isin(de_qual) if de_qual else True) & dt["Item"].astype(str).str.lower().str.contains(de_query.strip().lower(), regex=False) & ((dt["Note"] == "") | (not de_sure))]
-        st.caption(f"Listings as of {lib.et_text(de_book['ts'].max())}. About half of such bargains are gone by the next hourly snapshot, so check the live price. Worth = the average materials at the lower of "
-                   f"their price now and their typical price, after the {dcut:.0%} cut.")
-        st.caption("Every value is an average, and single items swing a lot around it. The odds were checked against about 1,400 real disenchants on Forever; few of those were greens of item level 31 to 40 or 56 and up, or blues under 56. Epics count as one Nexus Crystal, which nobody has confirmed.")
         if dt.empty:
             st.info("Nothing is listed far enough under its value right now.")
         else:
@@ -991,6 +1174,9 @@ with tab_de:
             dshow = dt.drop(columns=["_id"])
             st.dataframe(gold_text(dshow), hide_index=True, height=520, **WIDE, column_config=column_config(dshow))
             auctionator_export(dt, f"WMD Disenchant {HOUSE}", exact=False)
+        st.caption(f"Listings as of {lib.et_text(de_book['ts'].max())}. About half of such bargains are gone by the next hourly snapshot, so check the live price. Worth = the average materials at the lower of "
+                   f"their price now and their typical price, after the {dcut:.0%} cut.")
+        st.caption("Every value is an average, and single items swing a lot around it. The odds were checked against about 1,400 real disenchants on Forever; few of those were greens of item level 31 to 40 or 56 and up, or blues under 56. Epics count as one Nexus Crystal, which nobody has confirmed.")
     if de_ids:
         with st.expander("What gear turns into, and what that is worth here"):
             ot = DE.odds_table(de_ids, de_price, dcut, salv)
@@ -998,10 +1184,12 @@ with tab_de:
             st.caption("By item level, not the level needed to wear it. Gear the game files mark as not disenchantable (enchanter-made wands, most PvP rewards) is left out everywhere.")
 
 # ---------------------------------------------------------------- Watch list (v0.7.72: kept in the page address)
-with tab_watch:
+@tab("Watch list")
+def draw_watch():
     st.write(f"The items and recipes you watch on house {HOUSE}. Tick 'Watch this item' in any item's details (Market, Buy targets, Flips) or 'Watch this recipe' "
              "in a recipe's breakdown on the Crafting tab, or add an item below. Each house has its own list.")
-    wnames = CR.item_names(cin["items"]) if "cin" in dir() else {}
+    cin = load_craft_inputs()
+    wnames = CR.item_names(cin["items"])
     if wnames:
         by_name = {}
         for i, n in sorted(wnames.items(), key=lambda x: x[1].lower()):
@@ -1018,7 +1206,7 @@ with tab_watch:
     if not wi:
         st.info("No items watched on this house yet.")
     else:
-        wd = cin["daily"] if "cin" in dir() else pd.DataFrame()
+        wd = cin["daily"]
         wd = wd[(wd["house"].astype(int) == int(HOUSE))] if len(wd) else wd
         if len(wd) and "hours" in wd.columns:
             wd = wd[pd.to_numeric(wd["hours"], errors="coerce").fillna(0) >= CR.MIN_DAY_HOURS]
@@ -1029,7 +1217,7 @@ with tab_watch:
             gsold = wgear.groupby("item_id")["sold_high_day"].median()
             wsold = gsold if wsold is None else gsold.combine_first(wsold)
             wd = pd.concat([wd[~wd["item_id"].isin(set(wgear["item_id"]))], wgear], ignore_index=True)
-        _, wvsell = CR.vendor_prices(cin["items"]) if "cin" in dir() else (None, None)
+        _, wvsell = CR.vendor_prices(cin["items"])
         wv = WL.items_view(wi, wnames, wd, CR.now_prices(CR.book_with_gear(load("book_now", HOUSE), load("gear_now", HOUSE))), buy_targets, wsold, post_when, wvsell)
         st.dataframe(gold_text(wv.drop(columns=["_id"])), hide_index=True, **WIDE, column_config=column_config(wv.drop(columns=["_id"])))
         st.caption("Typical = the middle of the last week's daily lowest prices; Price now = the lowest listing this hour. Stock-up price = the item's 'great' Buy "
@@ -1042,7 +1230,8 @@ with tab_watch:
     if not wr:
         st.info("No recipes watched on this house yet (tick 'Watch this recipe' in a recipe's breakdown on the Crafting tab).")
     else:
-        rv, gv = WL.recipes_view(wr, ct, CR.NowBook(CR.book_with_gear(load("book_now", HOUSE), load("gear_now", HOUSE))), buy_targets, post_when, wnames, cvend.index)
+        cs = crafting()
+        rv, gv = WL.recipes_view(wr, cs.ct, CR.NowBook(cs.book_all), buy_targets, post_when, wnames, cs.vend.index)
         if rv.empty:
             st.info("The watched recipes are not in the Crafting table (no recipe tables loaded, or they cannot be priced).")
         else:
@@ -1057,7 +1246,9 @@ with tab_watch:
     st.caption("Your lists live in this page's address: bookmark the page to keep them. Sharing the link gives the other person a copy of your lists.")
 
 # ---------------------------------------------------------------- Forecasts
-with tab_fc:
+@tab("Forecasts")
+def draw_forecasts():
+    ledger = get_ledger()
     cnt = lib.ledger_counts(ledger)
     if len(fc_now):
         age = lib.now_age(fc_now)
@@ -1161,7 +1352,8 @@ with tab_fc:
                 st.caption("Cheap items usually swing the most, so expect wider ranges and larger misses there.")
 
 # ---------------------------------------------------------------- Confidence
-with tab_conf:
+@tab("Confidence")
+def draw_confidence():
     mix = lib.confidence_mix(hist)
     st.write("Confidence is earned item by item. An item is High only after your own sales agreed with the tool's prediction for it.")
     a, b = st.columns(2)
@@ -1182,6 +1374,8 @@ with tab_conf:
 - **Medium**: everything else. The highest label without a real-sales check.
 - **High**: your experiment checked this item and the predicted time fell inside what happened, with no check pointing the other way.
 """)
+
+draw_tabs()
 
 # ---------------------------------------------------------------- Assumptions (footnote under every tab)
 st.divider()

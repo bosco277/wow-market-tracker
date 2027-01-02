@@ -1,0 +1,19 @@
+132,900 times an item was at or under its 'great' price, 2026-11-28 to 2026-12-28; second half from 2026-12-13
+worth = the week's median
+  under 1g   gain over 0% 1st half: top 10 lists,  2280 buys, made money after 1 day 53%, 3 days 60%, middle +10% | gold shown  24,659, got  10,007 = 41%
+  under 1g   gain over 0% 2nd half: top 10 lists,  2440 buys, made money after 1 day 51%, 3 days 55%, middle +3% | gold shown  50,160, got   7,165 = 14%
+  under 1g   gain over 15% 1st half: top 10 lists,  2280 buys, made money after 1 day 54%, 3 days 60%, middle +12% | gold shown  24,088, got   9,810 = 41%
+  under 1g   gain over 15% 2nd half: top 10 lists,  2440 buys, made money after 1 day 52%, 3 days 56%, middle +4% | gold shown  49,616, got   8,436 = 17%
+  1g and up  gain over 0% 1st half: top 10 lists,  2058 buys, made money after 1 day 44%, 3 days 42%, middle -4% | gold shown 224,879, got -76,645 = -34%
+  1g and up  gain over 0% 2nd half: top 10 lists,  2358 buys, made money after 1 day 41%, 3 days 42%, middle -4% | gold shown 344,313, got -98,984 = -29%
+  1g and up  gain over 15% 1st half: top 10 lists,  1367 buys, made money after 1 day 47%, 3 days 49%, middle -1% | gold shown 191,039, got   4,418 = 2%
+  1g and up  gain over 15% 2nd half: top 10 lists,  1966 buys, made money after 1 day 45%, 3 days 45%, middle -3% | gold shown 318,158, got -61,268 = -19%
+worth = lower of median and yesterday
+  under 1g   gain over 0% 1st half: top 10 lists,  2280 buys, made money after 1 day 69%, 3 days 72%, middle +18% | gold shown   7,912, got   8,659 = 109%
+  under 1g   gain over 0% 2nd half: top 10 lists,  2440 buys, made money after 1 day 59%, 3 days 64%, middle +10% | gold shown  13,772, got   6,764 = 49%
+  under 1g   gain over 15% 1st half: top 10 lists,  2277 buys, made money after 1 day 75%, 3 days 81%, middle +31% | gold shown   6,272, got   7,364 = 117%
+  under 1g   gain over 15% 2nd half: top 10 lists,  2440 buys, made money after 1 day 68%, 3 days 71%, middle +19% | gold shown  11,144, got   6,208 = 56%
+  1g and up  gain over 0% 1st half: top 10 lists,  1448 buys, made money after 1 day 50%, 3 days 49%, middle -1% | gold shown  42,520, got -26,241 = -62%
+  1g and up  gain over 0% 2nd half: top 10 lists,  1814 buys, made money after 1 day 50%, 3 days 53%, middle +2% | gold shown  57,248, got -34,083 = -60%
+  1g and up  gain over 15% 1st half: top 10 lists,   479 buys, made money after 1 day 57%, 3 days 61%, middle +9% | gold shown  23,589, got   5,365 = 23%
+  1g and up  gain over 15% 2nd half: top 10 lists,   489 buys, made money after 1 day 52%, 3 days 58%, middle +6% | gold shown  35,299, got  -9,081 = -26%

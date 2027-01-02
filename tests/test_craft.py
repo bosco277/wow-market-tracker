@@ -642,5 +642,14 @@ class TestBuyOrCraft(unittest.TestCase):
         self.assertEqual(nb.lowest(1), 1.0)
 
 
+class TestSeasonOfDiscovery(unittest.TestCase):
+    def test_only_what_was_never_listed_is_left_out(self):
+        r = pd.DataFrame({"recipe_id": [1, 2, 3, 4], "category": ["SEASON OF DISCOVERY", "Season of Discovery", "Plate Belts", None], "crafted_item_id": [10, 20, 30, 40]})
+        self.assertEqual(C.seasonal_unseen(r, {20})["recipe_id"].tolist(), [1])
+        self.assertEqual(C.seasonal_unseen(r, set())["recipe_id"].tolist(), [1, 2])
+        self.assertTrue(C.seasonal_unseen(pd.DataFrame(), {1}).empty)
+        self.assertTrue(C.seasonal_unseen(r.drop(columns="category"), {1}).empty)
+
+
 if __name__ == "__main__":
     unittest.main()

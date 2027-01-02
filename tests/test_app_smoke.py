@@ -1,6 +1,8 @@
 """Runs frontend/app.py against stand-ins for Streamlit and Plotly (neither is installed where the tests run), with
 small made-up tables. It cannot judge how the page looks; it catches typos, wrong column names and crashes on empty or old tables."""
+import ast
 import os
+import re
 import runpy
 import json
 import sys
@@ -195,7 +197,7 @@ def run_app(data, query=None, houses_json=None, session=None, **kw):  # kw: sele
     pd.read_parquet = read
     saved_path = list(sys.path)
     sys.path.insert(0, _app_dir)
-    for m in ("lib", "forever_lib", "houseflip", "craft"):
+    for m in ("lib", "forever_lib", "houseflip", "craft", "rightnow"):
         sys.modules.pop(m, None)
     try:
         with mock.patch.dict(sys.modules, {"streamlit": st, "plotly": px, "plotly.graph_objects": go}):
@@ -647,7 +649,7 @@ class TestCraftingTab(unittest.TestCase):
         Any.calls.clear()
         worth = 0.95 * (0.75 * 2 * 0.1 + 0.20 * 2 * 20 + 0.05 * 10)                                        # 1-3 dust or essence with the Salvager, one shard
         st = run_app(self.disenchant_data(quality="Uncommon"), houses_json=HOUSES_JSON, selected_row=None, query={"de": "1", "salv": "10"})
-        t = next(x for x, k in st.seen if "Pay at most (g)" in x)
+        t = next(x for x, k in st.seen if "Pay at most (g)" in x and "Turns into" in x)
         self.assertEqual((t.iloc[0]["Item"], t.iloc[0]["Listed at that price or less (units)"]), ("Shirt", 3))
         self.assertAlmostEqual(t.iloc[0]["Worth disenchanted (g)"], worth)
         self.assertIn("1-3 Vision Dust", t.iloc[0]["Turns into"])
@@ -757,11 +759,31 @@ class TestCraftingTab(unittest.TestCase):
         self.assertEqual(st.query_params.get("wi"), "110:4|116:9")                   # other items and other houses stay
         self.assertEqual(st.session_state["watch_drop_items_110"], [])
 
+    def test_season_of_discovery_recipes_are_hidden_until_asked_for(self):
+        from test_craft import world
+        recipes = world()[1]
+        name = lambda st: set(next(x for x, k in st.seen if "Profit, typical (g)" in x)["Item crafted"])
+        d = craft_data()
+        before = name(run_app(d, houses_json=HOUSES_JSON, selected_row=None))
+        rid = int(recipes["recipe_id"].iloc[0])
+        odd = recipes[recipes["recipe_id"] == rid].assign(recipe_id=999, recipe="Odd", crafted_item="Odd", crafted_item_id=99999, category="SEASON OF DISCOVERY")
+        from test_craft import world as w
+        regs = w()[2]
+        d["_files"]["tables/forever_recipes.csv.gz"] = gz(pd.concat([recipes, odd]))
+        d["_files"]["tables/forever_reagents.csv.gz"] = gz(pd.concat([regs, regs[regs["recipe_id"] == rid].assign(recipe_id=999)]))
+        items = w()[0]
+        d["_files"]["tables/forever_items.csv.gz"] = gz(pd.concat([items, items.iloc[:1].assign(item_id=99999, name="Odd", sell_price_copper=990000)]))
+        self.assertEqual(name(run_app(d, houses_json=HOUSES_JSON, selected_row=None)), before)
+        more = name(run_app(d, houses_json=HOUSES_JSON, selected_row=None, session={"craft_seasonal": True}))
+        self.assertEqual(len(more - before), 1)
+
     def test_every_earlier_tab_is_kept(self):
         with open(os.path.join(_app_dir, "app.py"), encoding="utf-8") as fh:
             src = fh.read()
+        names = ast.literal_eval(re.search(r"^TABS = (\[.*?\])$", src, re.M).group(1))
         for tab in ("Market", "Buy targets", "Flips", "House flips", "Crafting", "Disenchant", "Watch list", "Forecasts", "Confidence"):
-            self.assertIn(f'"{tab}"', src[src.index("st.tabs(["):src.index("st.tabs([") + 300])
+            self.assertIn(tab, names)
+        self.assertEqual(sorted(names), sorted(re.findall(r'^@tab\("(.*?)"\)$', src, re.M)))      # every tab has its page, and the other way round
 
     def test_crafting_gold_shows_as_gold_silver_copper_and_stays_numeric(self):
         # v0.7.65 pilot: the text on screen is 12g 05s 06c, the cell underneath is still a number (so the column sorts by value)

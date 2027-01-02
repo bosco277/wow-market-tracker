@@ -144,11 +144,12 @@ copies match. Most jobs are **report-only unless `save = yes`**, and the report 
 
 | File | What it does |
 |---|---|
-| `app.py` | Streamlit app. Tabs: **Market, Buy targets, Flips, House flips, Crafting, Disenchant, Watch list, Forecasts, Confidence**. Ruleset → House picker; state kept in the page address. |
+| `app.py` | Streamlit app. Tabs: **Right now, Market, Buy targets, Flips, House flips, Crafting, Disenchant, Watch list, Forecasts, Confidence** (v0.7.89: only the open one is worked out). Ruleset → House picker; state kept in the page address. |
 | `lib.py` | Front-end helpers: `freshness`, `buy_view`, `gsc` / `gsc_cell` (gold as 12g 05s 06c), ... **Do not delete.** The app crashed when it was removed once. |
 | `forever_lib.py` | Picker helpers, `apply_now`, reading daily files, `scrub` |
 | `houseflip.py` | House flips: buy on neutral, resell on faction (or reverse with bigger margins / high velocity), fees, footnote, Auctionator list format |
 | `craft.py` | Crafting engine: recipe book, per-day costs, the `Planner` buy-or-craft tree (loop-safe, cooldowns, Dinkelbach for gold/hour), `NowBook` (buying up the live listings), `suggest_batch`, vendor list, breakdown |
+| `rightnow.py` | The Right now tab: this hour's best buys and crafts |
 | `watch.py` | Watch lists (items / recipes per house) in the page address: `wi`, `wr` |
 | `engine/forever.py` | Loading snapshots (pack-aware), retries, scrubbing |
 | `engine/foreverpack.py` | Copy-only ledger packs (round-trip check before storing, sha256 read-back after) |
