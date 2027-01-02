@@ -194,22 +194,22 @@ def load_craft_inputs(n_days: int = CR.DAYS + 3) -> dict:
         return e.partial
 
 
-def recipe_book_for(cin: dict, house: int, seasonal: bool):
-    """(recipes, their reagents, how many were left out): without the Season of Discovery recipes whose item was never seen listed, unless `seasonal` (v0.7.89)."""
+def recipe_book_for(cin: dict, house: int):
+    """(recipes, their reagents, how many were left out): Forever's recipes only, without Season of Discovery's (v0.7.90)."""
     seen = set()
     for t in (cin["daily"], load("gear_daily", house), load("book_now", house), load("gear_now", house), load("de_now", house)):
         seen |= set(t["item_id"].dropna().astype(int)) if "item_id" in t.columns else set()
-    out = CR.seasonal_unseen(cin["recipes"], seen)
-    recipes = cin["recipes"] if seasonal or out.empty else cin["recipes"].drop(out.index)
+    out = CR.not_in_forever(cin["recipes"], seen)
+    recipes = cin["recipes"] if out.empty else cin["recipes"].drop(out.index)
     return (*CR.recipe_book(recipes, cin["reagents"]), len(out))
 
 
 @st.cache_data(ttl=900, show_spinner="Working out every recipe...")
-def craft_table_for(house: int, cut: float, vadd: tuple, vdrop: tuple, mine: tuple, mode: str, batch: int, cap, de_args: tuple, seasonal: bool, data: tuple) -> pd.DataFrame:
+def craft_table_for(house: int, cut: float, vadd: tuple, vdrop: tuple, mine: tuple, mode: str, batch: int, cap, de_args: tuple, data: tuple) -> pd.DataFrame:
     """The Crafting table for one house and one set of choices (cached: the buy-or-craft tree over every recipe takes a few seconds). `data` = what the tables hold right now (craft_stamp): new
     prices, or a table that failed to load and is back, give a new result at once."""
     cin = load_craft_inputs()
-    cbook, cregs = recipe_book_for(cin, house, seasonal)[:2]
+    cbook, cregs = recipe_book_for(cin, house)[:2]
     hist, days = CR.history(cin["daily"], house)
     hist = CR.with_gear(hist, days, load("gear_daily", house))
     return CR.craft_table(cbook, cregs, cin["items"], hist, days, CR.book_with_gear(load("book_now", house), load("gear_now", house)), cut, CR.vendor_items(cin["items"], vadd, vdrop), cin["times"],
@@ -876,8 +876,7 @@ def crafting() -> types.SimpleNamespace:
     if _CRAFTING:
         return _CRAFTING[0]
     c = types.SimpleNamespace(cin=load_craft_inputs())
-    c.seasonal = bool(setting("craft_seasonal", False))
-    c.book, c.regs, c.left_out = recipe_book_for(c.cin, HOUSE, c.seasonal)
+    c.book, c.regs, c.left_out = recipe_book_for(c.cin, HOUSE)
     c.profs = sorted(p for p in c.book["profession"].dropna().unique().tolist() if p) if len(c.book) else []
     c.mine_default = [p for p in CR.parse_names(st.query_params.get("prof", "")) if p in c.profs]
     c.mine = [p for p in setting("craft_mine", c.mine_default) if p in c.profs]
@@ -894,7 +893,7 @@ def crafting() -> types.SimpleNamespace:
     c.hist = CR.with_gear(c.hist, c.days, load("gear_daily", HOUSE))
     c.book_now = load("book_now", HOUSE)
     c.book_all = CR.book_with_gear(c.book_now, load("gear_now", HOUSE))
-    c.ct = craft_table_for(HOUSE, CUT, tuple(c.vadd), tuple(c.vdrop), tuple(c.mine), c.mode, c.batch, c.cap, c.de_args, c.seasonal, craft_stamp(c.cin, HOUSE)) if len(c.book) else pd.DataFrame()
+    c.ct = craft_table_for(HOUSE, CUT, tuple(c.vadd), tuple(c.vdrop), tuple(c.mine), c.mode, c.batch, c.cap, c.de_args, craft_stamp(c.cin, HOUSE)) if len(c.book) else pd.DataFrame()
     _CRAFTING.append(c)
     return c
 
@@ -980,8 +979,8 @@ def draw_craft():
         only_mine = t3.checkbox("Only recipes I can craft", value=False, key="craft_only_mine", help="Uses 'My professions'.")
         hide_losers = t3.checkbox("Hide recipes that lose money", value=False, key="craft_hide_losers")
         with st.expander("Settings: disenchanting, vendor reagents, buy or craft, batch size"):
-            st.checkbox(f"Show Season of Discovery recipes ({c.left_out:,})", value=False, key="craft_seasonal",
-                        help="They come with Blizzard's recipe data, but what they make was never seen on these auction houses, so they are most likely not in Forever.")
+            if c.left_out:
+                st.caption(f"Only recipes of WoW Forever. Blizzard's data also holds {c.left_out:,} recipes from Season of Discovery; none has ever turned up in Forever, so they are left out.")
             st.checkbox("I can disenchant", value=de_args[0] if "craft_de" not in st.session_state else False, key="craft_de",
                         help="Disenchanting then competes with the auction house and the vendor as the best way to sell a craft. 'Disenchant profit' is shown either way. Saved in the page address.")
             v1, v2 = st.columns(2)

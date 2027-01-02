@@ -1,0 +1,54 @@
+2026-12-03 2026-12-31 12 houses
+checks 90320 held 0.332
+today's label:
+          mean   size
+old                 
+Low     0.211  50069
+Medium  0.483  40251
+               mean          size      
+half        earlier later earlier later
+bin                                    
+(0.0, 0.2]     0.17  0.16    2522  6346
+(0.2, 0.35]    0.27  0.27    2600  6378
+(0.35, 0.5]    0.45  0.43    3356  4116
+(0.5, 0.65]    0.61  0.57     845  1818
+(0.65, 0.8]    0.84  0.79     677  2185
+new label, how often the next 3 days held:
+          mean           size         
+half   earlier later  earlier    later
+new                                   
+High       NaN  0.80      NaN   2862.0
+Low       0.24  0.23  13584.0  21557.0
+Medium    0.54  0.50   7242.0   8281.0
+share of items by label over time (house 110):
+new         High   Low  Medium
+t                             
+2026-12-06  0.00  1.00    0.00
+2026-12-09  0.00  1.00    0.00
+2026-12-12  0.00  1.00    0.00
+2026-12-15  0.00  0.61    0.39
+2026-12-18  0.00  0.50    0.50
+2026-12-21  0.10  0.61    0.29
+2026-12-24  0.18  0.53    0.29
+2026-12-27  0.15  0.46    0.39
+latest, all houses:
+ new    High  Low  Medium
+house                   
+110     193  587     490
+111     202  548     518
+113     148  620     488
+114     191  604     480
+116      26  670     183
+117      45  708     188
+119      66  703     269
+120      34  698     204
+121       1  136      15
+123      39  724     275
+124      46  726     236
+125       1  163      16
+new     High   Low  Medium
+old                       
+Low      108  5188    1296
+Medium   884  1699    2066
+typical miss by label: sales {'High': 1.17, 'Low': 1.52, 'Medium': 1.28} price {'High': 1.044, 'Low': 1.24, 'Medium': 1.095}
+today's label on the same checks (3 or more before): {'Low': 0.22, 'Medium': 0.5}
