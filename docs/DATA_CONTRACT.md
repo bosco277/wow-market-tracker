@@ -1408,3 +1408,17 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   - ONE WATCH LIST: the Market tab's box is the Watch list tab's list (wi, per house). The old address value watch=1,2,3 is moved to the open house's list once and dropped.
   - Watched gear shows its prices and sales (gear_daily, gear_now); it has no Buy target, so no stock-up price.
   - Every time on the page is US Eastern, the item charts included.
+- v0.7.89 (Jan 2 2027) RIGHT NOW TAB, ONLY THE OPEN TAB IS WORKED OUT. No stored table changes.
+  - New first tab "Right now" (rightnow.py): at most 10 rows each of buy, craft, disenchant for this hour.
+    - Buy: at or under 'great', 0.5s to 1g a unit, worth = lower of med7_g and yesterday's price_day, after the cut; 15%+ to gain; not more than 50% under the median; units at most a quarter of daily_est.
+      Test: analysis/2027-01-02-buy-now (71 to 81% of a top-10 list made money after 3 days; 1g and up not reliable, so left out).
+    - Craft: profit_real > 0, sold_day >= 1 (or a vendor), batch = what still adds profit at sells_real, at most a quarter of a day's sales, 1 with a cooldown. Disenchant: the Disenchant tab at 15%.
+  - Tabs are functions (@tab) drawn by draw_tabs(): with a Streamlit that has st.tabs(on_change=...) only the open one runs and it is kept in the page address (tab=...); older versions draw all, as before.
+    hold() keeps the widget values of closed tabs. crafting() works the Crafting table and its settings out once per run for every tab that needs them. A new tab needs a TABS entry, a @tab function and, when
+    it has settings, its key prefix in TAB_KEYS.
+  - A house's tables are fetched at the same time (_paths). Measured on real data: first page with nothing stored 28 s before, 13 s now; a click 2 to 4 s before, 0.2 to 1.3 s now.
+  - SEASON OF DISCOVERY: 274 recipes of that category come with Blizzard's recipe data; one of them makes an item ever listed in houses 110, 111, 113, 116, 119 in six weeks. The others are left out of every
+    table unless "Show Season of Discovery recipes" is ticked (craft.seasonal_unseen). Judgment call: not proven that they cannot be made.
+  - Buy targets: "Price now", "At target now" and a box for only those. Crafting and Buy targets: settings and filters folded, the explanation under the table.
+  - Flips replayed on Forever (analysis/2027-01-02-flips): the track-record columns show that result (lib.FLIP_RECORD) until a house has a replay of its own; candidates with relist price at or under the
+    usual price come first.

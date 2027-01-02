@@ -5,3 +5,7 @@ backgroundColor = "#F2EDE4"
 secondaryBackgroundColor = "#ffffff"
 textColor = "#2B4C59"
 font = "sans serif"
+
+[global]
+# the app gives a tab's widgets their values back when the tab is opened again (v0.7.89)
+disableWidgetStateDuplicationWarning = true

@@ -1,0 +1,18 @@
+                group     n  reached_4h  reached_12h  median_hours  median_floor_ratio_4h  undercut_risk
+0         all shelves  5595        0.10         0.20           3.0                   0.42           0.59
+1  verdict: candidate   732        0.37         0.57           2.0                   0.76           0.55
+2       verdict: weak   645        0.14         0.28           4.0                   0.62           0.54
+3         verdict: no  4218        0.04         0.11           4.0                   0.31           0.60
+110 candidates                                    732 | relist price seen within a day 69% | of the profit shown: 24% if sold whenever that price was seen, -17% at the next day's price
+110   relist price at or under the usual price    278 | relist price seen within a day 78% | of the profit shown: 52% if sold whenever that price was seen, -2% at the next day's price
+110   relist price above it                       454 | relist price seen within a day 63% | of the profit shown: 3% if sold whenever that price was seen, -28% at the next day's price
+110 weak                                          645 | relist price seen within a day 43% | of the profit shown: -7% if sold whenever that price was seen, -20% at the next day's price
+                group     n  reached_4h  reached_12h  median_hours  median_floor_ratio_4h  undercut_risk
+0         all shelves  4961        0.10         0.21           3.0                   0.42           0.57
+1  verdict: candidate   749        0.36         0.59           2.0                   0.76           0.55
+2       verdict: weak   569        0.15         0.31           4.0                   0.65           0.57
+3         verdict: no  3643        0.04         0.11           4.0                   0.23           0.58
+113 candidates                                    748 | relist price seen within a day 72% | of the profit shown: 24% if sold whenever that price was seen, -23% at the next day's price
+113   relist price at or under the usual price    279 | relist price seen within a day 79% | of the profit shown: 51% if sold whenever that price was seen, 16% at the next day's price
+113   relist price above it                       469 | relist price seen within a day 67% | of the profit shown: 21% if sold whenever that price was seen, -27% at the next day's price
+113 weak                                          569 | relist price seen within a day 44% | of the profit shown: 10% if sold whenever that price was seen, -22% at the next day's price

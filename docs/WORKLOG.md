@@ -2,6 +2,42 @@
 
 Newest entry first. Each entry starts with what waits for the owner.
 
+## Jan 2 2027 (overnight: realistic profits, bug fixes, a Right now page)
+
+**Waiting for the owner**
+1. Three pull requests, in this order, each built on the one before: `claude/realistic-profits` (v0.7.87), `claude/app-bug-fixes` (v0.7.88), `claude/right-now-page` (v0.7.89). Merging only the last one brings in all three.
+2. Can any "Season of Discovery" recipe be made on Forever? They are now hidden on Crafting (a box in its settings shows them).
+3. Backblaze: the "100% of daily storage" mail is about the old retail files, which are still stored and count every day. Delete some, raise the cap, or ignore the mail. Nothing was deleted.
+4. Should the Confidence tab stay? It rates data quality from the retail days and can never show "High" on Forever. Nothing was changed.
+5. Still open, no rush: crystals per epic; whether Devilcore Gauntlets and Girdle of Arcane Insight can be disenchanted; "either way" to "lean: buy now" for 7 days ahead at 50 to 70%; the Cloudflare timers for
+   "Daily Data Compaction" and "Daily chain" can go (keep "Hourly Auction Extractor" and "Forever derive").
+
+**What the review of Jan 1 found**
+- The best crafts looked better than they were: by typical profit they kept 56 to 70% of it after three days.
+- A failed download was shown as "no data" for 10 to 15 minutes. Two watch lists and two different "Sold/day" numbers. Watched gear was blank. Some times were UTC.
+- Every click worked out all nine tabs (2 to 4 s), and the Crafting table started two screens down. Buy targets never said what was at its target now.
+- The Flips tab's track-record columns were always empty.
+
+**Built**
+- v0.7.87: "Realistic profit" orders the Crafting tab (`analysis/2027-01-02-realistic-profit`).
+- v0.7.88: the fixes for the second point above.
+- v0.7.89: the "Right now" tab, faster pages, tidier Crafting and Buy targets, and the two tests below.
+
+**Tested**
+- Buying what is at its weekly low (`analysis/2027-01-02-buy-now`): under 1g a unit 71 to 81% of a top-10 list made money after three days; at 1g and up not reliable.
+- Flips (`analysis/2027-01-02-flips`): 7 in 10 candidates saw their relist price within a day, but made a quarter of the profit shown at best.
+- Season of Discovery recipes: 273 of 274 make something never seen listed. Two of them were at the top of the first version of the craft list.
+
+**Judgment calls**
+- Realistic profit uses the lowest day of the last week. Items with no sale on a typical day rank lower for everything, not only gear. The profit filter uses realistic profit.
+- "Sold/day" is the Market tab's best estimate everywhere (ordinary crafts go up by about half).
+- "Right now" is the first tab. It never suggests buying or making more than a quarter of a day's sales.
+- Flips' order changed a little: candidates you relist at or under the usual price come first.
+
+**Runs**
+- None started. The hourly jobs up to 11:32 PM Eastern on Jan 1 all succeeded. The tests read the stored data with the owner's read-only key; nothing in the dataset was changed.
+- Pull requests 12 and 13 (v0.7.85, v0.7.86) were merged on Jan 1 at the owner's word.
+
 ## Jan 1 2027 (daytime: everything merged and switched on)
 
 **Waiting for the owner**

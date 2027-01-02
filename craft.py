@@ -85,6 +85,16 @@ def parse_names(text) -> List[str]:
 
 # ------------------------------------------------------------------ inputs
 
+SEASONAL = "SEASON OF DISCOVERY"      # a recipe category of another game version: of its 274 recipes, one made an item ever listed in five houses in six weeks (v0.7.89)
+
+
+def seasonal_unseen(recipes: pd.DataFrame, listed: Iterable[int]) -> pd.DataFrame:
+    """The Season of Discovery recipes whose crafted item is not in `listed` (the items ever seen on the auction houses): most likely not in Forever at all."""
+    if recipes is None or recipes.empty or not {"category", "crafted_item_id"} <= set(recipes.columns):
+        return pd.DataFrame(columns=getattr(recipes, "columns", []))
+    return recipes[(recipes["category"].astype(str).str.strip().str.upper() == SEASONAL) & recipes["crafted_item_id"].notna() & ~_num(recipes["crafted_item_id"]).isin(set(listed))]
+
+
 def recipe_book(recipes: pd.DataFrame, reagents: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """(recipes, reagents) ready to price. Recipes: recipe_id, recipe, profession, crafted_item_id, crafted_item, qty (the average of the crafted quantity's min and max,
     1 when the data has none), qty_missing (a reagent without a usable amount: the recipe cannot be priced). Placeholder professions and recipes that make no item are dropped,
