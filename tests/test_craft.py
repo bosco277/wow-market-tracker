@@ -325,6 +325,22 @@ class TestCraftTable(unittest.TestCase):
         self.assertAlmostEqual(t.loc[10, "sold_day"], 40)
 
 
+class TestSales(unittest.TestCase):
+    def test_the_market_estimate_counts_for_everything_but_gear(self):
+        items, recipes, reagents, daily, book_now = world()
+        book, regs = C.recipe_book(recipes, reagents)
+        hist, days = C.history(daily, 110)
+        t = C.craft_table(book, regs, items, C.with_gear(hist, days, gear()[0]), days, book_now, CUT, sales=pd.Series({2: 60.0, 4: 999.0})).set_index("recipe_id")
+        self.assertEqual((t.at[10, "sold_day"], t.at[13, "sold_day"], t.at[11, "sold_day"]), (60.0, 2000.0, 8.0))
+
+    def test_no_price_history_at_all(self):
+        items, recipes, reagents, daily, book_now = world()
+        book, regs = C.recipe_book(recipes, reagents)
+        hist, days = C.history(daily.iloc[:0], 110)
+        t = C.craft_table(book, regs, items, C.with_gear(hist, days, gear()[0]), days, book_now, CUT, de=C.disenchanting(items, True))
+        self.assertTrue(len(t) and t["profit_typ"].isna().all())
+
+
 class TestRealisticProfit(unittest.TestCase):
     """v0.7.87: the sale at the week's lowest daily price (or now, when lower), the reagents at today's cost; the table is ordered by it."""
 

@@ -1398,3 +1398,13 @@ Third `api_probe` log (Nov 3, 2026, afternoon ET): no change in what Blizzard se
   ranked() sorts by profit_real (gph_real in gold-per-hour mode), and "0 sold on a typical day comes after what sells" now holds for every auction house sale, not only gear.
   Why: bought on the day shown and sold later, the 50 best crafts by typical profit kept 66 to 81% of it after a day and 56 to 70% after three (22 days, 4 faction houses); by profit_real 98 to 101% and 88 to 89%
   for about the same gold. Typical profit, batch and every stored table are unchanged. The profit filter and "Hide recipes that lose money" use profit_real.
+- v0.7.88 (Jan 2 2027) FIXES FROM THE REVIEW OF JAN 1. No stored table changes.
+  - Failed loads: a file that does not exist is an empty table, as before; a file that cannot be fetched is tried twice, named in a warning at the top of the page and never kept, so the next click asks again
+    (app.py: FAILED, forever_lib.fetch_again / is_missing). Before, a failed download counted as "no data" for 10 to 15 minutes without a word; without gear history the Crafting tab showed 275 profitable
+    recipes instead of 794. The Crafting result is also recomputed as soon as one of its tables changes (craft_stamp).
+  - No price history at all: craft_table no longer stops with "cannot convert float NaN to integer".
+  - ONE SOLD/DAY: craft_table(sales=...) takes the Market table's best estimate (daily_est) for everything that is not gear, so Market, Buy targets, Crafting and Watch list show the same number. On Crafting
+    ordinary items go up by about half (middle 1.50 to 1.62 in houses 110, 113, 119, 116), and "Days to sell" falls with it. Gear, profits and suggested batches are unchanged.
+  - ONE WATCH LIST: the Market tab's box is the Watch list tab's list (wi, per house). The old address value watch=1,2,3 is moved to the open house's list once and dropped.
+  - Watched gear shows its prices and sales (gear_daily, gear_now); it has no Buy target, so no stock-up price.
+  - Every time on the page is US Eastern, the item charts included.

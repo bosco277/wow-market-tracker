@@ -61,34 +61,58 @@ def _stretch() -> dict:
 WIDE = _stretch()
 
 
+# v0.7.88: what could not be loaded in this run. A file that does not exist is an empty table, as before; a file that could not be fetched is tried again, reported at the top of the page and never kept:
+# the next click asks for it again (before, a failed download counted as "no data" for 10 to 15 minutes, without a word)
+FAILED = []
+
+
 @st.cache_data(ttl=600, show_spinner="Loading tables...")
-def load(name: str, house: int) -> pd.DataFrame:
-    """One table of one house: engine/h<house>/<name>.parquet in the Forever dataset."""
-    local = os.environ.get("DERIVED_DIR")
-    try:
+def _load(name: str, house: int) -> pd.DataFrame:
+    def get():
+        local = os.environ.get("DERIVED_DIR")
         if local:
             return pd.read_parquet(os.path.join(local, f"h{int(house)}", f"{name}.parquet"))
         from huggingface_hub import hf_hub_download
-        path = hf_hub_download(HF_REPO, f"engine/h{int(house)}/{name}.parquet", repo_type="dataset", token=_secret("HF_TOKEN"))
-        return pd.read_parquet(path)
-    except Exception:
+        return pd.read_parquet(hf_hub_download(HF_REPO, f"engine/h{int(house)}/{name}.parquet", repo_type="dataset", token=_secret("HF_TOKEN")))
+    t = F.fetch_again(get)
+    return pd.DataFrame() if t is None else t
+
+
+def load(name: str, house: int) -> pd.DataFrame:
+    """One table of one house: engine/h<house>/<name>.parquet in the Forever dataset; empty when it is not there."""
+    try:
+        return _load(name, house)
+    except F.NotLoaded:
+        FAILED.append(TABLE_NAME.get(name, name.replace("_", " ")))
         return pd.DataFrame()
 
 
+TABLE_NAME = {"items": "the market table", "item_hourly": "hourly prices", "book_now": "current listings", "gear_now": "current gear listings", "gear_daily": "gear price history", "de_now": "gear to disenchant",
+              "buy_targets": "buy targets", "buy_calibration": "buy target chances", "buy_when": "the cheapest hours", "buy_meta": "buy target dates", "post_when": "when to post", "now": "the hourly prices update",
+              "forecast_now": "the newest forecast", "forecast_ledger": "the forecast record", "shelves": "flips", "flips": "past buyouts", "calibration": "table dates", "calibration_history": "the confidence record",
+              "backtest_summary": "the flip track record"}
+
+
 @st.cache_data(ttl=600, show_spinner=False)
-def load_houses() -> tuple:
-    """(houses with tables, {house: ruleset / faction / confidence}) from engine/houses.json; every non-empty house, unlabelled, if it is missing."""
-    local = os.environ.get("DERIVED_DIR")
-    data = None
-    try:
+def _load_houses():
+    def get():
+        local = os.environ.get("DERIVED_DIR")
         if local:
-            with open(os.path.join(local, "houses.json"), "rb") as fh:
-                data = fh.read()
+            path = os.path.join(local, "houses.json")
         else:
             from huggingface_hub import hf_hub_download
-            with open(hf_hub_download(HF_REPO, "engine/houses.json", repo_type="dataset", token=_secret("HF_TOKEN")), "rb") as fh:
-                data = fh.read()
-    except Exception:
+            path = hf_hub_download(HF_REPO, "engine/houses.json", repo_type="dataset", token=_secret("HF_TOKEN"))
+        with open(path, "rb") as fh:
+            return fh.read()
+    return F.fetch_again(get)
+
+
+def load_houses() -> tuple:
+    """(houses with tables, {house: ruleset / faction / confidence}) from engine/houses.json; every non-empty house, unlabelled, if it is missing."""
+    try:
+        data = _load_houses()
+    except F.NotLoaded:
+        FAILED.append("the list of auction houses")
         data = None
     built, labels, _ = F.parse_houses_file(data)
     hmap = F.parse_house_map(None)
@@ -97,31 +121,28 @@ def load_houses() -> tuple:
 
 
 @st.cache_data(ttl=900, show_spinner="Loading recipes and price history...")
-def load_craft_inputs(n_days: int = CR.DAYS + 3) -> dict:
-    """{recipes, reagents, items, daily, error} for the Crafting tab: the recipe tables, the item data (names, vendor prices) and the newest stored daily files
-    (all houses in each). Never raises: a problem comes back as a short message with the dataset's name blanked out."""
+def _load_craft_inputs(n_days: int) -> dict:
     out = dict(recipes=pd.DataFrame(), reagents=pd.DataFrame(), items=pd.DataFrame(), times=pd.DataFrame(), daily=F.read_daily([]), error=None)
     local = os.environ.get("DERIVED_DIR")
+    lost = []
+
+    def fetch(key):
+        def get():
+            path = os.path.join(local, key) if local else hf_hub_download(HF_REPO, key, repo_type="dataset", token=token)
+            with open(path, "rb") as fh:
+                return fh.read()
+        try:
+            return F.fetch_again(get)
+        except F.NotLoaded:
+            lost.append("some days of price history" if key.startswith(F.DAILY_DIR) else CRAFT_NAME.get(key, "a crafting table"))
+            return None
     try:
         if local:
-            def fetch(key):
-                path = os.path.join(local, key)
-                if not os.path.exists(path):
-                    return None
-                with open(path, "rb") as fh:
-                    return fh.read()
             folder = os.path.join(local, F.DAILY_DIR)
             keys = sorted(f"{F.DAILY_DIR}/{k}" for k in (os.listdir(folder) if os.path.isdir(folder) else []) if F.day_of_key(k))[-n_days:]
         else:
             from huggingface_hub import HfApi, hf_hub_download
             token = _secret("HF_TOKEN")
-
-            def fetch(key):
-                try:
-                    with open(hf_hub_download(HF_REPO, key, repo_type="dataset", token=token), "rb") as fh:
-                        return fh.read()
-                except Exception:
-                    return None
             tree = HfApi(token=token).list_repo_tree(HF_REPO, path_in_repo=F.DAILY_DIR, repo_type="dataset")
             keys = sorted(e.path for e in tree if F.day_of_key(getattr(e, "path", "")))[-n_days:]
         from concurrent.futures import ThreadPoolExecutor
@@ -132,18 +153,52 @@ def load_craft_inputs(n_days: int = CR.DAYS + 3) -> dict:
             out[name] = CR.read_table(fetch(key))
     except Exception as e:
         out["error"] = F.scrub(f"{type(e).__name__}: {e}", HF_REPO)[:300]
+    if lost or out["error"]:
+        raise F.NotLoaded("; ".join(sorted(set(lost))) or "the crafting tables", out)          # not kept: the next click tries again
     return out
 
 
+CRAFT_NAME = {CR.RECIPES_KEY: "recipes", CR.REAGENTS_KEY: "reagents", CR.ITEMS_KEY: "item names and vendor prices", CR.TIMES_KEY: "craft times"}
+
+
+def load_craft_inputs(n_days: int = CR.DAYS + 3) -> dict:
+    """{recipes, reagents, items, daily, error} for the Crafting tab: the recipe tables, the item data (names, vendor prices) and the newest stored daily files
+    (all houses in each). Never raises: a problem comes back as a short message with the dataset's name blanked out, and what did load is used."""
+    try:
+        return _load_craft_inputs(n_days)
+    except F.NotLoaded as e:
+        FAILED.append(str(e))
+        return e.partial
+
+
 @st.cache_data(ttl=900, show_spinner="Working out every recipe...")
-def craft_table_for(house: int, cut: float, vadd: tuple, vdrop: tuple, mine: tuple, mode: str, batch: int, cap, de_args: tuple = (0.0, False, False)) -> pd.DataFrame:
-    """The Crafting table for one house and one set of choices (cached: the buy-or-craft tree over every recipe takes a few seconds)."""
+def craft_table_for(house: int, cut: float, vadd: tuple, vdrop: tuple, mine: tuple, mode: str, batch: int, cap, de_args: tuple, data: tuple) -> pd.DataFrame:
+    """The Crafting table for one house and one set of choices (cached: the buy-or-craft tree over every recipe takes a few seconds). `data` = what the tables hold right now (craft_stamp): new
+    prices, or a table that failed to load and is back, give a new result at once."""
     cin = load_craft_inputs()
     cbook, cregs = CR.recipe_book(cin["recipes"], cin["reagents"])
     hist, days = CR.history(cin["daily"], house)
     hist = CR.with_gear(hist, days, load("gear_daily", house))
     return CR.craft_table(cbook, cregs, cin["items"], hist, days, CR.book_with_gear(load("book_now", house), load("gear_now", house)), cut, CR.vendor_items(cin["items"], vadd, vdrop), cin["times"],
-                          mine, mode, batch, cap, CR.disenchanting(cin["items"], *de_args))
+                          mine, mode, batch, cap, CR.disenchanting(cin["items"], *de_args), market_sales(items))
+
+
+def craft_stamp(cin: dict, house: int) -> tuple:
+    """Changes whenever a table behind the Crafting tab does."""
+    d = cin["daily"]
+    out = [len(cin["recipes"]), len(cin["reagents"]), len(cin["items"]), len(cin["times"]), len(d), str(d["day"].max()) if len(d) else ""]
+    for name in ("gear_daily", "gear_now", "book_now"):
+        t = load(name, house)
+        out += [len(t), str(t["ts"].max()) if "ts" in t.columns else ""]
+    return tuple(out) + (len(items), str(NOW_TS))
+
+
+def market_sales(table: pd.DataFrame):
+    """{item id: units sold a day}, the Market table's best estimate: the one Sold/day every tab shows for everything that is not gear (v0.7.88)."""
+    if table.empty or "daily_est" not in table.columns:
+        return None
+    t = table.drop_duplicates("item_id")
+    return pd.Series(t["daily_est"].to_numpy(dtype="float64"), index=t["item_id"].astype(int).to_numpy())
 
 
 # ---------------------------------------------------------------- Ruleset, then auction house (kept in the page address: ?ruleset=pvp&house=110)
@@ -186,12 +241,24 @@ buy_targets, buy_cal, buy_when, buy_meta = (load(n, HOUSE) for n in ("buy_target
 post_when = load("post_when", HOUSE)          # v0.7.72: when to post, per item (written by the daily buy step)
 # v0.7.72: the watch lists (items and recipes, per house) live in the page address, so each person's bookmark holds their own
 WATCH = {"item": WL.parse(st.query_params.get(WL.PARAM_ITEMS, "")), "recipe": WL.parse(st.query_params.get(WL.PARAM_RECIPES, ""))}
+SALES = market_sales(items)
 
 
 def watch_save(kind: str, lists: dict):
     WATCH[kind] = lists
     try:
         st.query_params[WL.PARAM_ITEMS if kind == "item" else WL.PARAM_RECIPES] = WL.dump(lists)
+    except Exception:
+        pass
+
+
+# v0.7.88: one item list. The Market tab used to keep its own (watch=1,2,3 in the address); an old bookmark's items move to this house's list once
+if "watch" in st.query_params:
+    for _i in lib.parse_ids(st.query_params.get("watch", "")):
+        WATCH["item"] = WL.toggle(WATCH["item"], HOUSE, _i, True)
+    watch_save("item", WATCH["item"])
+    try:
+        del st.query_params["watch"]
     except Exception:
         pass
 
@@ -231,15 +298,27 @@ if hist.empty:
 
 st.title("WoW Market Desk · WoW Forever")
 hrs, state = lib.freshness(cal, fresh_hours=26.0, stale_hours=36.0)   # a full derive runs once a day (Cloudflare, 12:40 UTC), quick runs hourly if switched on
+NOTICE = st.container()                                       # what could not be loaded, filled in at the end of the run
+
+
+def report_failures():
+    if FAILED:
+        with NOTICE:
+            st.warning(f"Could not load: {', '.join(dict.fromkeys(FAILED))}. What depends on it is missing or incomplete below. Reload the page to try again; if it stays, the data store may be down.")
+
+
+if items.empty and FAILED:
+    report_failures()
+    st.stop()
 if items.empty:
     st.error(f"No tables for house {HOUSE} yet. Run the 'Forever derive' workflow with save = yes (GitHub > Actions). If it has run, the app's HF_TOKEN secret "
              "may not be able to read the Forever dataset (Streamlit: Manage app > Settings > Secrets).")
     st.stop()
 ver = items["engine_version"].iloc[0] if "engine_version" in items else "?"
-st.caption(f"House {F.picker_label(HOUSE, HMAP)} ({F.RULESET_NAME.get(RULESET, RULESET)}). Tables {state}: built from snapshots up to {pd.Timestamp(cal['data_last_ts'].max()):%a %b %d %H:%M} UTC "
+st.caption(f"House {F.picker_label(HOUSE, HMAP)} ({F.RULESET_NAME.get(RULESET, RULESET)}). Tables {state}: built from snapshots up to {lib.et_text(cal['data_last_ts'].max())} "
            f"({hrs:.1f} h ago) | engine {ver} | ranges are low - best - high; labels say how much to trust them")
 if NOW_TS is not None:
-    st.caption(f"Lowest prices, units listed and the House flips order book are from the hourly refresh, as of {pd.Timestamp(NOW_TS):%a %b %d %H:%M} UTC. "
+    st.caption(f"Lowest prices, units listed and the House flips order book are from the hourly refresh, as of {lib.et_text(NOW_TS)}. "
                "Sales per day, typical ranges, confidence and the charts come from the derive build above.")
 
 
@@ -369,33 +448,34 @@ def item_detail(pick: int, key: str):
         if fc_method not in methods:
             fc_method = methods[0]
     fig = go.Figure()
+    when = lib.to_et(h["ts"])                          # the stored times are UTC; the charts show US Eastern
     # Constant lines are drawn as traces (not hline / hrect) so hovering anywhere shows their numbers, same for every point.
     g = lambda v: f"{v:,.4f}g"
-    fig.add_trace(go.Scatter(x=h["ts"], y=[r["band_p90"]] * len(h), line=dict(width=0), name="typical high (p90)",
+    fig.add_trace(go.Scatter(x=when, y=[r["band_p90"]] * len(h), line=dict(width=0), name="typical high (p90)",
                              hovertemplate="%{y:,.4f}g", showlegend=False))
-    fig.add_trace(go.Scatter(x=h["ts"], y=[r["band_p10"]] * len(h), line=dict(width=0), fill="tonexty", fillcolor="rgba(43,76,89,0.12)",
+    fig.add_trace(go.Scatter(x=when, y=[r["band_p10"]] * len(h), line=dict(width=0), fill="tonexty", fillcolor="rgba(43,76,89,0.12)",
                              name=f"typical band (p10 {g(r['band_p10'])} - p90 {g(r['band_p90'])})", hovertemplate="%{y:,.4f}g"))
-    fig.add_trace(go.Scatter(x=h["ts"], y=h["floor_gold"], name="lowest price", line=dict(color="#2B4C59"), hovertemplate="%{y:,.4f}g"))
+    fig.add_trace(go.Scatter(x=when, y=h["floor_gold"], name="lowest price", line=dict(color="#2B4C59"), hovertemplate="%{y:,.4f}g"))
     sp = h.loc[lib.flag_mask(h, "spike")]
-    fig.add_trace(go.Scatter(x=sp["ts"], y=sp["floor_gold"], mode="markers", name="price spike", marker=dict(color="#B5483A", size=8),
+    fig.add_trace(go.Scatter(x=lib.to_et(sp["ts"]), y=sp["floor_gold"], mode="markers", name="price spike", marker=dict(color="#B5483A", size=8),
                              hovertemplate="%{y:,.4f}g"))
     bl = h.loc[lib.flag_mask(h, "blip")]
-    fig.add_trace(go.Scatter(x=bl["ts"], y=bl["floor_gold"], mode="markers", name="listing blip (likely API)",
+    fig.add_trace(go.Scatter(x=lib.to_et(bl["ts"]), y=bl["floor_gold"], mode="markers", name="listing blip (likely API)",
                              marker=dict(color="#C28A1B", symbol="x", size=8), hovertemplate="%{y:,.4f}g"))
     for col, nm, first in (("wall_low_gold", "wall low", True), ("wall_high_gold", "wall high", False)):
         if col in r and r[col] == r[col]:
-            fig.add_trace(go.Scatter(x=h["ts"], y=[r[col]] * len(h), name="price wall (low / high)", legendgroup="wall", showlegend=first,
+            fig.add_trace(go.Scatter(x=when, y=[r[col]] * len(h), name="price wall (low / high)", legendgroup="wall", showlegend=first,
                                      line=dict(dash="dot", color="#8A9BA3"), hovertemplate=nm + " %{y:,.4f}g"))
     fc = newest if fc_method == "now" else lib.item_forecast(ledger, pick, fc_method) if fc_method else pd.DataFrame()
     dp = lib.item_daily_points(ledger, pick)
     if len(dp):                                      # the record goes back 90 days, the hourly line about 4: older diamonds would squeeze the chart
         dp = dp[dp["day"] >= f"{h['ts'].min() - pd.Timedelta(days=7):%Y-%m-%d}"]
     if len(dp):
-        fig.add_trace(go.Scatter(x=[lib.day_to_utc(d) for d in dp["day"]], y=dp["price"], mode="markers", name="daily price (median of the day)",
+        fig.add_trace(go.Scatter(x=[lib.to_et(lib.day_to_utc(d)) for d in dp["day"]], y=dp["price"], mode="markers", name="daily price (median of the day)",
                                  marker=dict(color="#1B2A33", symbol="diamond", size=9), hovertemplate="%{y:,.4f}g"))
     if len(fc) and fc["origin"].iloc[0] == fc["origin"].iloc[0]:
         o, made = float(fc["origin"].iloc[0]), fc["made_day"].iloc[0]
-        X = [fc["made_at"].iloc[0]] + list(fc["x"]) if fc_method == "now" else [lib.day_to_utc(made)] + [lib.day_to_utc(d) for d in fc["target_day"]]
+        X = lib.to_et([fc["made_at"].iloc[0]] + list(fc["x"]) if fc_method == "now" else [lib.day_to_utc(made)] + [lib.day_to_utc(d) for d in fc["target_day"]])
         for lo, hi, alpha, nm in (("lo80", "hi80", 0.12, "80% range"), ("lo50", "hi50", 0.26, "50% range")):
             fig.add_trace(go.Scatter(x=X + X[::-1], y=[o] + list(fc[hi]) + list(fc[lo])[::-1] + [o], mode="lines", fill="toself", line=dict(width=0),
                                      fillcolor=f"rgba(58,110,165,{alpha})", name=f"forecast {nm}", hoverinfo="skip"))
@@ -404,7 +484,7 @@ def item_detail(pick: int, key: str):
             f"50% range {lib.gsc(r['lo50'])} - {lib.gsc(r['hi50'])}, 80% range {lib.gsc(r['lo80'])} - {lib.gsc(r['hi80'])}" for _, r in fc.iterrows()]
         fig.add_trace(go.Scatter(x=X, y=[o] + list(fc["guess"]), mode="lines+markers", name=f"forecast: {lib.METHOD_NAME.get(fc_method, fc_method)}",
                                  line=dict(color=lib.FORECAST_COLOR, dash="dot"), marker=dict(size=8), text=tips, hovertemplate="%{text}<extra></extra>"))
-    fig.update_layout(title=f"Lowest price per hour (UTC), {len(h)} hours of history", height=420, hovermode="x unified",
+    fig.update_layout(title=f"Lowest price per hour (US Eastern), {len(h)} hours of history", height=420, hovermode="x unified",
                       margin=dict(l=10, r=10, t=40, b=10), yaxis_title="gold",
                       legend=dict(orientation="h", yanchor="top", y=-0.15, xanchor="left", x=0))
     st.plotly_chart(fig, **WIDE, key=f"{key}_price")
@@ -421,6 +501,7 @@ def item_detail(pick: int, key: str):
             st.dataframe(gold_text(past), hide_index=True, **WIDE, column_config=column_config(past))
 
     rb = lib.daily_ribbon(h)
+    rb["ts"] = lib.to_et(rb["ts"])
     fig2 = go.Figure()
     fig2.add_trace(go.Scatter(x=rb["ts"], y=rb["high"], line=dict(width=0), showlegend=False, hoverinfo="skip"))
     fig2.add_trace(go.Scatter(x=rb["ts"], y=rb["low"], fill="tonexty", fillcolor="rgba(43,76,89,0.18)", line=dict(width=0), name="low - high"))
@@ -461,21 +542,21 @@ with tab_market:
     by_label = {v: k for k, v in labels.items()}
     options = sorted(by_label)
 
-    # Watch list: kept in the page address (?watch=1,2,3), so bookmark the page and it comes back.
-    if "watch_sel" not in st.session_state:
-        saved = lib.parse_ids(st.query_params.get("watch", ""))
-        st.session_state["watch_sel"] = [labels[i] for i in saved if i in labels]
+    # The same list as the Watch list tab (v0.7.88): the saved list fills the box, and only a change by hand changes the list
+    wbox = f"watch_box_{HOUSE}"
+
+    def watch_box_changed():
+        picked = [by_label[x] for x in st.session_state.get(wbox) or [] if x in by_label]
+        kept = [i for i in WATCH["item"].get(HOUSE, []) if i in picked or i not in labels]           # watched gear is not in the Market table: it stays
+        watch_save("item", {**WATCH["item"], HOUSE: kept + [i for i in picked if i not in kept]})
+    st.session_state[wbox] = [labels[i] for i in WATCH["item"].get(HOUSE, []) if i in labels]
     c1, c2 = st.columns([3, 3])
-    found = c1.selectbox("Find an item (type part of a name or an ID)", options, index=None, placeholder="e.g. 'saronite' or 'Saron' or 224828",
+    found = c1.selectbox("Find an item (type part of a name or an ID)", options, index=None, placeholder="e.g. 'mooncloth' or 14342",
                          key="find_item")
     with c2:
-        watch_labels = st.multiselect("Watch list (type to add items)", options, key="watch_sel",
-                                      help="Your own list. It is saved in this page's web address: bookmark the page to keep it.")
-    watch_ids = [by_label[x] for x in watch_labels]
-    try:
-        st.query_params["watch"] = ",".join(str(i) for i in watch_ids)
-    except Exception:
-        pass
+        st.multiselect("Watch list (type to add items)", options, key=wbox, on_change=watch_box_changed,
+                       help="The same list as on the Watch list tab, one per house. It is saved in this page's web address: bookmark the page to keep it.")
+    watch_ids = WATCH["item"].get(HOUSE, [])
     c3, c4, c5 = st.columns([1, 3, 1])
     minf = c3.number_input("Min price (gold)", 0.0, 100000.0, 0.0, 0.5)
     conf = c4.multiselect("Confidence", lib.CONF_ORDER, default=lib.CONF_ORDER)
@@ -526,10 +607,8 @@ with tab_buy:
         min_units = d4.number_input("At least this many units near the floor", min_value=0, value=0, step=10, key="buy_min_units")
         bfaction = (HMAP.get(HOUSE) or {}).get("faction")
         bcut = HFL.FEES["neutral_cut"] if bfaction == "neutral" else HFL.FEES["faction_cut"]
-        bsold = items.drop_duplicates("item_id").set_index(items.drop_duplicates("item_id")["item_id"].astype(int))["daily_est"] \
-            if len(items) and "daily_est" in items.columns else None
         view_args = dict(tier=tier_key, price_tiers=price_tiers, groups=groups_sel, query=query, min_depth=min_depth, min_prob=min_prob, prob_days=3, min_units=float(min_units),
-                         cut=bcut, sold_day=bsold)
+                         cut=bcut, sold_day=SALES)
         view = lib.buy_view(bt, max_depth=None if show_extreme else lib.BUY_EXTREME, **view_args)
         hidden = 0 if show_extreme else len(lib.buy_view(bt, max_depth=None, **view_args)) - len(view)
         a1, a2, a3 = st.columns(3)
@@ -660,7 +739,7 @@ with tab_house:
         sell_items = items if sell_house == HOUSE else load_items(sell_house, load("calibration", sell_house))[0]
         names = {int(i): n for i, n in zip(items["item_id"], items["name"]) if n}
         hf = HFL.flip_table(book, sell_items, cut, need, days, names, fast_share, fast_margin)
-        when = pd.Timestamp(book["ts"].max()).strftime("%a %b %d %H:%M") + " UTC" if len(book) and "ts" in book.columns else "unknown"
+        when = lib.et_text(book["ts"].max()) if len(book) and "ts" in book.columns else "unknown"
         st.write(f"Items listed on **{F.picker_label(buy_house, HMAP)}** that can be resold on **{F.picker_label(sell_house, HMAP)}**, biggest profit first. "
                  f"Listings as of {when}. Click a row for the item's charts on your house.")
         if book.empty:
@@ -758,11 +837,11 @@ with tab_craft:
         chist, cdays = CR.history(cin["daily"], HOUSE)
         chist = CR.with_gear(chist, cdays, load("gear_daily", HOUSE))
         cbook_all = CR.book_with_gear(cbook_now, load("gear_now", HOUSE))
-        ct = craft_table_for(HOUSE, ccut, tuple(vadd), tuple(vdrop), tuple(mine), cmode, cbatch, ccap, de_args)
+        ct = craft_table_for(HOUSE, ccut, tuple(vadd), tuple(vdrop), tuple(mine), cmode, cbatch, ccap, de_args, craft_stamp(cin, HOUSE))
         if not cdays:
             st.info("No daily price history for this house yet (the 'Forever daily tables' workflow writes it), so only vendor-only recipes can be priced.")
         else:
-            now_when = pd.Timestamp(cbook_now["ts"].max()).strftime("%a %b %d %H:%M") + " UTC" if len(cbook_now) and "ts" in cbook_now.columns else "unknown"
+            now_when = lib.et_text(cbook_now["ts"].max()) if len(cbook_now) and "ts" in cbook_now.columns else "unknown"
             st.caption("'Realistic profit' = the sale at the lowest daily price of the last week (or the price now, when that is lower), less what the reagents cost now. Prices move before you sell, and "
                        "the crafts that look best are often the ones whose price is briefly high: in our test on December prices the best crafts by typical profit kept 66 to 81% of it a day "
                        "later and 56 to 70% after three days; by realistic profit nearly all of it, and 88%. An item can still fall further.")
@@ -918,7 +997,7 @@ with tab_de:
             st.dataframe(gold_text(ot), hide_index=True, **WIDE, column_config=column_config(ot))
             st.caption("By item level, not the level needed to wear it. Gear the game files mark as not disenchantable (enchanter-made wands, most PvP rewards) is left out everywhere.")
 
-# ---------------------------------------------------------------- Watch list (v0.7.72, Phase 1: kept in the page address; Phase 2 adds saved lists and alerts)
+# ---------------------------------------------------------------- Watch list (v0.7.72: kept in the page address)
 with tab_watch:
     st.write(f"The items and recipes you watch on house {HOUSE}. Tick 'Watch this item' in any item's details (Market, Buy targets, Flips) or 'Watch this recipe' "
              "in a recipe's breakdown on the Crafting tab, or add an item below. Each house has its own list.")
@@ -944,14 +1023,18 @@ with tab_watch:
         if len(wd) and "hours" in wd.columns:
             wd = wd[pd.to_numeric(wd["hours"], errors="coerce").fillna(0) >= CR.MIN_DAY_HOURS]
             wd = wd[wd["day"].astype(str).isin(sorted(wd["day"].astype(str).unique())[-CR.DAYS:])]
-        wsold = items.drop_duplicates("item_id").set_index(items.drop_duplicates("item_id")["item_id"].astype(int))["daily_est"] \
-            if len(items) and "daily_est" in items.columns else None
+        wsold, wgear = SALES, load("gear_daily", HOUSE)                                             # v0.7.88: gear has its own tables
+        if len(wgear) and len(wd):
+            wgear = wgear[wgear["item_id"].isin(wi) & wgear["day"].astype(str).isin(set(wd["day"].astype(str))) & (pd.to_numeric(wgear["hours"], errors="coerce") >= CR.MIN_DAY_HOURS)]
+            gsold = wgear.groupby("item_id")["sold_high_day"].median()
+            wsold = gsold if wsold is None else gsold.combine_first(wsold)
+            wd = pd.concat([wd[~wd["item_id"].isin(set(wgear["item_id"]))], wgear], ignore_index=True)
         _, wvsell = CR.vendor_prices(cin["items"]) if "cin" in dir() else (None, None)
-        wv = WL.items_view(wi, wnames, wd, CR.now_prices(load("book_now", HOUSE)), buy_targets, wsold, post_when, wvsell)
+        wv = WL.items_view(wi, wnames, wd, CR.now_prices(CR.book_with_gear(load("book_now", HOUSE), load("gear_now", HOUSE))), buy_targets, wsold, post_when, wvsell)
         st.dataframe(gold_text(wv.drop(columns=["_id"])), hide_index=True, **WIDE, column_config=column_config(wv.drop(columns=["_id"])))
         st.caption("Typical = the middle of the last week's daily lowest prices; Price now = the lowest listing this hour. Stock-up price = the item's 'great' Buy "
                    "target on this house, with how often it showed up within 3 days; 'Buy now' = it is listed at or under that price now. When to post = the hours "
-                   "its price reliably runs higher (US Eastern), or 'no reliable hour'.")
+                   "its price reliably runs higher (US Eastern), or 'no reliable hour'. Gear has no stock-up price and no hours; its sales are the same estimate as on the Crafting tab.")
         if wv["Buy now"].any():
             auctionator_export(wv[wv["Buy now"]], f"WMD Watch buy now {HOUSE}")
         watch_stop("item", WL.labels(wv["_id"], wv["Item"]))
@@ -971,8 +1054,7 @@ with tab_watch:
                 if gv["Buy now"].any():
                     auctionator_export(gv[gv["Buy now"]].rename(columns={"Reagent": "Item"}), f"WMD Watch reagents {HOUSE}")
             watch_stop("recipe", WL.labels(rv["_id"], rv["Item crafted"]))
-    st.caption("Your lists live in this page's address: bookmark the page to keep them. Sharing the link gives the other person a copy of your lists. "
-               "Phase 2 will save lists per person (with a sign-in) and send price alerts to Discord.")
+    st.caption("Your lists live in this page's address: bookmark the page to keep them. Sharing the link gives the other person a copy of your lists.")
 
 # ---------------------------------------------------------------- Forecasts
 with tab_fc:
@@ -1086,11 +1168,11 @@ with tab_conf:
     fig = go.Figure()
     for tier in lib.CONF_ORDER:
         m = mix[mix["tier"] == tier]
-        fig.add_trace(go.Scatter(x=m["data_last_ts"], y=m["items"], name=tier, stackgroup="one", line=dict(color=lib.CONF_COLOR[tier])))
+        fig.add_trace(go.Scatter(x=lib.to_et(m["data_last_ts"]), y=m["items"], name=tier, stackgroup="one", line=dict(color=lib.CONF_COLOR[tier])))
     fig.update_layout(title="Items by confidence label over time", height=340, margin=dict(l=10, r=10, t=40, b=10))
     a.plotly_chart(fig, **WIDE, key="conf_mix")
     if "median_range_ratio" in hist:
-        fig = go.Figure(go.Scatter(x=hist["data_last_ts"], y=hist["median_range_ratio"], line=dict(color="#2B4C59")))
+        fig = go.Figure(go.Scatter(x=lib.to_et(hist["data_last_ts"]), y=hist["median_range_ratio"], line=dict(color="#2B4C59")))
         fig.update_layout(title="Median range width (high / low sales per day). Smaller = tighter error bars", height=340,
                           margin=dict(l=10, r=10, t=40, b=10))
         b.plotly_chart(fig, **WIDE, key="conf_range")
@@ -1104,3 +1186,4 @@ with tab_conf:
 # ---------------------------------------------------------------- Assumptions (footnote under every tab)
 st.divider()
 st.caption("**Assumptions behind every profit figure on this page.** " + " ".join(HFL.assumptions()))
+report_failures()

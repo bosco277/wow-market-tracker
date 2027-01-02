@@ -60,7 +60,7 @@ def fake_streamlit(selected_row=0, found=None, version="1.51.0", only_for=None, 
     st.cache_data = lambda *a, **k: (lambda f: f)
     st.secrets = {}
     st.session_state = {}
-    st.query_params = {"watch": "2"}
+    st.query_params = {}
     st.columns = lambda spec, **k: [Col(st) for _ in range(spec if isinstance(spec, int) else len(spec))]
     st.tabs = lambda names: [Col(st) for _ in names]
 
@@ -106,8 +106,9 @@ def fake_streamlit(selected_row=0, found=None, version="1.51.0", only_for=None, 
     st.seen = seen
     st.column_config = Any("column_config")
     for name in ("title", "caption", "error", "warning", "info", "success", "write", "markdown", "subheader", "metric", "table", "plotly_chart",
-                 "divider", "expander", "stop", "code", "download_button"):
+                 "divider", "expander", "container", "code", "download_button"):
         setattr(st, name, Any(name))
+    st.stop = lambda: sys.exit()                           # like Streamlit: nothing after it runs
     return st
 
 
@@ -185,6 +186,8 @@ def run_app(data, query=None, houses_json=None, session=None, **kw):  # kw: sele
         name = os.path.basename(path)[:-len(".parquet")]
         per_house = data.get(os.path.basename(os.path.dirname(path)), {})
         if isinstance(per_house, dict) and name in per_house:
+            if isinstance(per_house[name], Exception):         # a table that exists but cannot be fetched
+                raise per_house[name]
             return per_house[name].copy()
         if name in data:
             return data[name].copy()
@@ -230,7 +233,7 @@ class TestAppSmoke(unittest.TestCase):
             self.assertNotIn("width", k)
 
     def test_search_box_shows_item_and_watch_list_from_address(self):
-        st = run_app(tables(), selected_row=None, found="Saronite Ore (2)")
+        st = run_app(tables(), selected_row=None, found="Saronite Ore (2)", query={"watch": "2"})
         market = next(d for d, k in st.seen if "Watched" in d)
         self.assertTrue(market.loc[market["Item ID"] == 2, "Watched"].iloc[0])      # ?watch=2
         self.assertFalse(market.loc[market["Item ID"] == 1, "Watched"].iloc[0])
@@ -518,6 +521,84 @@ def craft_data(times=True):
     d["_files"] = files
     d["h110"] = {"book_now": book_now.assign(ts=pd.Timestamp("2026-11-30 12:22"))}
     return d
+
+
+class TestFixes(unittest.TestCase):
+    """v0.7.88: what the review of Jan 1 found."""
+
+    def go(self, d, **kw):
+        Any.calls.clear()
+        kw.setdefault("selected_row", None)
+        return run_app(d, houses_json=HOUSES_JSON, **kw)
+
+    def said(self, kind):
+        return " ".join(str(a[0]) for a, k in named(kind) if a)
+
+    def test_without_any_price_history_the_page_runs_to_the_end(self):
+        from test_craft import gear
+        d = craft_data()
+        d["_files"] = {k: v for k, v in d["_files"].items() if not k.startswith("daily/")}
+        d["h110"]["gear_daily"] = gear()[0]
+        self.go(d)
+        self.assertIn("No daily price history", self.said("info"))
+        self.assertIn("Assumptions behind every profit figure", self.said("caption"))
+
+    def test_a_table_that_cannot_be_fetched_is_named_and_the_rest_still_shows(self):
+        d = craft_data()
+        d["h110"]["gear_daily"] = ConnectionError("no route")
+        with mock.patch("time.sleep"):
+            st = self.go(d)
+        self.assertIn("Could not load: gear price history", self.said("warning"))
+        self.assertNotIn("no route", self.said("warning"))
+        self.assertTrue(any("Realistic profit (g)" in t for t, k in st.seen))
+
+    def test_a_table_that_was_never_written_is_not_a_failure(self):
+        self.go(craft_data())
+        self.assertNotIn("Could not load", self.said("warning"))
+
+    def test_when_the_market_table_fails_it_does_not_say_to_run_the_job(self):
+        d = tables()
+        d["h110"] = {"items": ConnectionError("x")}
+        with mock.patch("time.sleep"):
+            self.go(d)
+        self.assertIn("Could not load: the market table", self.said("warning"))
+
+    def test_the_market_box_and_the_watch_list_tab_are_one_list(self):
+        d = craft_data()
+        st = self.go(d, query={"wi": "110:4|116:9", "watch": "2"})                  # an old bookmark's Market list
+        self.assertEqual(st.query_params.get("wi"), "110:4.2|116:9")
+        self.assertNotIn("watch", st.query_params)
+        shown = next(t for t, k in st.seen if "Lowest in the last 7 days (g)" in t)
+        self.assertEqual(len(shown), 2)
+        self.assertEqual(st.session_state["watch_box_110"], ["Saronite Ore (2)"])
+        st = self.go(d, query={"wi": "110:4|116:9"}, clicks={"watch_box_110": ["Iceweb Spider Silk (1)"]})
+        self.assertEqual(st.query_params.get("wi"), "110:4.1|116:9")                # the Shirt is gear, not in the Market table: it stays
+
+    def test_watched_gear_shows_its_prices(self):
+        from test_craft import gear
+        d = craft_data()
+        d["h110"]["gear_daily"], n = gear()
+        d["h110"]["gear_now"] = n.assign(ts=pd.Timestamp("2026-11-30 12:22"))
+        r = next(t for t, k in self.go(d, query={"wi": "110:4"}).seen if "Lowest in the last 7 days (g)" in t).set_index("Item").loc["Shirt"]
+        self.assertEqual((r["Typical price (g)"], r["Price now (g)"], r["Lowest in the last 7 days (g)"], r["Sold/day (units)"], r["Note"]), (9.0, 9.0, 9.0, 8.0, ""))
+
+    def test_sold_a_day_is_the_same_number_on_every_tab(self):
+        d = craft_data()
+        d["items"].loc[d["items"]["item_id"] == 2, "daily_est"] = 77.0             # item 2 is the Bar in the crafting world
+        st = self.go(d, query={"wi": "110:2"})
+        market = next(t for t, k in st.seen if "Sold/day best" in t).set_index("Item ID")
+        craft = next(t for t, k in st.seen if "Realistic profit (g)" in t).set_index("Item crafted")
+        watch = next(t for t, k in st.seen if "Lowest in the last 7 days (g)" in t)
+        self.assertEqual([market.at[2, "Sold/day best"], craft.at["Bar (Smelt Bar)", "Sold/day (units)"], watch["Sold/day (units)"].iloc[0]], [77.0] * 3)
+        self.assertEqual(craft.at["Arrow x5 (Make Arrows)", "Sold/day (units)"], 2000)     # not in the Market table: the daily files' count
+
+    def test_every_time_on_the_page_is_eastern(self):
+        self.go(craft_data(), query={"house": "110"})
+        self.assertIn("Sun Nov 1, 7 AM ET", self.said("caption"))
+        self.assertIn("Mon Nov 30, 7:22 AM ET", self.said("caption"))
+        self.assertNotIn(" UTC", self.said("caption") + self.said("write"))
+        self.go(flip_data())
+        self.assertIn("Fri Nov 27, 11:32 AM ET", self.said("write"))
 
 
 class TestCraftingTab(unittest.TestCase):

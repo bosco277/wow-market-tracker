@@ -629,9 +629,16 @@ def clean_now(t: Optional[pd.DataFrame]) -> pd.DataFrame:
 
 
 def et_text(ts) -> str:
-    """A naive UTC time as 'Fri Jan 1, 6 AM ET'."""
+    """A naive UTC time as 'Fri Jan 1, 6 AM ET' ('6:15 AM' when it is not on the hour)."""
     t = pd.Timestamp(ts).tz_localize("UTC").tz_convert("America/New_York")
-    return f"{t:%a %b} {t.day}, {t.hour % 12 or 12} {'AM' if t.hour < 12 else 'PM'} ET"
+    return f"{t:%a %b} {t.day}, {t.hour % 12 or 12}{f':{t.minute:02d}' if t.minute else ''} {'AM' if t.hour < 12 else 'PM'} ET"
+
+
+def to_et(ts):
+    """Naive UTC times (a column, a list or one) as naive US Eastern times, for a chart's time axis."""
+    if np.isscalar(ts) or isinstance(ts, pd.Timestamp):
+        return pd.Timestamp(ts).tz_localize("UTC").tz_convert("America/New_York").tz_localize(None)
+    return pd.Series(pd.to_datetime(pd.Series(list(ts)))).dt.tz_localize("UTC").dt.tz_convert("America/New_York").dt.tz_localize(None).tolist()
 
 
 def now_age(fc: pd.DataFrame, now=None) -> Optional[float]:
@@ -824,9 +831,9 @@ def buy_meta_caption(meta: pd.DataFrame, now=None) -> tuple:
     now = pd.Timestamp(now) if now is not None else pd.Timestamp.now("UTC").tz_localize(None)
     age = (now - pd.Timestamp(m["built_at"])).total_seconds() / 3600.0
     last = pd.Timestamp(m["last_hour"]) if m.get("last_hour") is not None and m.get("last_hour") == m.get("last_hour") else None
-    text = (f"Prices set from each item's own last {int(m['lookback_days'])} days of hourly prices, using data through {last:%a %b %d %H:%M} UTC; {int(m['days'])} days of history; "
-            f"{int(m['listed']):,} items listed. Refreshed once a day, last at {pd.Timestamp(m['built_at']):%a %b %d %H:%M} UTC ({age:.0f} h ago)." if last is not None else
-            f"{int(m['listed']):,} items listed; refreshed once a day, last at {pd.Timestamp(m['built_at']):%a %b %d %H:%M} UTC ({age:.0f} h ago).")
+    text = (f"Prices set from each item's own last {int(m['lookback_days'])} days of hourly prices, using data through {et_text(last)}; {int(m['days'])} days of history; "
+            f"{int(m['listed']):,} items listed. Refreshed once a day, last at {et_text(m['built_at'])} ({age:.0f} h ago)." if last is not None else
+            f"{int(m['listed']):,} items listed; refreshed once a day, last at {et_text(m['built_at'])} ({age:.0f} h ago).")
     stale = age > BUY_STALE_HOURS
     if stale:
         text += " This is older than a day and a half: the daily chain may have missed a run (check the Actions tab on GitHub)."
